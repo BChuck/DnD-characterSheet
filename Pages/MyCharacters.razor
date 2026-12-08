@@ -1,0 +1,205 @@
+@page "/characters"
+@inject CharacterStore CharacterStore
+
+<PageTitle>My Characters</PageTitle>
+<h1>My Characters</h1>
+<p>Open a saved character sheet.</p>
+<CharacterBackup OnRestored="LoadAsync" />
+@if (localSaveCount > 0)
+{
+    <button class="btn btn-outline-secondary mb-2" disabled="@working" @onclick="CopyBrowserSaves">Copy browser saves to laptop repository</button>
+    <p>Copies existing browser saves and keeps any matching repository records.</p>
+}
+@if (migrationStatus.Length > 0) { <p role="status">@migrationStatus</p> }
+<button class="btn btn-outline-secondary mb-2" disabled="@loading" @onclick="LoadAsync">Refresh saved characters</button>
+@if (backupMessage is not null)
+{
+    <p role="status">@backupMessage</p>
+}
+
+@if (loading)
+{
+    <p role="status">Loading characters…</p>
+}
+else if (loadFailed)
+{
+    <p role="alert">Couldn’t read saved characters.</p>
+    <button class="btn btn-outline-primary" type="button" @onclick="LoadAsync">Try again</button>
+}
+else
+{
+    @if (unreadable > 0)
+    {
+        <p class="alert alert-warning" role="status">@(unreadable == 1 ? "One saved character could" : $"{unreadable} saved characters could") not be read.</p>
+    }
+    @if (characters.Length == 0)
+    {
+        <p>You haven’t saved any characters yet.</p>
+    }
+    else
+    {
+        <ul class="list-group mb-3">
+            @foreach (var character in characters)
+            {
+                var sheet = character.Sheet;
+                var name = sheet.Name.Length > 0 ? sheet.Name : "Unnamed character";
+                <li class="list-group-item py-3" @key="character.Id">
+                    <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+                        <div>
+                            <a href="@($"characters/{character.Id:D}")" class="fw-semibold">@name</a>
+                            <p class="text-body-secondary mb-0">Level @sheet.CharacterLevel · @sheet.ClassName · @(sheet.Advanced ? "Advanced 5e" : "2014 5e") · @(sheet.Party ?? "Default party")</p>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="@($"Back up {name}")"
+                                    disabled="@working" @onclick="() => BackupAsync(character.Id)">Back up</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="@($"Rename {name}")"
+                                    disabled="@working" @onclick="() => BeginChange(character, false)">Rename</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" aria-label="@($"Delete {name}")"
+                                    disabled="@working" @onclick="() => BeginChange(character, true)">Delete</button>
+                        </div>
+                    </div>
+                    @if (selectedId == character.Id)
+                    {
+                        @if (deleting)
+                        {
+                            <div class="mt-3" role="group" aria-label="Confirm deletion">
+                                <p class="mb-2">Permanently delete <strong>@name</strong> from the save list?</p>
+                                <button type="button" class="btn btn-sm btn-outline-secondary me-2" @onclick="CancelChange" disabled="@working">Cancel</button>
+                                <button type="button" class="btn btn-sm btn-danger" @onclick="ConfirmDeleteAsync" disabled="@working">Delete Character</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <form class="mt-3" @onsubmit="ConfirmRenameAsync" @onsubmit:preventDefault>
+                                <label class="form-label" for="rename-character">New character name</label>
+                                <input id="rename-character" class="form-control mb-2" @bind="newName" @bind:event="oninput" disabled="@working" />
+                                <button type="button" class="btn btn-sm btn-outline-secondary me-2" @onclick="CancelChange" disabled="@working">Cancel</button>
+                                <button type="submit" class="btn btn-sm btn-primary" disabled="@(working || string.IsNullOrWhiteSpace(newName))">Save Name</button>
+                            </form>
+                        }
+                        @if (changeError is not null)
+                        {
+                            <p class="text-danger mt-2 mb-0" role="alert">@changeError</p>
+                        }
+                    }
+                </li>
+            }
+        </ul>
+    }
+    <a href="" class="btn btn-primary">New Character</a>
+}
+
+@code {
+    private string? backupMessage;
+
+    private async Task BackupAsync(Guid id)
+    {
+        if (working)
+            return;
+
+        working = true;
+        try
+        {
+            await CharacterStore.ExportCharacterAsync(id);
+            backupMessage = "Character backup download started.";
+        }
+        catch (JSException)
+        {
+            backupMessage = "Couldn’t download this character’s backup.";
+        }
+        finally { working = false; }
+    }
+
+    private Guid? selectedId;
+    private bool deleting, working;
+    private string newName = "";
+    private string? changeError;
+
+    private void BeginChange(SavedCharacter character, bool delete)
+    {
+        selectedId = character.Id;
+        deleting = delete;
+        newName = character.Sheet.Name;
+        changeError = null;
+    }
+
+    private void CancelChange()
+    {
+        selectedId = null;
+        changeError = null;
+    }
+
+    private Task ConfirmRenameAsync() => string.IsNullOrWhiteSpace(newName) ? Task.CompletedTask
+        : ApplyChangeAsync(id => CharacterStore.RenameAsync(id, newName.Trim()), "Couldn’t rename this character.");
+    private Task ConfirmDeleteAsync() =>
+        ApplyChangeAsync(CharacterStore.DeleteAsync, "Couldn’t delete this character.");
+
+    private async Task ApplyChangeAsync(Func<Guid, Task> change, string failure)
+    {
+        if (working || selectedId is not { } id)
+            return;
+
+        working = true;
+        changeError = null;
+        try
+        {
+            await change(id);
+            CancelChange();
+            await LoadAsync();
+        }
+        catch (JSException)
+        {
+            changeError = failure;
+        }
+        finally
+        {
+            working = false;
+        }
+    }
+
+    private bool loading = true;
+    private bool loadFailed;
+    private int localSaveCount;
+    private string migrationStatus = "";
+
+    private async Task CopyBrowserSaves()
+    {
+        if (working) return;
+        working = true;
+        try
+        {
+            var count = await CharacterStore.CopyBrowserSavesAsync();
+            await LoadAsync();
+            migrationStatus = $"Copied {count} new records to the laptop repository.";
+        }
+        catch (JSException)
+        {
+            migrationStatus = "Could not copy browser saves. Your browser saves are still available.";
+        }
+        finally { working = false; }
+    }
+
+    private int unreadable;
+    private SavedCharacter[] characters = [];
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        loadFailed = false;
+        try
+        {
+            (characters, unreadable) = await CharacterStore.ListAsync();
+            localSaveCount = await CharacterStore.LocalSaveCountAsync();
+        }
+        catch (JSException)
+        {
+            loadFailed = true;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

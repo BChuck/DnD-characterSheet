@@ -1,0 +1,84 @@
+<details class="mb-3">
+    <summary>Permanent ability boons</summary>
+    <p class="sheet-note mt-2 mb-2">Record bonuses from tomes or other permanent sources. These bonuses apply on top of the normal ability score cap of 20.</p>
+    @if (Character.Sheet.Boons.Length > 0)
+    {
+        <ul class="list-unstyled mb-2">
+            @foreach (var boon in Character.Sheet.Boons)
+            {
+                <li @key="boon.Id" class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <span>@boon.Ability +@boon.Increase@(boon.Source.Length > 0 ? $" · {boon.Source}" : "")</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy"
+                            aria-label="@($"Remove {boon.Ability} +{boon.Increase} {boon.Source}".Trim())"
+                            @onclick="() => SaveAsync(boon, true)">Remove</button>
+                </li>
+            }
+        </ul>
+    }
+    <form class="row g-2 align-items-end" aria-label="Add a permanent ability boon" @onsubmit="AddAsync" @onsubmit:preventDefault>
+        <div class="col-sm-auto">
+            <label class="form-label" for="boon-ability">Ability</label>
+            <select class="form-select" id="boon-ability" @bind="ability" disabled="@busy">
+                @foreach (var option in Enum.GetValues<Ability>())
+                {
+                    <option value="@option">@option</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-auto">
+            <label class="form-label" for="boon-increase">Bonus</label>
+            <select class="form-select" id="boon-increase" @bind="increase" disabled="@busy">
+                <option value="1">+1</option>
+                <option value="2">+2</option>
+            </select>
+        </div>
+        <div class="col-sm">
+            <label class="form-label" for="boon-source">Source (optional)</label>
+            <input class="form-control" id="boon-source" maxlength="120" @bind="source" disabled="@busy" />
+        </div>
+        <div class="col-sm-auto">
+            <button type="submit" class="btn btn-outline-primary" disabled="@busy">Add boon</button>
+        </div>
+    </form>
+    @if (message is not null)
+    {
+        <p class="mt-2 mb-0" role="status">@message</p>
+    }
+</details>
+
+@code {
+    [Parameter, EditorRequired] public SavedCharacter Character { get; set; } = default!;
+    [Parameter] public EventCallback<SavedCharacter> OnChange { get; set; }
+
+    private Ability ability = Ability.Strength;
+    private int increase = 2;
+    private string source = "";
+    private bool busy;
+    private string? message;
+
+    private Task AddAsync() => Enum.IsDefined(ability) && increase is 1 or 2
+        ? SaveAsync(new(Guid.NewGuid(), ability, increase, source.Trim()), false)
+        : Task.CompletedTask;
+
+    private async Task SaveAsync(AbilityBoon boon, bool remove)
+    {
+        if (busy)
+            return;
+        busy = true;
+        try
+        {
+            await OnChange.InvokeAsync(AbilityBoonRules.Apply(Character, boon, remove));
+            if (!remove)
+                source = "";
+            message = remove ? "Permanent boon removed." : "Permanent boon added.";
+        }
+        catch (JSException)
+        {
+            message = "Couldn’t save this ability change. Try again.";
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

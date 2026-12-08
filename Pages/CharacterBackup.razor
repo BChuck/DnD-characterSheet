@@ -1,0 +1,57 @@
+@using Microsoft.AspNetCore.Components.Forms
+@inject CharacterStore Store
+
+<details class="border rounded p-3 mb-3">
+    <summary>Backup and restore</summary>
+    <p class="my-2">Download a full backup of characters, custom spells, and Group Items, or use Back up next to an individual character. You can restore either kind of file here. Existing records are kept.</p>
+    <button type="button" class="btn btn-outline-primary mb-3" @onclick="ExportAsync" disabled="@busy">Download backup</button>
+    <label class="form-label d-block" for="character-backup-file">Restore a JSON backup</label>
+    <InputFile id="character-backup-file" OnChange="ImportAsync" accept=".json,application/json" disabled="@busy" />
+    @if (message is not null)
+    {
+        <p class="mt-2 mb-0" role="status">@message</p>
+    }
+</details>
+
+@code {
+    [Parameter] public EventCallback OnRestored { get; set; }
+
+    private const int MaximumBackupBytes = 25 * 1024 * 1024;
+    private bool busy;
+    private string? message;
+
+    private async Task ExportAsync()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            await Store.ExportBackupAsync();
+            message = "Backup download started.";
+        }
+        catch (JSException)
+        {
+            message = "Couldn’t download a backup. Browser storage may be unavailable or contain unreadable data.";
+        }
+        finally { busy = false; }
+    }
+
+    private async Task ImportAsync(InputFileChangeEventArgs args)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            await using var stream = args.File.OpenReadStream(MaximumBackupBytes);
+            using var reader = new StreamReader(stream);
+            var (restored, skipped) = await Store.ImportBackupAsync(await reader.ReadToEndAsync());
+            message = $"Restored {restored} record(s). Skipped {skipped} already in this browser.";
+            await OnRestored.InvokeAsync();
+        }
+        catch (Exception error) when (error is JSException or System.Text.Json.JsonException or IOException)
+        {
+            message = "Couldn’t restore this backup. Choose a valid D&D Character Sheet backup under 25 MB and check available browser storage.";
+        }
+        finally { busy = false; }
+    }
+}

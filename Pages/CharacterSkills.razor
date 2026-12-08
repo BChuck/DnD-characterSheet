@@ -1,0 +1,156 @@
+<h2 class="h5">Step 5 of 11 · Skills</h2>
+<p>Review your automatic skill proficiencies and choose the rest from the options each source grants.</p>
+
+@if (ClassName.Length == 0 || Origin.Length == 0 || Background.Length == 0)
+{
+    <p class="alert alert-info">Go back to Character Details to fill in your class, @(Advanced ? "heritage" : "race"), and background for the full list.</p>
+}
+
+@if (CanCustomizeRace)
+{
+    <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" id="customize-racial-skill"
+               @bind="customizeRace" @bind:after="RefreshGrants" />
+        <label class="form-check-label" for="customize-racial-skill">Swap your racial skill using Tasha’s</label>
+    </div>
+}
+
+@if (automatic.Count > 0)
+{
+    <h3 class="h6">Automatic proficiencies</h3>
+    <ul>
+        @foreach (var (skill, source) in automatic.OrderBy(entry => entry.Key))
+        {
+            <li><strong>@skill</strong> <span class="text-body-secondary">· @source</span></li>
+        }
+    </ul>
+}
+
+@foreach (var group in slots.GroupBy(slot => slot.Source))
+{
+    <fieldset class="rounded border p-3 mb-3" @key="group.Key">
+        <legend class="float-none w-auto px-2 fs-6">@group.Key</legend>
+        <div class="row g-3">
+            @foreach (var slot in group)
+            {
+                var id = $"skill-{slot.Id}";
+                <div class="col-sm-6" @key="slot.Id">
+                    <label class="form-label" for="@id">Skill @(slot.Number)@(slot.Optional ? " (optional)" : "")</label>
+                    <div class="d-flex align-items-start gap-2">
+                    <select id="@id" class="form-select" @bind:get="Selected(slot)" @bind:set="async value => { SetChoice(slot, value); if (Wizard?.IsInfoOpen(id) == true) await Wizard.RefreshInfo(); }">
+                        <option value="">Choose a skill</option>
+                        @foreach (var skill in slot.Options.Order())
+                        {
+                            <option value="@skill" disabled="@(!CanChoose(slot, skill))">@skill</option>
+                        }
+                    </select>
+                    <ChoiceInfoButton Id="@id" Label="@($"{slot.Source}, skill {slot.Number}")"
+                                      Read="@(() => CharacterDetailInfo.Skill(Selected(slot), Advanced))" />
+                    </div>
+                </div>
+            }
+        </div>
+    </fieldset>
+}
+
+<section aria-live="polite" class="rounded bg-light p-3">
+    <h3 class="h6">Skill proficiencies</h3>
+    <p class="mb-1">@(automatic.Count + choices.Count == 0
+        ? "No skills selected yet."
+        : string.Join(", ", automatic.Keys.Concat(choices.Values).Order()))</p>
+    @if (slots.Any(slot => !slot.Optional))
+    {
+        <p class="mb-0">@(slots.Count(slot => !slot.Optional && !choices.ContainsKey(slot.Id))) required choices remaining</p>
+    }
+</section>
+<WizardNavigation BackLabel="Back to ability bonuses" OnBack="OnBack"
+                  NextLabel="Next: Proficiencies and languages" OnNext="Continue"
+                  NextDisabled="@(RequiredChoices > 0 || ClassName.Length == 0 || Background.Length == 0 || Origin.Length == 0)" />
+
+@code {
+    [CascadingParameter] public Home? Wizard { get; set; }
+
+    [Parameter] public EventCallback OnBack { get; set; }
+    [Parameter] public bool Advanced { get; set; }
+    [Parameter] public string ClassName { get; set; } = "";
+    [Parameter] public string Origin { get; set; } = "";
+    [Parameter] public string Background { get; set; } = "";
+    [Parameter] public string Archetype { get; set; } = "";
+    [Parameter] public int Level { get; set; }
+    [Parameter] public bool TashasAllowed { get; set; }
+    [Parameter] public string Culture { get; set; } = "";
+    [Parameter] public string CultureTrait { get; set; } = "";
+    [Parameter] public EventCallback<(string[] Skills, string[] Expertise)> OnContinue { get; set; }
+
+    private record SkillSlot(string Id, string Source, int Number, string[] Options, bool Optional);
+    private readonly Dictionary<string, string> automatic = [];
+    private readonly Dictionary<string, string> choices = [];
+    private readonly List<SkillSlot> slots = [];
+    private bool customizeRace;
+    internal int RequiredChoices => slots.Count(slot => !slot.Optional && !choices.ContainsKey(slot.Id));
+    private bool CanCustomizeRace => TashasAllowed && (Origin == "Half-Orc" || Origin.StartsWith("Elf ("));
+
+    protected override void OnParametersSet() => RefreshGrants();
+
+    private void RefreshGrants()
+    {
+        automatic.Clear();
+        slots.Clear();
+        var all = SkillRules.All(Advanced);
+        var grants = SkillRules.Grants(Advanced, ClassName, Origin, Background, Archetype, Level,
+            CanCustomizeRace && customizeRace, Culture, CultureTrait);
+
+        foreach (var grant in grants)
+        {
+            for (var index = 0; index < grant.Count; index++)
+            {
+                slots.Add(new SkillSlot($"{grant.Source}-choice-{index}", grant.Source, index + 1, grant.Options, grant.Optional));
+            }
+
+            foreach (var skill in grant.Fixed)
+            {
+                if (!automatic.TryAdd(skill, grant.Source))
+                {
+                    var source = $"{grant.Source} · Replacement for {skill}";
+                    slots.Add(new SkillSlot(source, source, 1, all, false));
+                }
+            }
+        }
+
+        foreach (var (id, skill) in choices.ToArray())
+        {
+            if (slots.FirstOrDefault(slot => slot.Id == id) is not { } slot ||
+                !slot.Options.Contains(skill) || !CanChoose(slot, skill))
+            {
+                choices.Remove(id);
+            }
+        }
+    }
+
+    private string Selected(SkillSlot slot) => choices.GetValueOrDefault(slot.Id, "");
+    private bool CanChoose(SkillSlot slot, string skill) =>
+        !automatic.ContainsKey(skill) && !choices.Any(choice => choice.Key != slot.Id && choice.Value == skill);
+
+    private void SetChoice(SkillSlot slot, string? skill)
+    {
+        if (skill is not null && slot.Options.Contains(skill) && CanChoose(slot, skill))
+            choices[slot.Id] = skill;
+        else
+            choices.Remove(slot.Id);
+    }
+
+    private Task Continue() => OnContinue.InvokeAsync(GetSelection());
+
+    internal (string[] Skills, string[] Expertise) GetSelection()
+    {
+        var skills = automatic.Keys.Concat(choices.Values).Order().ToArray();
+        string[] expertise = Archetype switch
+        {
+            "Scout" => ["Nature", "Survival"],
+            "Knowledge Domain" => slots.Where(slot => slot.Source == "Archetype · Knowledge Domain")
+                .Select(Selected).Where(skill => skill.Length > 0).ToArray(),
+            _ => []
+        };
+        return (skills, expertise);
+    }
+}

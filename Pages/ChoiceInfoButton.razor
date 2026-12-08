@@ -1,0 +1,21 @@
+@if ((OpenLocalInfo is not null || Wizard is not null) && Read is not null)
+{
+    <button type="button" class="btn btn-outline-secondary flex-shrink-0" aria-label="@($"About {Label}")"
+            title="@($"About {Label}")" aria-expanded="@(OpenId == Id).ToString().ToLowerInvariant()"
+            aria-controls="@((OpenId == Id) ? LocalPanelId ?? "wizard-choice-info" : null)" @onclick="Show">
+        <span aria-hidden="true">ⓘ</span>
+    </button>
+}
+
+@code {
+    [CascadingParameter(Name = "OpenChoiceInfo")] public string? OpenId { get; set; }
+    [CascadingParameter] public Home? Wizard { get; set; }
+    [CascadingParameter] public Func<string, Func<ChoiceInfo>, Task>? OpenLocalInfo { get; set; }
+    [CascadingParameter(Name = "ChoiceInfoPanelId")] public string? LocalPanelId { get; set; }
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public Func<ChoiceInfo>? Read { get; set; }
+
+    private Task Show() => OpenLocalInfo?.Invoke(Id, () => Read!())
+        ?? Wizard?.ToggleInfo(Id, () => Read!()) ?? Task.CompletedTask;
+}

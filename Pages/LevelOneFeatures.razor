@@ -1,0 +1,168 @@
+<h2 class="h5">Step 8 of 11 · Level 1 features</h2>
+<p>Review your starting features and make any choices granted by your class, heritage, or culture.</p>
+
+@if (LevelOneRules.Automatic(Advanced, ClassName) is { Length: > 0 } automatic)
+{
+    <h3 class="h6">Class features</h3>
+    <ul>
+        @foreach (var feature in automatic)
+        {
+            var description = LevelOneRules.Description(feature);
+            <li>@feature @if (description.Length > 0) { <span class="text-body-secondary">· @description</span> }</li>
+        }
+    </ul>
+}
+@if (!string.IsNullOrEmpty(Archetype))
+{
+    <p><strong>Archetype</strong> · @Archetype</p>
+}
+
+<div class="row g-3 mb-3">
+    @foreach (var choice in Choices)
+    {
+        var value = selected.GetValueOrDefault(choice.Id, "");
+
+        <div class="col-sm-6" @key="choice.Id">
+            <CharacterDropdown Id="@($"feature-{choice.Id}")" Label="@choice.Label" Placeholder="Choose an option"
+                               Value="@value" ValueChanged="option => SelectChoice(choice.Id, option)"
+                               Info="@(() => DescribeFeature(choice))"
+                               Options="choice.Options.Where(option => IsAvailable(choice.Id, option))" />
+            @if (choice.Id == "language-enemy")
+            {
+                <div class="form-text">Choose a language spoken by your favored enemy, if it has one.</div>
+            }
+        </div>
+    }
+</div>
+
+@if (Remaining > 0)
+{
+    <p role="status">@Remaining @(Remaining == 1 ? "choice" : "choices") remaining</p>
+}
+<WizardNavigation BackLabel="Back to feats and expertise" OnBack="OnBack"
+                  NextLabel="Next: Spells and maneuvers" OnNext="Continue" NextDisabled="@(Remaining > 0)" />
+
+@code {
+    private ChoiceInfo DescribeFeature(LevelOneRules.Choice choice)
+    {
+        var value = selected.GetValueOrDefault(choice.Id, "");
+        if (choice.Id == "destiny")
+            return DestinyInfo.Describe(value);
+
+        if (choice.Id == "heritage-gift")
+            return HeritageGiftInfo.Describe(value);
+
+        if (choice.Id is "soldiering-knack" or "exploration-knack-1" or "exploration-knack-2" or "skill-trick")
+            return ClassKnackInfo.Describe(choice.Id, value);
+
+        if (choice.Id == "expertise-training")
+            return ClassKnackInfo.DescribeExpertiseTraining(value);
+
+        if (choice.Id == "orc-terrain")
+            return HeritageGiftInfo.DescribeTerrain(value);
+
+        if (FeatSpellRules.IsSpellChoice(choice))
+        {
+            if (value.Length == 0)
+                return new(choice.Label, "Choose a spell from the options this feature grants. Select a spell and open its info panel to see its casting details and effects.", []);
+
+            return SpellDetails.For(value, null, Advanced, Books);
+        }
+
+        if (Advanced && choice.Id is "defensive-blessing" or "sacred-call")
+            return DescribeClericChoice(choice, value);
+
+        return value.Length == 0
+            ? new(choice.Label, "Choose one of the options granted by your starting features.", [])
+            : CharacterFeatureInfo.Selection(Advanced, Books, choice.Label, value);
+    }
+
+    private static ChoiceInfo DescribeClericChoice(LevelOneRules.Choice choice, string value)
+    {
+        const string source = "Level Up: Advanced 5e Adventurer’s Guide · p. 152";
+        var (description, benefits) = value switch
+        {
+            "Armor of Conviction" => ("Divine protection lets you fight without armor.",
+                new[] { "While wearing no armor and wielding no shield, your AC is 10 + Dexterity modifier + Wisdom modifier.", "Shield of Faith is always prepared in addition to your regular spells." }),
+            "Sacred Archery" => ("Wield ranged martial weapons as part of your calling.",
+                new[] { "Gain proficiency with light armor, medium armor, and ranged martial weapons." }),
+            "Spirit Soldier" => ("Protect yourself with armor and a shield as you carry out your mission.",
+                new[] { "Gain proficiency with light armor, medium armor, and shields." }),
+            "Clerical Charisma" => ("Use sermons and sacred songs to draw a crowd.",
+                new[] { "Gain Performance proficiency.", "When preaching or singing holy songs in a town or city, you attract at least as many listeners as your spell save DC even if your Performance check fails, except on a natural 1." }),
+            "Ordination" => ("Serve as a formal leader of your faith and perform rites such as weddings and funerals.",
+                new[] { "Members of your faith provide you and your companions with food, lodging, and a modest lifestyle.", "Where possible, your order sends updates and can introduce you to other chapters." }),
+            "Zeal of the Convert" => ("Call on your deity or movement to persuade the devout.",
+                new[] { "Gain advantage on Persuasion checks when you invoke your deity or movement while speaking to a pious person. If the listener is hostile to that deity or movement, you have disadvantage instead." }),
+            _ => (choice.Id == "defensive-blessing"
+                ? "Choose how your cleric is protected. The options grant unarmored defense and a prepared spell, ranged weapon training, or shield training."
+                : "Choose how your cleric carries out their calling. The options help you draw crowds, gain support from your faith, or persuade pious listeners.",
+                Array.Empty<string>())
+        };
+        return new(value.Length == 0 ? choice.Label : value, description, benefits, source);
+    }
+
+    [Parameter] public bool Advanced { get; set; }
+    [Parameter] public string ClassName { get; set; } = "";
+    [Parameter] public string Origin { get; set; } = "";
+    [Parameter] public string Culture { get; set; } = "";
+    [Parameter] public string Archetype { get; set; } = "";
+    [Parameter] public HashSet<string> Books { get; set; } = [];
+    [Parameter] public string[] Feats { get; set; } = [];
+    [Parameter] public string[] Skills { get; set; } = [];
+    [Parameter] public string[] Languages { get; set; } = [];
+    [Parameter] public EventCallback OnBack { get; set; }
+    [Parameter] public EventCallback<Dictionary<string, string>> OnContinue { get; set; }
+
+    private readonly Dictionary<string, string> selected = [];
+    private LevelOneRules.Choice[] Choices { get; set; } = [];
+    internal int Remaining => Choices.Count(choice => !selected.ContainsKey(choice.Id));
+
+    protected override void OnParametersSet() => RefreshChoices();
+
+    private static string? ExclusiveGroup(string id) => id switch
+    {
+        "humanoid-1" or "humanoid-2" => "humanoids",
+        "nature-secret-1" or "nature-secret-2" => "nature-secrets",
+        "exploration-knack-1" or "exploration-knack-2" => "exploration-knacks",
+        "cantrip-class" or "cantrip-class-2" => "class-cantrips",
+        "language-canny-1" or "language-canny-2" or "language-enemy" => "languages",
+        _ => null
+    };
+
+    private bool IsAvailable(string id, string value) => ExclusiveGroup(id) is not { } group ||
+        !selected.Any(entry => entry.Key != id && ExclusiveGroup(entry.Key) == group && entry.Value == value);
+
+    private void SelectChoice(string id, string value)
+    {
+        if (Choices.Any(choice => choice.Id == id && choice.Options.Contains(value)) && IsAvailable(id, value))
+            selected[id] = value;
+        else
+            selected.Remove(id);
+        RefreshChoices();
+    }
+
+    private void RefreshChoices()
+    {
+        var choices = LevelOneRules.Choices(Advanced, ClassName, Origin, Culture, Archetype, Books, Skills, Languages, selected);
+        if (Feats.Contains(SpellSniperRules.Feat))
+        {
+            choices = choices.Append(new("spell-sniper-class", "Spell Sniper spell list", SpellSniperRules.Classes.Where(name => SpellSniperRules.Cantrips(name, Books).Length > 0).ToArray()));
+            var spells = SpellSniperRules.Cantrips(selected.GetValueOrDefault("spell-sniper-class", ""), Books);
+            if (spells.Length > 0)
+                choices = choices.Append(new("cantrip-spell-sniper", "Spell Sniper cantrip", spells));
+        }
+        Choices = choices.Concat(Feats.SelectMany(feat => FeatSpellRules.Choices(feat, Advanced, Books, selected))).ToArray();
+        foreach (var (id, value) in selected.ToArray())
+            if (!Choices.Any(choice => choice.Id == id && choice.Options.Contains(value)))
+                selected.Remove(id);
+    }
+
+    private Task Continue() => OnContinue.InvokeAsync(GetSelection());
+
+    internal Dictionary<string, string> GetSelection() => new(selected);
+
+    internal KeyValuePair<string, string>[] ReviewChoices() => Choices
+        .Where(choice => selected.ContainsKey(choice.Id) && selected[choice.Id] != "No language granted")
+        .Select(choice => KeyValuePair.Create(choice.Label, selected[choice.Id])).ToArray();
+}

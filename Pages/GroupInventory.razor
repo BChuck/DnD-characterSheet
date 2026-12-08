@@ -1,0 +1,244 @@
+@inject CharacterStore CharacterStore
+
+<section class="group-inventory" aria-label="Group inventory">
+    <h2>Group Items</h2>
+    <p>Loot and coins for <strong>@(Party ?? "Default party")</strong>.</p>
+    @if (inventory is { } group)
+    {
+        <h3 class="h5">Group coins</h3>
+        <CoinControls Id="group-coins" Label="Group coin balances" Coins="group.Coins" Busy="busy"
+                      OnChange="UpdateCoinsAsync" />
+        <h3 class="h5 mt-4">Group inventory</h3>
+        @if (group.Items.Length == 0)
+        {
+            <p>The group inventory is empty.</p>
+        }
+        else
+        {
+            <ul class="list-group mb-3">
+                @foreach (var item in group.Items.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
+                {
+                    <li class="list-group-item" @key="item.Name">
+                        <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                            <span><strong>@item.Quantity ×</strong> @item.Name</span>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" aria-expanded="@((inspecting == item.Name).ToString().ToLowerInvariant())"
+                                        aria-label="@($"About {item.Name}")" @onclick="() => Inspect(item.Name)">ⓘ</button>
+                                @if (MoveToPersonal is not null)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-primary" disabled="@busy"
+                                            aria-label="@($"Move {item.Name} to personal inventory")" @onclick="() => SelectRemoval(item, true)">Move to personal</button>
+                                }
+                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy"
+                                        aria-label="@($"Remove {item.Name}")" @onclick="() => SelectRemoval(item, false)">Remove</button>
+                            </div>
+                        </div>
+                        @if (inspecting == item.Name)
+                        {
+                            <div class="mt-2">
+                                <ChoiceInfoPanel Id="group-owned-item-info" Info="DescribeItem(item)" OnClose="() => inspecting = null" />
+                            </div>
+                        }
+                        @if (removing == item.Name)
+                        {
+                            <form class="d-flex flex-wrap gap-2 align-items-end mt-2" @onsubmit="RemoveItemAsync" @onsubmit:preventDefault>
+                                <div>
+                                    <label for="group-remove-quantity" class="form-label">@(transferring ? "Quantity to move to personal inventory" : "Quantity to remove")</label>
+                                    <input id="group-remove-quantity" type="number" class="form-control group-quantity" min="1"
+                                           max="@item.Quantity" step="1" @bind="removeQuantity" @bind:event="oninput" disabled="@busy" />
+                                </div>
+                                <button type="submit" class="btn @(transferring ? "btn-primary" : "btn-outline-danger")"
+                                        disabled="@(busy || removeQuantity is not > 0 || removeQuantity > item.Quantity)">@(transferring ? "Confirm move" : "Confirm removal")</button>
+                                <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => removing = null">Cancel</button>
+                            </form>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+        <AddInventoryItem Advanced="Advanced" IdPrefix="group-gear" PreviewId="group-item-preview"
+                          FormLabel="Add a group inventory item" InitiallyExpanded="true" Busy="busy"
+                          FindExisting="FindExistingItem" AddItem="AddItemAsync" />
+    }
+    else if (!failed)
+    {
+        <p role="status">Loading group inventory…</p>
+    }
+    @if (failed)
+    {
+        <p class="mt-2 text-danger" role="alert">@message</p>
+        @if (inventory is null)
+        {
+            <button type="button" class="btn btn-outline-secondary" @onclick="LoadAsync">Try again</button>
+        }
+    }
+    else if (message.Length > 0)
+    {
+        <p class="mt-2 mb-0" role="status">@message</p>
+    }
+</section>
+
+@code {
+    [Parameter] public Func<string, int, string?, Task<string?>>? MoveToPersonal { get; set; }
+
+    [Parameter] public string? Party { get; set; }
+    [Parameter] public bool Advanced { get; set; }
+
+    private GroupItem? FindGroupItem(string name) =>
+        inventory?.Items.FirstOrDefault(item => item.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    private (string Name, ItemDefinition? Definition)? FindExistingItem(string name) =>
+        FindGroupItem(name) is { } item ? (item.Name, DefinitionWithFlags(item)) : null;
+
+    private ItemDefinition DefinitionWithFlags(GroupItem item)
+    {
+        var definition = item.Definition ?? EquipmentItems.Preset(Advanced, item.Name) ?? new(ItemKind.Gear);
+        return definition with
+        {
+            Consumable = definition.Consumable || item.Consumable,
+            Attunement = definition.Attunement || item.RequiresAttunement
+        };
+    }
+
+    private ChoiceInfo DescribeItem(GroupItem item)
+    {
+        var info = EquipmentItems.Describe(Advanced, item.Name, DefinitionWithFlags(item));
+        if (item.SpentCharges > 0)
+            info = info with { Benefits = [.. info.Benefits, $"Spent charges · {item.SpentCharges}"] };
+        return string.IsNullOrWhiteSpace(item.Notes) ? info
+            : info with { Description = $"{info.Description}\n\n{item.Notes}" };
+    }
+
+    private void Inspect(string name) => inspecting = inspecting == name ? null : name;
+
+    private bool transferring;
+    private GroupInventoryState? inventory;
+    private string? snapshot, removing, inspecting;
+    private string message = "";
+    private int? removeQuantity = 1;
+    private bool busy, failed;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        failed = false;
+        message = "";
+        try
+        {
+            (inventory, snapshot) = await CharacterStore.LoadGroupInventoryAsync(Party);
+        }
+        catch (Exception error) when (error is JSException or System.Text.Json.JsonException)
+        {
+            inventory = null;
+            failed = true;
+            message = "Couldn’t read the group inventory.";
+        }
+    }
+
+    private async Task<bool> SaveAsync(GroupInventoryState next, string success)
+    {
+        if (busy)
+            return false;
+        busy = true;
+        try
+        {
+            if (await CharacterStore.TrySaveGroupInventoryAsync(next, snapshot, Party) is not { } saved)
+            {
+                await LoadAsync();
+                if (!failed)
+                {
+                    failed = true;
+                    message = "The group inventory was updated in another tab. Review the current balances and try again.";
+                }
+                return false;
+            }
+            snapshot = saved;
+            inventory = next;
+            failed = false;
+            message = success;
+            return true;
+        }
+        catch (JSException)
+        {
+            failed = true;
+            message = "Couldn’t save the group inventory. Try again.";
+            return false;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private Task UpdateCoinsAsync(CoinPurse coins) => inventory is { } group
+        ? SaveAsync(group with { Coins = coins }, "Group coins updated.")
+        : Task.CompletedTask;
+
+    private async Task<bool> AddItemAsync(string name, int quantity, ItemDefinition definition)
+    {
+        if (busy || inventory is not { } group || quantity < 1 || string.IsNullOrWhiteSpace(name))
+            return false;
+        var existing = FindGroupItem(name);
+        if (existing is not null && quantity > int.MaxValue - existing.Quantity)
+        {
+            failed = true;
+            message = "The total quantity is too large.";
+            StateHasChanged();
+            return false;
+        }
+
+        name = existing?.Name ?? EquipmentItems.PresetNames(Advanced)
+            .FirstOrDefault(item => item.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? name;
+        GroupItem[] items = existing is null
+            ? [.. group.Items, new(name, quantity, EquipmentItems.CustomDefinition(Advanced, name, definition))]
+            : group.Items.Select(item => item == existing ? item with { Quantity = item.Quantity + quantity } : item).ToArray();
+        var saved = await SaveAsync(group with { Items = items }, $"Added {quantity} × {name}.");
+        StateHasChanged();
+        return saved;
+    }
+
+    private void SelectRemoval(GroupItem item, bool move)
+    {
+        transferring = move;
+        removing = item.Name;
+        removeQuantity = 1;
+    }
+
+    private async Task RemoveItemAsync()
+    {
+        if (busy || inventory is not { } group || removeQuantity is not > 0 ||
+            group.Items.FirstOrDefault(item => item.Name == removing) is not { } existing || removeQuantity > existing.Quantity)
+            return;
+
+        var quantity = removeQuantity.Value;
+        if (transferring && MoveToPersonal is not null)
+        {
+            busy = true;
+            try
+            {
+                var error = await MoveToPersonal(existing.Name, quantity, snapshot);
+                await LoadAsync();
+                if (error is not null)
+                {
+                    failed = true;
+                    message = error;
+                }
+                else if (!failed)
+                {
+                    removing = null;
+                    message = $"Moved {quantity} × {existing.Name} to personal inventory.";
+                }
+            }
+            finally
+            {
+                busy = false;
+            }
+            return;
+        }
+        var items = quantity == existing.Quantity ? group.Items.Where(item => item != existing).ToArray()
+            : group.Items.Select(item => item == existing ? item with { Quantity = item.Quantity - quantity } : item).ToArray();
+        if (await SaveAsync(group with { Items = items }, $"Removed {quantity} × {existing.Name}."))
+            removing = null;
+    }
+}

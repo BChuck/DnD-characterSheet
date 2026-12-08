@@ -1,0 +1,596 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="gear-overview">
+<section class="gear-equipped">
+<h4 class="h6">Attacks and equipment</h4>
+<div class="equipment-controls mb-3">
+    <div>
+        <label class="form-label" for="gear-armor">Worn armor</label>
+        <select class="form-select form-select-sm" id="gear-armor" value="@Character.WornArmor" @onchange="e => EquipArmor(Value(e))" disabled="@busy">
+            <option value="">Unarmored</option>
+            @foreach (var armor in ReviewRules.OwnedArmor(Sheet))
+            {
+                <option value="@armor.Name">@armor.Name@(!ReviewRules.ArmorProficient(Sheet, armor) ? " (untrained)" : "")</option>
+            }
+        </select>
+    </div>
+    @foreach (var right in new[] { true, false })
+    {
+        var id = right ? "right-hand" : "left-hand";
+        <div>
+            <label class="form-label" for="@id">@(right ? "Right hand" : "Left hand")</label>
+            <select class="form-select form-select-sm" id="@id" value="@(right ? Gear.Right : Gear.Left)" @onchange="e => EquipHand(Value(e), right)" disabled="@busy">
+                <option value="">@(!right && Gear.TwoHanded ? $"Holding {Gear.Right}" : "Free")</option>
+                @foreach (var item in Items.Where(group => CanHold(group.Key)))
+                {
+                    <option value="@item.Key">@item.Key</option>
+                }
+            </select>
+        </div>
+    }
+</div>
+<details class="mb-3">
+    <summary>Worn accessories @if (Gear.WornItems?.Count is > 0 and var count) { <span>· @count equipped</span> }</summary>
+    <div class="equipment-controls mt-2">
+        @foreach (var (slot, label) in EquipmentItems.Slots)
+        {
+            var id = $"gear-slot-{slot}";
+            <div>
+                <label class="form-label" for="@id">@label</label>
+                <select class="form-select form-select-sm" id="@id" value="@Worn(slot)" disabled="@busy"
+                        @onchange="e => EquipAccessory(slot, Value(e))">
+                    <option value="">Empty</option>
+                    @foreach (var item in Items.Where(group => EquipmentItems.Fits(Item(group.Key)?.Slot, slot)))
+                    {
+                        <option value="@item.Key">@item.Key</option>
+                    }
+                </select>
+            </div>
+        }
+    </div>
+</details>
+@if (ReviewRules.VersatileDie(Sheet, Gear.Right) is { } die)
+{
+    <label class="d-block mb-3"><input type="checkbox" checked="@Gear.TwoHanded" disabled="@busy"
+          @onchange="e => SetGrip(e.Value is true)" />
+          Use @Gear.Right with two hands (@die)</label>
+}
+else if (ReviewRules.VersatileDie(Sheet, Gear.Left) is { } leftDie && !Gear.TwoHanded)
+{
+    <button type="button" class="btn btn-sm btn-outline-secondary mb-3" disabled="@busy"
+            @onclick="GripLeft">Use @Gear.Left with two hands (@leftDie)</button>
+}
+
+@if (ReviewRules.EquippedAttacks(Character).ToArray() is { Length: > 0 } attacks)
+{
+    <div class="responsive-table">
+        <table class="table table-sm mb-3">
+            <thead><tr><th scope="col">Equipped weapon</th><th scope="col">Attack</th><th scope="col">Damage</th></tr></thead>
+            <tbody>
+                @foreach (var attack in attacks)
+                {
+                    <tr><th scope="row">@attack.Name</th><td>@ReviewRules.Signed(attack.Bonus)</td><td>@attack.Damage</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+else
+{
+    <p class="form-text">Equip a weapon to see its attack and damage here.</p>
+}
+
+@EquipmentWarning
+</section>
+@Proficiencies
+</div>
+
+<div @ref="inventoryList">
+    <h5 class="inventory-heading">Inventory</h5>
+    <CoinControls Id="personal-coins" Label="Personal coin balances" Coins="Sheet.Equipment.Wallet" Busy="busy"
+                  OnChange="SaveCoins" />
+    @if (Items is { Length: > 0 } items)
+    {
+        var firstColumn = (items.Length + 1) / 2;
+        <div class="gear-columns">
+            @foreach (var column in new[] { items.Take(firstColumn), items.Skip(firstColumn) })
+            {
+                @if (column.Any())
+                {
+                    <ul class="list-unstyled gear-list">
+                        @foreach (var group in column)
+                        {
+                            var name = group.Key;
+                            var equipped = Equipped(name);
+                            <li class="gear-item @(openItem == name ? "gear-open" : dismissedItem == name ? "gear-dismissed" : "")"
+                                data-item-name="@name" @onpointerleave="() => ResetDismissed(name)" @key="name">
+                                <div class="gear-item-header">
+                                    <button type="button" class="btn btn-link gear-item-name text-start p-0" aria-expanded="@(openItem == name ? "true" : "false")"
+                                            @onclick="() => ToggleItem(name)" @onblur="() => ResetDismissed(name)">@group.Count() × @name</button>
+                                    @if (equipped.Length > 0) { <small class="text-body-secondary"> · @equipped</small> }
+                                    <div class="gear-menu">
+                                        <button class="btn btn-sm btn-outline-secondary" title="View item information" aria-label="@($"About {name}")"
+                                                @onclick="() => ToggleInfo(name)">ⓘ</button>
+                                        @if (IsArmor(name) || CanHold(name) || Item(name)?.Slot is not null)
+                                        {
+                                            <button class="btn btn-sm btn-outline-primary" disabled="@busy" @onclick="() => EquipItem(name)">Equip</button>
+                                        }
+                                        @if (IsConsumable(name))
+                                        {
+                                            <button class="btn btn-sm btn-outline-success" disabled="@busy" @onclick="@(() => Remove(name, "use"))">Use</button>
+                                        }
+                                        @if (RequiresAttunement(name))
+                                        {
+                                            <button class="btn btn-sm btn-outline-primary" disabled="@busy" @onclick="() => ToggleAttunement(name)">
+                                                @(Gear.Attuned.Contains(name) ? "End attunement" : "Attune")
+                                            </button>
+                                        }
+                                        <button class="btn btn-sm btn-outline-secondary" disabled="@busy" @onclick="() => OfferSale(name)">Sell</button>
+                                        @if (MoveToGroup is not null)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy"
+                                                    @onclick="() => BeginMove(name)">Move to group</button>
+                                        }
+                                        <button class="btn btn-sm btn-outline-danger" disabled="@busy" @onclick="() => discardItem = name">Discard</button>
+                                    </div>
+                                </div>
+                                <div class="gear-brief">@ItemDetails(name)</div>
+                            </li>
+                        }
+                    </ul>
+                }
+            }
+        </div>
+    }
+    else
+    {
+        <p class="text-body-secondary">Your inventory is empty.</p>
+    }
+</div>
+@if (selectedInfo is { } info)
+{
+    <aside class="p-3 my-2 border rounded bg-light" aria-label="@($"Item information for {info}")">
+        <div class="d-flex justify-content-between"><h5>@info</h5><button class="btn-close" aria-label="Close item information" @onclick="() => selectedInfo = null"></button></div>
+        <p>@ItemDetails(info)</p>
+        <label class="form-label" for="gear-item-notes">Item properties or notes</label>
+        <textarea id="gear-item-notes" class="form-control mb-2" maxlength="2000" rows="2" @bind="itemNotes"></textarea>
+        <button class="btn btn-sm btn-outline-secondary mb-2" disabled="@busy" @onclick="() => SaveNotes(info)">Save item notes</button>
+        @if (ReviewRules.IsTwoHanded(Sheet, info))
+        {
+            <label class="d-block"><input type="checkbox" checked="@Gear.OneHandedExceptions.Contains(info)" disabled="@busy"
+                   @onchange="e => SetOneHandException(info, e.Value is true)" /> My character has permission to wield this weapon one-handed</label>
+        }
+        @if (!GearRules.UsuallyAttunable(info) && Item(info)?.Attunement != true)
+        {
+            <label class="d-block"><input type="checkbox" checked="@Gear.RequiresAttunement.Contains(info)" disabled="@busy"
+                   @onchange="e => SetAttunementRequirement(info, e.Value is true)" /> Requires attunement</label>
+        }
+        @if (!GearRules.UsuallyConsumable(info) && GearRules.HealingDice(info) is null && Item(info)?.Consumable != true)
+        {
+            <label class="d-block"><input type="checkbox" checked="@Gear.Consumables.Contains(info)" disabled="@busy"
+                   @onchange="e => SaveGear(Gear with { Consumables = SetFlag(Gear.Consumables, info, e.Value is true) })" /> Consumable</label>
+        }
+    </aside>
+}
+@if (sellItem is { } sale)
+{
+    <div class="p-2 mb-2 border rounded">
+        <label for="gear-price" class="form-label">Sell one @sale · price in gp</label>
+        <div class="d-flex flex-wrap gap-2">
+            <input type="number" id="gear-price" class="form-control w-auto" min="0" max="999999999" step="0.01" @bind="salePrice" />
+            <button class="btn btn-primary" disabled="@(busy || salePrice is null or < 0 or > 999999999)" @onclick="@(() => Remove(sale, "sell"))">Confirm sale</button>
+            <button class="btn btn-outline-secondary" @onclick="() => sellItem = null">Cancel</button>
+        </div>
+    </div>
+}
+@if (discardItem is { } discard)
+{
+    <div class="p-2 mb-2 border rounded">
+        <span class="me-2">Discard one @discard?</span>
+        <button class="btn btn-sm btn-danger" disabled="@busy" @onclick="@(() => Remove(discard, "discard"))">Confirm discard</button>
+        <button class="btn btn-sm btn-outline-secondary" @onclick="() => discardItem = null">Cancel</button>
+    </div>
+}
+@if (movingItem is { } moving && Sheet.Equipment.Items.Count(item => item == moving) is > 0 and var available)
+{
+    <form class="p-2 mb-2 border rounded" @onsubmit="ConfirmMoveAsync" @onsubmit:preventDefault>
+        <label for="personal-transfer-quantity" class="form-label">Quantity of @moving to move to group inventory</label>
+        <div class="d-flex flex-wrap gap-2">
+            <input id="personal-transfer-quantity" class="form-control w-auto" type="number" min="1" max="@available"
+                   step="1" @bind="moveQuantity" @bind:event="oninput" disabled="@busy" />
+            <button type="submit" class="btn btn-primary" disabled="@(busy || moveQuantity is not > 0 || moveQuantity > available)">Confirm move</button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="() => movingItem = null" disabled="@busy">Cancel</button>
+        </div>
+        @if (moveError is not null)
+        {
+            <p class="text-danger mt-2 mb-0" role="alert">@moveError</p>
+        }
+    </form>
+}
+<AddInventoryItem Advanced="Sheet.Advanced" Busy="busy" AddItem="AddItem" FindExisting="FindExistingItem" />
+
+<h5>Attunement · @Gear.Attuned.Length / @GearRules.AttunementLimit(Character)</h5>
+@if (Gear.Attuned.Length == 0) { <p class="text-body-secondary">No items attuned.</p> }
+else
+{
+    <ul class="list-unstyled">
+        @foreach (var item in Gear.Attuned)
+        {
+            <li>@item <button class="btn btn-sm btn-link" disabled="@busy" @onclick="() => ToggleAttunement(item)">End attunement</button></li>
+        }
+    </ul>
+}
+<details>
+    <summary>Attunement limit adjustment</summary>
+    <label class="form-label mt-2" for="gear-attunement-bonus">Additional slots granted by the campaign</label>
+    <select class="form-select form-select-sm w-auto" id="gear-attunement-bonus" value="@Gear.AttunementBonus" disabled="@busy"
+            @onchange="e => SetAttunementLimit(Value(e))">
+        @for (var bonus = 0; bonus <= 5; bonus++) { <option value="@bonus">@bonus</option> }
+    </select>
+</details>
+@if (status.Length > 0) { <p class="mt-2 mb-0" role="status">@status</p> }
+
+@code {
+    [Parameter] public RenderFragment? Proficiencies { get; set; }
+    [Parameter] public RenderFragment? EquipmentWarning { get; set; }
+    [Parameter, EditorRequired] public SavedCharacter Character { get; set; } = default!;
+    [Parameter] public EventCallback<SavedCharacter> OnChange { get; set; }
+    [Parameter] public Func<string, int, Task<string?>>? MoveToGroup { get; set; }
+
+    private string? movingItem, moveError;
+    private int? moveQuantity = 1;
+
+    private CharacterReviewData Sheet => Character.Sheet;
+    private GearState Gear => GearState.From(Character);
+    private IGrouping<string, string>[] Items => Sheet.Equipment.Items.GroupBy(item => item).OrderBy(group => group.Key).ToArray();
+    private string? openItem, dismissedItem, selectedInfo, sellItem, discardItem;
+    private ElementReference inventoryList;
+    private IJSObjectReference? inventoryModule, inventoryWatch;
+    private DotNetObjectReference<SheetInventory>? inventoryReference;
+    private bool disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        try
+        {
+            var module = await JS.InvokeAsync<IJSObjectReference>("import", "./inventorySelection.js");
+            if (disposed)
+            {
+                await module.DisposeAsync();
+                return;
+            }
+            inventoryModule = module;
+            inventoryReference = DotNetObjectReference.Create(this);
+            var watch = await module.InvokeAsync<IJSObjectReference>("watchInventory", inventoryList, inventoryReference);
+            if (disposed)
+                await DisposeWatch(watch);
+            else
+                inventoryWatch = watch;
+        }
+        catch (JSException error)
+        {
+            Console.Error.WriteLine($"Inventory click-away could not start: {error.Message}");
+        }
+    }
+
+    [JSInvokable]
+    public Task ClearItemSelection(string name) => InvokeAsync(() =>
+    {
+        if (disposed || openItem != name) return;
+        openItem = null;
+        StateHasChanged();
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        try
+        {
+            if (inventoryWatch is not null)
+                await DisposeWatch(inventoryWatch);
+            if (inventoryModule is not null)
+                await inventoryModule.DisposeAsync();
+        }
+        catch (JSException error)
+        {
+            Console.Error.WriteLine($"Inventory click-away cleanup failed: {error.Message}");
+        }
+        finally
+        {
+            inventoryReference?.Dispose();
+        }
+    }
+
+    private static async ValueTask DisposeWatch(IJSObjectReference watch)
+    {
+        try { await watch.InvokeVoidAsync("dispose"); }
+        finally { await watch.DisposeAsync(); }
+    }
+
+    private string status = "", itemNotes = "";
+    private decimal? salePrice;
+    private bool busy;
+    private static string Value(ChangeEventArgs e) => e.Value?.ToString() ?? "";
+    private static string[] SetFlag(string[] names, string name, bool enabled) => enabled
+        ? names.Append(name).Distinct().ToArray() : names.Where(item => item != name).ToArray();
+
+    private async Task<bool> Save(SavedCharacter update, string message)
+    {
+        if (busy) return false;
+        busy = true;
+        try
+        {
+            await OnChange.InvokeAsync(update with { SavedAt = DateTimeOffset.UtcNow, WieldedShield = GearRules.Shield(update) });
+            status = message;
+            return true;
+        }
+        catch (Microsoft.JSInterop.JSException error)
+        {
+            status = error.Message == "The character sheet changed in another tab."
+                ? "The inventory changed in another tab. Review the current inventory and try again."
+                : "This change could not be saved. Try again.";
+            return false;
+        }
+        finally { busy = false; }
+    }
+
+    private Task SaveCoins(CoinPurse coins) => Save(Character with
+    {
+        Sheet = Sheet with { Equipment = Sheet.Equipment.WithWallet(coins) }
+    }, "Personal coins updated.");
+
+    private Task SaveGear(GearState gear) => Save(Character with { Gear = gear }, "Equipment updated.");
+    private ItemDefinition? Item(string name) => EquipmentItems.Find(Sheet, name);
+    private string Worn(EquipmentSlot slot) => Gear.WornItems?.GetValueOrDefault(slot) ?? "";
+    private bool CanHold(string name) => ReviewRules.IsWeapon(Sheet, name) || ReviewRules.IsShield(Sheet, name) ||
+        Item(name) is { Kind: ItemKind.Focus or ItemKind.MagicItem, Slot: null, Consumable: false }
+        || name.Contains("focus", StringComparison.OrdinalIgnoreCase) || name is "Torch" or "Lantern" or "Holy symbol (emblem)";
+    private bool IsArmor(string name) => ReviewRules.OwnedArmor(Sheet).Any(armor => armor.Name == name);
+    private bool IsConsumable(string name) => GearRules.IsConsumable(Character, name);
+    private bool RequiresAttunement(string name) => EquipmentItems.RequiresAttunement(Character, name);
+    private string Equipped(string name) => name == Character.WornArmor ? "Worn"
+        : name == Gear.Right ? (Gear.TwoHanded ? "Both hands" : Gear.Left == name ? "Both hands (two items)" : "Right hand")
+        : name == Gear.Left ? "Left hand"
+        : Gear.WornItems?.FirstOrDefault(entry => entry.Value == name) is { Value: not null } worn
+            ? EquipmentItems.SlotLabel(worn.Key) : "";
+    private void ToggleItem(string name)
+    {
+        dismissedItem = openItem == name ? name : null;
+        openItem = dismissedItem is null ? name : null;
+    }
+
+    private void ResetDismissed(string name)
+    {
+        if (dismissedItem == name) dismissedItem = null;
+    }
+    private void ToggleInfo(string name)
+    {
+        selectedInfo = selectedInfo == name ? null : name;
+        itemNotes = Gear.ItemNotes?.GetValueOrDefault(name) ?? "";
+    }
+
+    private Task SaveNotes(string name)
+    {
+        var entries = new Dictionary<string, string>(Gear.ItemNotes ?? []);
+        if (string.IsNullOrWhiteSpace(itemNotes))
+            entries.Remove(name);
+        else
+            entries[name] = itemNotes.Trim();
+        return SaveGear(Gear with { ItemNotes = entries });
+    }
+
+    private void BeginMove(string name)
+    {
+        movingItem = name;
+        moveQuantity = 1;
+        moveError = null;
+        sellItem = discardItem = null;
+    }
+
+    private async Task ConfirmMoveAsync()
+    {
+        if (busy || movingItem is not { } name || moveQuantity is not > 0 || MoveToGroup is null)
+            return;
+        var available = Sheet.Equipment.Items.Count(item => item == name);
+        if (moveQuantity > available)
+            return;
+
+        busy = true;
+        try
+        {
+            moveError = await MoveToGroup(name, moveQuantity.Value);
+            if (moveError is null)
+            {
+                status = $"Moved {moveQuantity.Value} × {name} to group inventory.";
+                movingItem = null;
+                if (moveQuantity == available && selectedInfo == name)
+                    selectedInfo = null;
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void OfferSale(string name) { sellItem = name; salePrice = null; discardItem = null; }
+    private Task SetGrip(bool both) => SaveGear(Gear with { TwoHanded = both, Left = both ? "" : Gear.Left });
+    private Task GripLeft() => SaveGear(Gear with { Right = Gear.Left, Left = "", TwoHanded = true });
+    private Task EquipArmor(string item) => Save(Character with { WornArmor = item }, item.Length == 0 ? "Armor removed." : $"{item} equipped.");
+    private Task EquipHand(string item, bool right) => SaveGear(GearRules.Equip(Character, Gear, item, right));
+    private Task EquipItem(string name)
+    {
+        if (IsArmor(name)) return EquipArmor(name);
+        if (Item(name)?.Slot is not { } slot) return EquipHand(name, !ReviewRules.IsShield(Sheet, name));
+        if (slot == EquipmentSlot.RingOne && Worn(slot).Length > 0 && Worn(slot) != name && Worn(EquipmentSlot.RingTwo).Length == 0)
+            slot = EquipmentSlot.RingTwo;
+        return EquipAccessory(slot, name);
+    }
+
+    private Task EquipAccessory(EquipmentSlot slot, string name)
+    {
+        var worn = new Dictionary<EquipmentSlot, string>(Gear.WornItems ?? []);
+        if (name.Length == 0)
+            worn.Remove(slot);
+        else
+        {
+            if (!Sheet.Equipment.Items.Contains(name) || !EquipmentItems.Fits(Item(name)?.Slot, slot))
+                return Task.CompletedTask;
+            foreach (var previous in worn.Where(entry => entry.Value == name).Select(entry => entry.Key).ToArray())
+                worn.Remove(previous);
+            worn[slot] = name;
+        }
+        return SaveGear(Gear with { WornItems = worn });
+    }
+    private Task SetAttunementRequirement(string name, bool enabled) => SaveGear(Gear with
+    {
+        RequiresAttunement = SetFlag(Gear.RequiresAttunement, name, enabled),
+        Attuned = enabled ? Gear.Attuned : SetFlag(Gear.Attuned, name, false)
+    });
+    private Task SetOneHandException(string name, bool enabled)
+    {
+        var gear = Gear with { OneHandedExceptions = SetFlag(Gear.OneHandedExceptions, name, enabled) };
+        if (!enabled && (gear.Right == name || gear.Left == name))
+            gear = GearRules.Equip(Character, gear, name, true);
+        else if (enabled && gear.Right == name)
+            gear = gear with { TwoHanded = false };
+        return SaveGear(gear);
+    }
+
+    private Task ToggleAttunement(string name)
+    {
+        var attuned = Gear.Attuned.Contains(name);
+        if (!attuned && !RequiresAttunement(name))
+            return Task.CompletedTask;
+        if (!attuned && Gear.Attuned.Length >= GearRules.AttunementLimit(Character))
+        {
+            status = "End another attunement before adding this item.";
+            return Task.CompletedTask;
+        }
+        return SaveGear(Gear with { Attuned = SetFlag(Gear.Attuned, name, !attuned) });
+    }
+
+    private Task SetAttunementLimit(string value)
+    {
+        if (!int.TryParse(value, out var bonus) || bonus is < 0 or > 5)
+            return Task.CompletedTask;
+        var gear = Gear with { AttunementBonus = bonus };
+        if (Gear.Attuned.Length > GearRules.AttunementLimit(Character with { Gear = gear }))
+        {
+            status = "End enough attunements before reducing the limit.";
+            return Task.CompletedTask;
+        }
+        return SaveGear(gear);
+    }
+
+    private string ItemDetails(string name)
+    {
+        var details = new List<string> { ItemSummary(name) };
+        if (Item(name) is { } item)
+        {
+            if (item.Weight is { } weight) details.Add($"{weight:0.##} lb.");
+            if (item.Slot is { } slot) details.Add(EquipmentItems.SlotLabel(slot));
+            if (item.Effects is { } effect) details.AddRange(EquipmentItems.EffectDescriptions(effect));
+            if (item.Activation is { } activation)
+            {
+                var timing = activation.Timing == ItemActivationTiming.BonusAction ? "Bonus action" : activation.Timing.ToString();
+                var used = Character.Play?.Uses.GetValueOrDefault(EquipmentItems.ChargeKey(name)) ?? 0;
+                details.Add(activation.Charges > 0 ? $"{timing} · {Math.Max(0, activation.Charges - used)}/{activation.Charges} charges" : timing);
+                details.Add(activation.Effect);
+            }
+            if (item.Description.Length > 0) details.Add(item.Description);
+        }
+        if (RequiresAttunement(name)) details.Add(Gear.Attuned.Contains(name) ? "Attuned" : "Requires attunement");
+        if (Gear.ItemNotes?.GetValueOrDefault(name) is { } notes) details.Add(notes);
+        return string.Join(" · ", details);
+    }
+
+    private string ItemSummary(string name)
+    {
+        var bonus = EquipmentItems.ProtectionBonus(Item(name));
+        if (ReviewRules.OwnedArmor(Sheet).FirstOrDefault(armor => armor.Name == name) is { } armor)
+        {
+            var dex = armor.Category == "Heavy" ? "" : armor.DexterityCap is { } cap ? $" + Dexterity modifier (max {cap})" : " + Dexterity modifier";
+            var strength = armor.Strength > 0 ? $" · Strength {armor.Strength} to avoid a speed penalty" : "";
+            return $"{armor.Category} armor · AC {armor.Base + bonus}{dex}{strength}{(ReviewRules.ArmorStealthDisadvantage(Sheet, armor) ? " · Stealth disadvantage" : "")}";
+        }
+        if (ReviewRules.IsShield(Sheet, name))
+            return $"Shield · {ReviewRules.Signed(ReviewRules.BaseShieldBonus(ReviewRules.ItemBase(Sheet, name)) + bonus)} AC when wielded";
+        if (ReviewRules.WeaponAttack(Sheet, name, false) is { } attack)
+        {
+            var grip = ReviewRules.IsTwoHanded(Sheet, name) ? " · Two-handed" : "";
+            if (ReviewRules.VersatileDie(Sheet, name) is { } && ReviewRules.WeaponAttack(Sheet, name, true) is { } both)
+                grip = $" · Versatile: {both.Damage} in two hands";
+            var properties = EquipmentItems.WeaponProperties(Sheet, name);
+            return $"Weapon · {ReviewRules.Signed(attack.Bonus)} to hit · {attack.Damage}{grip}{(properties.Length > 0 ? $" · {properties}" : "")}";
+        }
+        if (GearRules.HealingDice(name) is { } potion)
+            return $"Consumable · restores {potion.Dice}d4 + {potion.Bonus} HP";
+        if (IsConsumable(name)) return "Consumable · using it removes one from inventory.";
+        var stock = StartingEquipmentRules.Shop(Sheet.Advanced).FirstOrDefault(item => item.Name == name);
+        var label = Item(name) is { } item ? EquipmentItems.KindLabel(item.Kind) : "Equipment";
+        return stock is not null ? $"{label} · listed price {stock.Cost:0.##} gp" : label;
+    }
+
+    private async Task Remove(string name, string operation)
+    {
+        SavedCharacter? update;
+        string message;
+        if (operation == "use")
+        {
+            (update, message) = GearRules.Consume(Character, name);
+        }
+        else
+        {
+            if (operation == "sell" && salePrice is null or < 0 or > 999999999)
+                return;
+            update = GearRules.RemoveOne(Character, name, operation == "sell" ? salePrice!.Value : 0);
+            message = operation == "sell" ? $"Sold one {name} for {salePrice:0.##} gp." : $"Discarded one {name}.";
+        }
+
+        if (update is null)
+        {
+            status = operation == "use" ? message : "That item is no longer available.";
+            return;
+        }
+        if (await Save(update, message))
+        {
+            sellItem = discardItem = null;
+            if (!update.Sheet.Equipment.Items.Contains(name) && selectedInfo == name)
+                selectedInfo = null;
+        }
+    }
+
+    private (string Name, ItemDefinition? Definition)? FindExistingItem(string name) =>
+        Sheet.Equipment.Items.FirstOrDefault(item => item.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } owned
+            ? (owned, Item(owned))
+            : null;
+
+    private Task<bool> AddItem(string name, int quantity, ItemDefinition definition)
+    {
+        name = Sheet.Equipment.Items.FirstOrDefault(item => item.Equals(name, StringComparison.OrdinalIgnoreCase))
+            ?? EquipmentItems.PresetNames(Sheet.Advanced).FirstOrDefault(item => item.Equals(name, StringComparison.OrdinalIgnoreCase))
+            ?? name;
+        var equipment = Sheet.Equipment;
+        var owned = equipment.Items.Contains(name);
+        if (!owned)
+        {
+            var preset = EquipmentItems.Preset(Sheet.Advanced, name);
+            if (definition == new ItemDefinition(ItemKind.Gear) && preset is not null)
+                definition = preset;
+            var definitions = new Dictionary<string, ItemDefinition>(equipment.Definitions ?? []) { [name] = definition };
+            equipment = equipment with { Definitions = definitions };
+        }
+        equipment = equipment with { Items = [.. equipment.Items, .. Enumerable.Repeat(name, quantity)] };
+        var gear = Gear with
+        {
+            Consumables = definition.Consumable ? SetFlag(Gear.Consumables, name, true) : Gear.Consumables,
+            RequiresAttunement = definition.Attunement ? SetFlag(Gear.RequiresAttunement, name, true) : Gear.RequiresAttunement
+        };
+        return Save(Character with { Sheet = Sheet with { Equipment = equipment }, Gear = gear },
+            owned ? $"Added {quantity} × {name} using its existing item properties." : $"Added {quantity} × {name}.");
+    }
+}

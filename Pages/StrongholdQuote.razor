@@ -1,0 +1,44 @@
+<div class="rounded border p-2">
+    <p class="mb-1"><strong>Project total</strong> · @((CostOverride ?? DefaultCost).ToString("N0")) gp · @(DayOverride ?? DefaultDays) days</p>
+    <p class="small mb-2">Book estimate · @DefaultCost.ToString("N0") gp · @DefaultDays days</p>
+    <div class="form-check">
+        <input id="@FieldId("personal-payment")" class="form-check-input" type="checkbox" @bind:get="PersonalPayment" @bind:set="PersonalPaymentChanged.InvokeAsync" />
+        <label class="form-check-label" for="@FieldId("personal-payment")">Pay from personal GP now</label>
+    </div>
+    <p class="form-text">@(PersonalPayment ? $"Available personal gold: {WalletGold:N0} gp." : "Record the cost without charging this character’s purse.")</p>
+    @if (PersonalPayment && (CostOverride ?? DefaultCost) > WalletGold)
+    {
+        <p class="text-danger small">There isn’t enough personal GP for this project.</p>
+    }
+    <details>
+        <summary>Campaign adjustments</summary>
+        <div class="row g-2 mt-1">
+            <div class="col-sm">
+                <label class="form-label" for="@FieldId("cost-override")">Agreed cost (gp)</label>
+                <input class="form-control" id="@FieldId("cost-override")" type="number" min="0" placeholder="@DefaultCost"
+                       @bind:get="CostOverride" @bind:set="CostOverrideChanged.InvokeAsync" />
+            </div>
+            <div class="col-sm">
+                <label class="form-label" for="@FieldId("days-override")">Agreed duration (days)</label>
+                <input class="form-control" id="@FieldId("days-override")" type="number" min="0" placeholder="@DefaultDays"
+                       @bind:get="DayOverride" @bind:set="DayOverrideChanged.InvokeAsync" />
+            </div>
+        </div>
+    </details>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    private string FieldId(string field) => $"{Id}-{field}";
+
+
+    [Parameter] public int DefaultCost { get; set; }
+    [Parameter] public int DefaultDays { get; set; }
+    [Parameter] public decimal WalletGold { get; set; }
+    [Parameter] public int? CostOverride { get; set; }
+    [Parameter] public EventCallback<int?> CostOverrideChanged { get; set; }
+    [Parameter] public int? DayOverride { get; set; }
+    [Parameter] public EventCallback<int?> DayOverrideChanged { get; set; }
+    [Parameter] public bool PersonalPayment { get; set; }
+    [Parameter] public EventCallback<bool> PersonalPaymentChanged { get; set; }
+}

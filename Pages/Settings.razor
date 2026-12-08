@@ -1,0 +1,67 @@
+@page "/settings"
+@inject HttpClient Http
+
+<PageTitle>Settings</PageTitle>
+<h1>Settings</h1>
+
+<section class="mt-3" aria-labelledby="launcher-heading">
+    <h2 id="launcher-heading" class="h5">Portable launcher</h2>
+    @if (stopped)
+    {
+        <p role="status">The launcher has shut down. You can close this tab.</p>
+    }
+    else if (checking)
+    {
+        <p role="status">Checking launcher availability…</p>
+    }
+    else if (!available)
+    {
+        <p>To shut down the portable app, open Settings on the laptop at <strong>http://127.0.0.1:5217/</strong>.</p>
+    }
+    else if (!confirming)
+    {
+        <button type="button" class="btn btn-outline-danger" @onclick="() => confirming = true">Shut down app</button>
+    }
+    else
+    {
+        <p>Shutting down disconnects everyone using this launcher. Let other players finish any changes before you continue.</p>
+        <div class="d-flex gap-2 flex-wrap">
+            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => confirming = false">Cancel</button>
+            <button type="button" class="btn btn-danger" disabled="@busy" @onclick="Shutdown">Confirm shutdown</button>
+        </div>
+    }
+    @if (message is not null) { <p class="mt-3" role="alert">@message</p> }
+</section>
+
+@code {
+    private bool checking = true, available, confirming, busy, stopped;
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { available = await Http.GetStringAsync("__shutdown") == "portable-shutdown-ready"; }
+        catch (HttpRequestException) { }
+        finally { checking = false; }
+    }
+
+    private async Task Shutdown()
+    {
+        if (busy) return;
+        busy = true;
+        message = null;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "__shutdown");
+            request.Headers.Add("X-DnD-Shutdown", "1");
+            using var response = await Http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            stopped = await response.Content.ReadAsStringAsync() == "Launcher stopped.";
+            if (!stopped) message = "The launcher did not confirm shutdown.";
+        }
+        catch (HttpRequestException)
+        {
+            message = "The launcher did not confirm shutdown. It may already have closed.";
+        }
+        finally { busy = false; }
+    }
+}

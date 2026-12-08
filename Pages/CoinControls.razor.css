@@ -1,0 +1,18 @@
+.coin-balances {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(6rem, 100%), 1fr));
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.coin-balances > div {
+    background: #f3e8d8;
+    border: 1px solid #d8ccba;
+    border-radius: 0.35rem;
+    padding: 0.4rem 0.75rem;
+    min-width: 0;
+}
+
+.coin-balances dt { color: #78312a; font-size: 0.8rem; }
+.coin-balances dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.coin-amount { max-width: 8rem; }

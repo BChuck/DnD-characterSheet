@@ -1,0 +1,159 @@
+<h2 class="h5">Step 4 of 11 · Ability bonuses</h2>
+<p>@(Advanced ? "Background" : "Race or lineage") · <strong>@Source</strong></p>
+
+@if (CanCustomize)
+{
+    <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" id="customize-origin"
+               @bind="customizeOrigin" @bind:after="ResetCustomization" />
+        <label class="form-check-label" for="customize-origin">Customize ability bonuses using Tasha’s</label>
+        <div class="form-text">@(Advanced
+            ? "Assign your background bonuses to two different abilities."
+            : "Keep the original increase amounts and assign each to a different ability.")</div>
+    </div>
+}
+
+@if (Advanced && CanCustomize && customizeOrigin)
+{
+    <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" id="advanced-bonus-house-rule"
+               @bind="useHouseRule" @bind:after="ValidateChoices" />
+        <label class="form-check-label" for="advanced-bonus-house-rule">Allow +2 and +1 (house rule)</label>
+        <div class="form-text">This overrides the Advanced 5e background rule of +1 and +1. Enable it if your DM allows it.</div>
+    </div>
+}
+
+@if (Increases.Length == 0 && Advanced)
+{
+    <p class="alert alert-info">Ask your DM how to convert this background’s ability bonuses for Advanced 5e.</p>
+}
+else if (ChoiceSlots.Length > 0)
+{
+    <fieldset class="rounded border p-3 mb-3">
+        <legend class="float-none w-auto px-2 fs-5">Assign ability bonuses</legend>
+        <div class="row g-3">
+            @foreach (var (increase, slot) in ChoiceSlots)
+            {
+                <div class="col-sm-6">
+                    <label class="form-label" for="@($"bonus-{slot}")">+@increase.Amount to an ability</label>
+                    <select class="form-select" id="@($"bonus-{slot}")"
+                            @bind:get="SelectedAbility(slot)" @bind:set="value => SetChoice(slot, value)">
+                        <option value="">Choose an ability</option>
+                        @foreach (var ability in Abilities)
+                        {
+                            <option value="@ability" disabled="@(!CanAssign(slot, ability))">@ability</option>
+                        }
+                    </select>
+                </div>
+            }
+        </div>
+        <p class="form-text mb-0" role="status">@(ChoiceSlots.Length - choices.Count) bonuses left to assign</p>
+    </fieldset>
+}
+
+<div class="responsive-table">
+    <table class="table align-middle">
+        <thead>
+            <tr><th scope="col">Ability</th><th scope="col">Base</th><th scope="col">Total</th><th scope="col">Modifier</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var ability in Abilities)
+            {
+                var baseScore = BaseScores[(int)ability];
+                var bonus = BonusFor(ability);
+                var total = baseScore.Score + bonus;
+                <tr>
+                    <th scope="row">@ability</th>
+                    <td>
+                        @baseScore.Score@if (baseScore.IsPhysical) {<span>*</span>}
+                        @if (bonus > 0)
+                        {
+                            <span class="text-success fw-semibold ms-1">+@bonus</span>
+                        }
+                    </td>
+                    <td class="fw-semibold">@total</td>
+                    <td>@Math.Floor((total - 10) / 2.0).ToString("+0;-0;0")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (BaseScores.Any(score => score.IsPhysical))
+{
+    <p class="form-text">* Physical dice entered by the player.</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public BaseAbilityScore[] BaseScores { get; set; } = [];
+    [Parameter, EditorRequired] public string Source { get; set; } = "";
+    [Parameter] public bool Advanced { get; set; }
+    [Parameter] public bool TashasAllowed { get; set; }
+
+    private static readonly Ability[] Abilities = Enum.GetValues<Ability>();
+    private static readonly AbilityBonusRules.Increase[] HouseRuleIncreases = [new(2), new(1)];
+    private readonly Dictionary<int, Ability> choices = [];
+    private AbilityBonusRules.Increase[] RulesIncreases { get; set; } = [];
+    private bool customizeOrigin;
+    private bool useHouseRule;
+    private bool CanCustomize => TashasAllowed && RulesIncreases.Any(increase => increase.Target.HasValue)
+        && RulesIncreases.Length < Abilities.Length;
+    private AbilityBonusRules.Increase[] Increases =>
+        Advanced && CanCustomize && customizeOrigin && useHouseRule ? HouseRuleIncreases : RulesIncreases;
+    private bool IsFlexible(AbilityBonusRules.Increase increase) =>
+        increase.Target is null || (CanCustomize && customizeOrigin);
+    private (AbilityBonusRules.Increase Increase, int Slot)[] ChoiceSlots =>
+        Increases.Select((increase, slot) => (Increase: increase, Slot: slot))
+            .Where(entry => IsFlexible(entry.Increase)).ToArray();
+
+    protected override void OnParametersSet()
+    {
+        RulesIncreases = Advanced ? AbilityBonusRules.BackgroundIncreases(Source) : AbilityBonusRules.RacialIncreases(Source);
+        ValidateChoices();
+    }
+
+    private void ResetCustomization()
+    {
+        useHouseRule = false;
+        choices.Clear();
+    }
+
+    private void ValidateChoices()
+    {
+        foreach (var (slot, ability) in choices.ToArray())
+        {
+            if (slot >= Increases.Length || !IsFlexible(Increases[slot]) || !CanAssign(slot, ability))
+            {
+                choices.Remove(slot);
+            }
+        }
+    }
+
+    private Ability? TargetFor(int slot) => IsFlexible(Increases[slot])
+        ? choices.TryGetValue(slot, out var ability) ? ability : null
+        : Increases[slot].Target;
+
+    private int BonusFor(Ability ability) => Increases
+        .Where((_, slot) => TargetFor(slot) == ability).Sum(increase => increase.Amount);
+
+    internal int[] GetTotals() => Abilities.Select(ability => BaseScores[(int)ability].Score + BonusFor(ability)).ToArray();
+    internal int UnassignedBonuses => ChoiceSlots.Length - choices.Count;
+
+    private bool CanAssign(int slot, Ability ability) =>
+        BaseScores[(int)ability].Score + Increases[slot].Amount <= 20 &&
+        !Enumerable.Range(0, Increases.Length).Any(other => other != slot && TargetFor(other) == ability);
+
+    private string SelectedAbility(int slot) => choices.TryGetValue(slot, out var ability) ? ability.ToString() : "";
+
+    private void SetChoice(int slot, string? value)
+    {
+        if (Enum.TryParse<Ability>(value, out var ability) && Abilities.Contains(ability) && CanAssign(slot, ability))
+        {
+            choices[slot] = ability;
+        }
+        else
+        {
+            choices.Remove(slot);
+        }
+    }
+}

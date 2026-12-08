@@ -1,0 +1,33 @@
+@foreach (var choice in Choices)
+{
+    <div class="mb-2" @key="choice.Key">
+        <CharacterDropdown Id="@($"caster-{choice.Key.Replace(' ', '-')}")" Label="@choice.Label" Placeholder="Choose an option"
+            Options="CasterProgressChoices.Options(Sheet, choice, Values)"
+            Info="() => ChoiceDetails(choice)"
+            Value="@(Values.GetValueOrDefault(choice.Key, ""))" ValueChanged="value => Choose(choice.Key, value)" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public CharacterReviewData Sheet { get; set; } = default!;
+    [Parameter, EditorRequired] public CasterProgressChoices.Choice[] Choices { get; set; } = [];
+    [Parameter, EditorRequired] public Dictionary<string, string> Values { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private ChoiceInfo ChoiceDetails(CasterProgressChoices.Choice choice)
+    {
+        var value = Values.GetValueOrDefault(choice.Key, "");
+        if (value.Length > 0 && (choice.Key.StartsWith("Mystic Arcanum ", StringComparison.Ordinal) ||
+            choice.Key.StartsWith("Magical Secrets ", StringComparison.Ordinal)))
+            return SpellDetails.For(value, null, Sheet.Advanced, PlayRules.Books(Sheet));
+        if (value.Length == 0)
+            return new(choice.Label, "Choose an option to see its details.", []);
+        return CharacterFeatureInfo.Selection(Sheet, choice.Label, value);
+    }
+
+    private Task Choose(string key, string value)
+    {
+        Values[key] = value;
+        return OnChanged.InvokeAsync();
+    }
+}

@@ -1,0 +1,128 @@
+<h2 class="h5">Step 6 of 11 · Proficiencies and languages</h2>
+<p>Review what your character already knows, then fill in the remaining choices.</p>
+
+@foreach (var kind in Enum.GetValues<ProficiencyRules.Kind>())
+{
+    var automatic = fixedGrants.Where(grant => grant.Kind == kind).OrderBy(grant => grant.Name).ToArray();
+    var choices = slots.Where(slot => slot.Kind == kind).ToArray();
+    <fieldset class="rounded border p-3 mb-3" @key="kind">
+        <legend class="float-none w-auto px-2 fs-6">@Category(kind)</legend>
+        @if (automatic.Length > 0)
+        {
+            <ul class="mb-2">
+                @foreach (var grant in automatic)
+                {
+                    <li><strong>@grant.Name</strong> <span class="text-body-secondary">· @string.Join(", ", grant.Sources)</span></li>
+                }
+            </ul>
+        }
+        @if (choices.Length > 0)
+        {
+            <div class="row g-3">
+                @foreach (var slot in choices)
+                {
+                    var id = $"proficiency-{slot.Id}";
+                    <div class="col-sm-6" @key="slot.Id">
+                        <label for="@id" class="form-label">@slot.Source · choice @slot.Number</label>
+                        <select class="form-select" id="@id" @bind:get="Selected(slot)" @bind:set="value => SelectOption(slot, value)">
+                            <option value="">Choose an option</option>
+                            @foreach (var option in slot.Options.Order())
+                            {
+                                <option value="@option" disabled="@(!CanSelect(slot, option))">@option</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </div>
+        }
+        @if (automatic.Length == 0 && choices.Length == 0)
+        {
+            <p class="text-body-secondary mb-0">None granted by your selections.</p>
+        }
+    </fieldset>
+}
+
+@if (Remaining > 0)
+{
+    <p role="status">@Remaining @(Remaining == 1 ? "choice" : "choices") remaining</p>
+}
+<WizardNavigation BackLabel="Back to skills" OnBack="OnBack"
+                  NextLabel="Next: Feats and expertise" OnNext="OnContinue" NextDisabled="@(Remaining > 0)" />
+
+@code {
+    [Parameter] public bool Advanced { get; set; }
+    [Parameter] public string ClassName { get; set; } = "";
+    [Parameter] public string Origin { get; set; } = "";
+    [Parameter] public int CustomToolChoices { get; set; }
+    [Parameter] public string Background { get; set; } = "";
+    [Parameter] public string Culture { get; set; } = "";
+    [Parameter] public string CultureTrait { get; set; } = "";
+    [Parameter] public string Archetype { get; set; } = "";
+    [Parameter] public int ClassLevel { get; set; }
+    [Parameter] public EventCallback OnBack { get; set; }
+    [Parameter] public EventCallback OnContinue { get; set; }
+
+    private record FixedGrant(ProficiencyRules.Kind Kind, string Name, string[] Sources);
+    private record Slot(int Id, ProficiencyRules.Kind Kind, string Source, int Number, string[] Options)
+    {
+        public (ProficiencyRules.Kind Kind, string Source, int Number) Key => (Kind, Source, Number);
+    }
+    private FixedGrant[] fixedGrants = [];
+    private Slot[] slots = [];
+    private readonly Dictionary<(ProficiencyRules.Kind Kind, string Source, int Number), string> selected = [];
+    internal int Remaining => slots.Length - selected.Count;
+
+    protected override void OnParametersSet()
+    {
+        var grants = ProficiencyRules.For(Advanced, ClassName, Origin, Background, Culture, CultureTrait, Archetype, ClassLevel, CustomToolChoices).ToArray();
+        var grouped = grants.SelectMany(grant => grant.Fixed.Select(name => (grant.Kind, Name: name, grant.Source)))
+            .GroupBy(grant => (grant.Kind, grant.Name)).ToArray();
+        fixedGrants = grouped.Select(group => new FixedGrant(group.Key.Kind, group.Key.Name,
+            group.Select(grant => grant.Source).Distinct().ToArray())).ToArray();
+
+        var replacements = grouped.Where(group => group.Key.Kind == ProficiencyRules.Kind.Tools)
+            .SelectMany(group => group.Skip(1).Select(grant => new ProficiencyRules.Grant(
+                grant.Kind, $"{grant.Source} · replacement for {grant.Name}", [], 1, ProficiencyRules.AllTools)));
+        slots = grants.Concat(replacements).GroupBy(grant => (grant.Kind, grant.Source))
+            .SelectMany(group => group.SelectMany(grant => Enumerable.Repeat(grant.Options, grant.Count))
+                .Select((options, index) => (group.Key.Kind, group.Key.Source, Number: index + 1, Options: options)))
+            .Select((slot, id) => new Slot(id, slot.Kind, slot.Source, slot.Number, slot.Options)).ToArray();
+
+        foreach (var (key, option) in selected.ToArray())
+        {
+            var slot = slots.FirstOrDefault(candidate => candidate.Key == key);
+            if (slot is null || !slot.Options.Contains(option) ||
+                fixedGrants.Any(grant => grant.Kind == slot.Kind && grant.Name == option))
+                selected.Remove(key);
+        }
+    }
+
+    private static string Category(ProficiencyRules.Kind kind) =>
+        kind == ProficiencyRules.Kind.SavingThrows ? "Saving throws" : kind.ToString();
+
+    private bool CanSelect(Slot slot, string option) =>
+        !fixedGrants.Any(grant => grant.Kind == slot.Kind && grant.Name == option) &&
+        !selected.Any(choice => choice.Key != slot.Key && choice.Key.Kind == slot.Kind && choice.Value == option);
+
+    private string Selected(Slot slot) => selected.GetValueOrDefault(slot.Key, "");
+
+    internal bool HasHeavyArmor => fixedGrants.Any(grant =>
+        grant.Kind == ProficiencyRules.Kind.Armor && grant.Name == "Heavy armor");
+
+    internal bool HasWarhammer => fixedGrants.Any(grant =>
+        grant.Kind == ProficiencyRules.Kind.Weapons && grant.Name is "Warhammers" or "Martial weapons");
+
+    internal string[] KnownLanguages() => SelectedProficiencies(ProficiencyRules.Kind.Languages);
+
+    internal string[] SelectedProficiencies(ProficiencyRules.Kind kind) => fixedGrants.Where(grant => grant.Kind == kind)
+        .Select(grant => grant.Name).Concat(slots.Where(slot => slot.Kind == kind)
+            .Select(Selected).Where(value => value.Length > 0)).Distinct().Order().ToArray();
+
+    private void SelectOption(Slot slot, string? option)
+    {
+        if (option is not null && slot.Options.Contains(option) && CanSelect(slot, option))
+            selected[slot.Key] = option;
+        else
+            selected.Remove(slot.Key);
+    }
+}

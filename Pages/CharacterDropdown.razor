@@ -1,0 +1,38 @@
+<div>
+    <label for="@Id" class="form-label">@Label</label>
+    <div class="d-flex align-items-start gap-2">
+    <select id="@Id" class="form-select" @bind:get="Value" @bind:set="ChangeValue" disabled="@Disabled">
+        @if (Placeholder is not null)
+        {
+            <option value="">@Placeholder</option>
+        }
+        @foreach (var option in Options)
+        {
+            <option value="@option" @key="option">@(OptionLabel?.Invoke(option) ?? option)</option>
+        }
+    </select>
+    <ChoiceInfoButton Id="@Id" Label="@Label" Read="Info" />
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] public Home? Wizard { get; set; }
+
+    private async Task ChangeValue(string value)
+    {
+        await ValueChanged.InvokeAsync(value);
+        if (Info is not null && Wizard?.IsInfoOpen(Id) == true)
+            await Wizard.RefreshInfo();
+    }
+
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public IEnumerable<string> Options { get; set; } = [];
+    [Parameter] public Func<string, string>? OptionLabel { get; set; }
+    [Parameter] public Func<ChoiceInfo>? Info { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+}

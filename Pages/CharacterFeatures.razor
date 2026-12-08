@@ -1,0 +1,354 @@
+<h2 class="h5">Step 7 of 11 · Feats and expertise</h2>
+
+<h3 class="h6">Feats and ability score improvements</h3>
+<details class="mb-3">
+    <summary>Browse feats</summary>
+    <p class="form-text">Review feats and prerequisites from your ruleset and enabled books. The feat picker uses the character information available to check eligibility.</p>
+    <CharacterDropdown Id="feat-reference" Label="Feat reference" Placeholder="Choose a feat to look up"
+                       Options="FeatCatalog.For(Advanced, Books).Select(feat => feat.Name)"
+                       @bind-Value="referenceFeat" Info="@(() => DescribeFeat(referenceFeat))" />
+</details>
+@if (!FeatSlots.Any())
+{
+    <p class="text-body-secondary">Your current class level and origin grant no feat or ability score improvement choices.</p>
+}
+@foreach (var slot in FeatSlots)
+{
+    var id = $"feat-{slot}";
+    var selected = feats.GetValueOrDefault(slot, "");
+    var previousScores = ScoresBefore(slot);
+    <fieldset class="rounded border p-3 mb-3" @key="slot">
+        <legend class="float-none w-auto px-2 fs-6">@(slot == 0 ? $"Starting feat · {Origin}" : $"Level {slot}")</legend>
+        <label class="form-label" for="@id">@(slot == 0 ? "Feat" : "Feat or ability score improvement")</label>
+        <div class="d-flex align-items-start gap-2">
+        <select class="form-select" id="@id" @bind:get="selected" @bind:set="value => ChangeFeat(slot, id, value)">
+            <option value="">Choose an option</option>
+            @if (slot != 0)
+            {
+                <option value="@Improvement">Ability score improvement</option>
+            }
+            @foreach (var feat in AvailableFeats(slot, previousScores))
+            {
+                <option value="@feat" disabled="@(feats.Any(entry => entry.Key != slot && entry.Value == feat))">@feat</option>
+            }
+        </select>
+            <ChoiceInfoButton Id="@id" Label="Feat" Read="@(() => DescribeFeat(feats.GetValueOrDefault(slot, "")))" />
+        </div>
+        @if (selected == Improvement)
+        {
+            <p class="form-text">Choose the same ability twice for +2, or two different abilities for +1 each.</p>
+        }
+        @if (selected == Improvement || LevelBenefits.FeatAbilities(selected).Length > 0)
+        {
+            <div class="row g-2 mt-1">
+                @for (var point = 0; point < PointCount(selected); point++)
+                {
+                    var key = (Slot: slot, Point: point);
+                    var pointId = $"improvement-{slot}-{point}";
+                    <div class="col-sm-6">
+                        <label class="form-label" for="@pointId">@(LevelBenefits.GrantsSave(selected) ? "+1 and saving throw proficiency" : "+1 to an ability")</label>
+                        <select id="@pointId" class="form-select" @bind:get="AbilityChoice(key)" @bind:set="value => SetAbility(key, value)">
+                            <option value="">Choose an ability</option>
+                            @foreach (var ability in (selected == Improvement ? Enum.GetValues<Ability>() : LevelBenefits.FeatAbilities(selected)))
+                            {
+                                <option value="@ability" disabled="@(!CanIncrease(key, ability, previousScores))">@ability</option>
+                            }
+                        </select>
+                    </div>
+                }
+            </div>
+        }
+        @if (selected is "Skill Expert" or "Prodigy")
+        {
+            var skillId = $"feat-skill-{slot}";
+            <div class="mt-3">
+                <CharacterDropdown Id="@skillId" Label="New skill proficiency" Placeholder="Choose a skill"
+                                   Options="NewSkillOptions(slot)" Value="@featSkills.GetValueOrDefault(slot, string.Empty)"
+                                   ValueChanged="value => SetFeatSkill(slot, value)" />
+            </div>
+        }
+    </fieldset>
+}
+
+@if (increases.Count > 0)
+{
+    var totals = ScoresBefore(int.MaxValue);
+    <p><strong>Adjusted ability scores</strong> · @string.Join(" · ", Enum.GetValues<Ability>().Select(ability => $"{ability} {totals[(int)ability]}"))</p>
+}
+
+@if (Advanced)
+{
+    <h3 class="h6 mt-4">Skill specialties</h3>
+    <p>A specialty is a narrow use of a skill, like Climbing for Athletics. When it applies, you gain an expertise die. Choose two distinct specialties in skills you’re proficient in.</p>
+    @for (var index = 0; index < specialtySkills.Length; index++)
+    {
+        var slot = index;
+        var skillId = $"specialty-skill-{slot}";
+        var nameId = $"specialty-name-{slot}";
+        <div class="row g-2 mb-3">
+            <div class="col-sm-6">
+                <CharacterDropdown Id="@skillId" Label="@($"Specialty {slot + 1} skill")" Placeholder="Choose a skill"
+                                   Options="ProficientSkills" @bind-Value="specialtySkills[slot]"
+                                   Info="@(() => CharacterDetailInfo.Skill(specialtySkills[slot], Advanced))"
+                                   @bind-Value:after="() => ResetSpecialty(slot)" />
+            </div>
+            <div class="col-sm-6">
+                <label class="form-label" for="@nameId">Specialty @(slot + 1) name</label>
+                <select class="form-select" id="@nameId" disabled="@(specialtySkills[slot].Length == 0)"
+                        @bind:get="SpecialtyOption(slot)" @bind:set="value => SelectSpecialty(slot, value)">
+                    <option value="">@(specialtySkills[slot].Length == 0 ? "Choose a skill first" : "Choose a specialty")</option>
+                    @foreach (var suggestion in SpecialtySuggestions.For(specialtySkills[slot]))
+                    {
+                        <option value="@suggestion">@suggestion</option>
+                    }
+                    <option value="@CustomSpecialty">Custom specialty…</option>
+                </select>
+                @if (customSpecialties[slot])
+                {
+                    var customId = $"custom-specialty-{slot}";
+                    <label class="form-label mt-2" for="@customId">Custom specialty @(slot + 1)</label>
+                    <input class="form-control" id="@customId" maxlength="80"
+                           @bind="specialtyNames[slot]" @bind:event="oninput" />
+                }
+            </div>
+        </div>
+    }
+    @if (DuplicateSpecialty)
+    {
+        <p class="text-danger" role="status">Choose two distinct skill specialties.</p>
+    }
+}
+
+@if (ExpertiseSlots.Any() || AutomaticExpertise.Length > 0)
+{
+    <h3 class="h6 mt-4">Expertise</h3>
+    @if (AutomaticExpertise.Length > 0)
+    {
+        <p>From your archetype · @string.Join(", ", AutomaticExpertise)</p>
+    }
+    <p>Choose from your skill proficiencies.</p>
+    <div class="row g-3">
+        @foreach (var slot in ExpertiseSlots)
+        {
+            <div class="col-sm-6" @key="slot.Id">
+                <CharacterDropdown Id="@slot.Id" Label="@slot.Label" Placeholder="Choose a proficiency"
+                                   Options="ExpertiseOptions(slot.Id)" Value="@expertise.GetValueOrDefault(slot.Id, string.Empty)"
+                                   ValueChanged="value => SetExpertise(slot.Id, value)"
+                                   Info="@(() => DescribeExpertise(slot.Id))" />
+            </div>
+        }
+    </div>
+}
+
+<WizardNavigation BackLabel="Back to proficiencies and languages" OnBack="OnBack"
+                  NextLabel="Next: Level 1 features" OnNext="Continue" />
+
+@code {
+    [CascadingParameter] public Home? Wizard { get; set; }
+
+    private async Task ChangeFeat(int slot, string id, string value)
+    {
+        SetFeat(slot, value);
+        if (Wizard?.IsInfoOpen(id) == true)
+            await Wizard.RefreshInfo();
+    }
+
+    private ChoiceInfo DescribeExpertise(string id)
+    {
+        var skill = expertise.GetValueOrDefault(id, "");
+        var info = CharacterDetailInfo.Skill(skill, Advanced);
+        return info with
+        {
+            Title = skill.Length == 0 ? "Expertise" : $"{skill} expertise",
+            Benefits = [Advanced ? "Gain an expertise die when this expertise applies."
+                : "Double your proficiency bonus on applicable checks."]
+        };
+    }
+
+    private string referenceFeat = "";
+
+    private ChoiceInfo DescribeFeat(string name)
+    {
+        if (name == Improvement)
+            return new(Improvement, "", ["Increase one ability by 2, or two abilities by 1 each, up to 20."]);
+
+        var feat = FeatCatalog.For(Advanced, Books).FirstOrDefault(feat => feat.Name == name);
+        return feat is null
+            ? new("Feat", "Feats grant capabilities such as new proficiencies, spells, or combat options. Select one to see what it does and how you qualify.", [])
+            : FeatCatalog.Describe(feat);
+    }
+
+    [Parameter] public EventCallback OnBack { get; set; }
+    private const string Improvement = "Ability score improvement";
+    private const string ThievesTools = "Thieves’ tools";
+    [Parameter] public bool Advanced { get; set; }
+    [Parameter] public string ClassName { get; set; } = "";
+    [Parameter] public string Archetype { get; set; } = "";
+    [Parameter] public string[] Proficiencies { get; set; } = [];
+    [Parameter] public string Origin { get; set; } = "";
+    [Parameter] public int Level { get; set; }
+    [Parameter, EditorRequired] public HashSet<string> Books { get; set; } = [];
+    [Parameter, EditorRequired] public string[] Skills { get; set; } = [];
+    [Parameter, EditorRequired] public int[] Scores { get; set; } = [];
+    [Parameter] public string[] AutomaticExpertise { get; set; } = [];
+    [Parameter] public EventCallback<(int[] Scores, string[] Feats)> OnContinue { get; set; }
+
+    private readonly Dictionary<int, string> feats = [];
+    private readonly Dictionary<(int Slot, int Point), Ability> increases = [];
+    private readonly Dictionary<int, string> featSkills = [];
+    private readonly Dictionary<string, string> expertise = [];
+    private readonly string[] specialtySkills = ["", ""];
+    private readonly string[] specialtyNames = ["", ""];
+    private const string CustomSpecialty = "custom";
+    private readonly bool[] customSpecialties = new bool[2];
+
+    private string SpecialtyOption(int slot) => customSpecialties[slot] ? CustomSpecialty : specialtyNames[slot];
+
+    private void SelectSpecialty(int slot, string? value)
+    {
+        customSpecialties[slot] = value == CustomSpecialty;
+        specialtyNames[slot] = value is not null && SpecialtySuggestions.For(specialtySkills[slot]).Contains(value)
+            ? value : "";
+    }
+
+    private void ResetSpecialty(int slot) => SelectSpecialty(slot, null);
+
+    private IEnumerable<int> FeatSlots => (Origin is "Human (Variant)" or "Custom Lineage" ? new[] { 0 } : [])
+        .Concat(FeatRules.ImprovementLevels(Advanced, ClassName, Level));
+    private IEnumerable<string> ProficientSkills => Skills.Concat(featSkills.Values).Distinct().Order();
+    private bool DuplicateSpecialty => specialtySkills[0] != "" && specialtySkills[0] == specialtySkills[1]
+        && specialtyNames[0].Trim().Length > 0
+        && string.Equals(specialtyNames[0].Trim(), specialtyNames[1].Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private IEnumerable<(string Id, string Label)> ExpertiseSlots =>
+        Enumerable.Range(1, Advanced ? 0 : FeatRules.ClassExpertiseCount(ClassName, Level))
+            .Select(number => ($"class-expertise-{number}", $"{ClassName} expertise {number}"))
+            .Concat(feats.Where(entry => entry.Value is "Skill Expert" or "Prodigy")
+                .Select(entry => ($"feat-expertise-{entry.Key}", $"{entry.Value} expertise")));
+
+    private IEnumerable<string> AvailableFeats(int slot, int[] scores) =>
+        FeatRules.Available(Advanced, Origin, slot == 0 ? 1 : slot, scores, Skills, Books, ClassName, Archetype, Proficiencies);
+
+    private int[] ScoresBefore(int slot)
+    {
+        var scores = (int[])Scores.Clone();
+        foreach (var (key, ability) in increases.Where(entry => entry.Key.Slot < slot))
+            scores[(int)ability]++;
+        return scores;
+    }
+
+    private bool CanIncrease((int Slot, int Point) key, Ability ability, int[] scores) =>
+        scores[(int)ability] + increases.Count(entry => entry.Key.Slot == key.Slot && entry.Key != key && entry.Value == ability) < 20;
+    private string AbilityChoice((int Slot, int Point) key) => increases.TryGetValue(key, out var ability) ? ability.ToString() : "";
+    private static int PointCount(string option) => option == Improvement ? 2 : 1;
+    private IEnumerable<string> NewSkillOptions(int slot) => SkillRules.All(Advanced)
+        .Where(skill => !Skills.Contains(skill) && !featSkills.Any(entry => entry.Key != slot && entry.Value == skill));
+    private IEnumerable<string> ExpertiseOptions(string id)
+    {
+        var options = ProficientSkills;
+        if (ClassName == "Rogue" && id.StartsWith("class-expertise-"))
+            options = options.Append(ThievesTools);
+        return options.Where(skill => !AutomaticExpertise.Contains(skill) &&
+            !expertise.Any(entry => entry.Key != id && entry.Value == skill));
+    }
+
+    protected override void OnParametersSet() => ReconcileChoices();
+
+    private void SetFeat(int slot, string? value)
+    {
+        ClearFeat(slot);
+        if (!string.IsNullOrEmpty(value))
+            feats[slot] = value;
+        ReconcileChoices();
+    }
+
+    private void ClearFeat(int slot)
+    {
+        feats.Remove(slot);
+        featSkills.Remove(slot);
+        expertise.Remove($"feat-expertise-{slot}");
+        increases.Remove((slot, 0));
+        increases.Remove((slot, 1));
+    }
+
+    private void SetAbility((int Slot, int Point) key, string? value)
+    {
+        if (Enum.TryParse<Ability>(value, out var ability) && CanIncrease(key, ability, ScoresBefore(key.Slot)))
+            increases[key] = ability;
+        else
+            increases.Remove(key);
+        ReconcileChoices();
+    }
+
+    private void SetFeatSkill(int slot, string value)
+    {
+        if (NewSkillOptions(slot).Contains(value))
+            featSkills[slot] = value;
+        else
+            featSkills.Remove(slot);
+        ReconcileChoices();
+    }
+
+    private void SetExpertise(string id, string value)
+    {
+        if (ExpertiseOptions(id).Contains(value))
+            expertise[id] = value;
+        else
+            expertise.Remove(id);
+    }
+
+    private void ReconcileChoices()
+    {
+        foreach (var slot in feats.Keys.Order().ToArray())
+        {
+            var scores = ScoresBefore(slot);
+            if (!FeatSlots.Contains(slot) || (feats[slot] != Improvement && !AvailableFeats(slot, scores).Contains(feats[slot])))
+            {
+                ClearFeat(slot);
+                continue;
+            }
+
+            foreach (var key in increases.Keys.Where(key => key.Slot == slot).OrderByDescending(key => key.Point).ToArray())
+                if (!CanIncrease(key, increases[key], scores))
+                    increases.Remove(key);
+
+            if (featSkills.TryGetValue(slot, out var skill) && !NewSkillOptions(slot).Contains(skill))
+                featSkills.Remove(slot);
+        }
+
+        foreach (var (id, skill) in expertise.ToArray())
+            if (!ExpertiseSlots.Any(slot => slot.Id == id) || !ExpertiseOptions(id).Contains(skill))
+                expertise.Remove(id);
+
+        for (var slot = 0; slot < specialtySkills.Length; slot++)
+            if (!ProficientSkills.Contains(specialtySkills[slot]))
+            {
+                specialtySkills[slot] = "";
+                ResetSpecialty(slot);
+            }
+    }
+
+    private Task Continue() => OnContinue.InvokeAsync(GetSelection());
+
+    internal (int[] Scores, string[] Feats) GetSelection() => (ScoresBefore(int.MaxValue),
+        feats.Values.Where(value => value != Improvement).ToArray());
+
+    internal string[] ExtraSaves() => increases.Where(entry =>
+        LevelBenefits.GrantsSave(feats.GetValueOrDefault(entry.Key.Slot, "")))
+        .Select(entry => entry.Value.ToString()).Distinct().ToArray();
+
+    internal string[] ExtraSkills() => featSkills.Values.Order().ToArray();
+
+    internal string[] ExpertiseChoices() => expertise.Values.Order().ToArray();
+
+    internal string[] Specialties() => specialtySkills
+        .Select((skill, index) => (Skill: skill, Name: specialtyNames[index].Trim()))
+        .Where(entry => entry.Skill.Length > 0 && entry.Name.Length > 0)
+        .Select(entry => $"{entry.Skill} · {entry.Name}").Distinct().ToArray();
+
+    internal bool HasIncompleteChoices() => FeatSlots.Any(slot => !feats.TryGetValue(slot, out var feat) ||
+        ((feat == Improvement || LevelBenefits.FeatAbilities(feat).Length > 0) && Enumerable.Range(0, PointCount(feat)).Any(point => !increases.ContainsKey((slot, point)))) ||
+        (feat is "Skill Expert" or "Prodigy" && !featSkills.ContainsKey(slot))) ||
+        ExpertiseSlots.Any(slot => !expertise.ContainsKey(slot.Id)) ||
+        (Advanced && (Specialties().Length < 2 || DuplicateSpecialty));
+}

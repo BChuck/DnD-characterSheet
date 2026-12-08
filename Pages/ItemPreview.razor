@@ -1,0 +1,20 @@
+@if (open)
+{
+    <div class="mt-2">
+        <ChoiceInfoPanel Id="@PanelId" Info="Read()" OnClose="() => open = false" />
+    </div>
+}
+else
+{
+    <button type="button" class="btn btn-outline-secondary mt-2" @onclick="() => open = true"
+            aria-expanded="false">Preview item</button>
+}
+
+@code {
+    [Parameter, EditorRequired] public Func<ChoiceInfo> Read { get; set; } = default!;
+    [Parameter, EditorRequired] public string PanelId { get; set; } = "";
+    [Parameter] public bool InitiallyOpen { get; set; }
+    private bool open;
+
+    protected override void OnInitialized() => open = InitiallyOpen;
+}

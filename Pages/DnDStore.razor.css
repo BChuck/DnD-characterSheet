@@ -1,0 +1,136 @@
+.store-page {
+    background: #fffcf6;
+    border: 1px solid #d8ccba;
+    border-top: 4px solid #78312a;
+    border-radius: .5rem;
+    color: #27231e;
+    padding: clamp(.85rem, 2.2vw, 1.8rem);
+}
+
+h2, h3, legend {
+    color: #78312a;
+    font-family: Georgia, serif;
+}
+
+.store-balances, .store-filters, .store-fields {
+    display: grid;
+    gap: .75rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+
+.store-balances {
+    padding: .8rem;
+    background: #f3e8d8;
+    border-radius: .4rem;
+    margin-bottom: 1rem;
+}
+
+.store-balances strong, label {
+    display: block;
+}
+
+label > :is(input, select) {
+    margin-top: .25rem;
+}
+
+.store-layout {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: start;
+}
+
+.store-count, .store-feedback {
+    margin-top: .9rem;
+}
+
+.store-results {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid #d8ccba;
+    border-radius: .4rem;
+}
+
+.store-results li + li {
+    border-top: 1px solid #e3d8c8;
+}
+
+.store-result {
+    display: flex;
+    justify-content: space-between;
+    gap: .75rem;
+    width: 100%;
+    text-align: left;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    padding: .55rem .7rem;
+}
+
+.store-result > span:last-child {
+    white-space: nowrap;
+}
+
+.store-result:is(:hover, [aria-pressed="true"]) {
+    background: #f3e8d8;
+    color: #78312a;
+}
+
+small {
+    display: block;
+    color: #62584c;
+}
+
+.store-detail {
+    border: 1px solid #d8ccba;
+    border-radius: .4rem;
+    background: #fbf4e8;
+    padding: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.store-detail details {
+    margin-bottom: 1rem;
+}
+
+.store-detail details p {
+    margin: .4rem 0;
+}
+
+.store-meta {
+    color: #62584c;
+}
+
+.store-pagination, .store-checkout {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-top: .75rem;
+}
+
+@media (max-width: 850px) {
+    .store-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .store-detail {
+        grid-row: 1;
+    }
+}
+
+.store-shop {
+    max-width: 22rem;
+    margin-bottom: 1rem;
+    font-weight: 600;
+}
+
+.store-result > span:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.store-checkout, .store-pagination {
+    flex-wrap: wrap;
+}

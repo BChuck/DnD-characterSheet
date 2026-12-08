@@ -1,0 +1,50 @@
+.gear-overview, .gear-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 1.2rem;
+}
+
+.gear-overview ::deep .proficiency-summary {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+}
+
+.gear-equipped { min-width: 0; }
+.inventory-heading { margin-top: .5rem; }
+.gear-columns { margin-bottom: .65rem; align-items: start; }
+.gear-list { margin: 0; }
+.gear-item { padding: .3rem .45rem; border-radius: .3rem; }
+.gear-item:not(.gear-dismissed):focus-within, .gear-item.gear-open { background: #f2f4f7; }
+.gear-item-header { display: flex; flex-wrap: wrap; gap: .2rem .4rem; align-items: center; }
+.gear-item-name { max-width: 100%; overflow-wrap: anywhere; }
+.gear-menu { display: none; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.gear-menu .btn { font-size: .75rem; padding: .12rem .35rem; }
+.gear-brief { display: none; padding-top: .2rem; color: var(--bs-secondary-color); font-size: .875rem; }
+
+.gear-item:not(.gear-dismissed):focus-within .gear-menu, .gear-item.gear-open .gear-menu { display: inline-flex; }
+.gear-item:not(.gear-dismissed):focus-within .gear-brief, .gear-item.gear-open .gear-brief { display: block; }
+
+@media (hover: hover) {
+    .gear-item:not(.gear-dismissed):hover { background: #f2f4f7; }
+    .gear-item:not(.gear-dismissed):hover .gear-menu { display: inline-flex; }
+    .gear-item:not(.gear-dismissed):hover .gear-brief { display: block; }
+}
+
+@media (max-width: 760px) {
+    .gear-overview, .gear-columns { grid-template-columns: minmax(0, 1fr); }
+    .gear-overview ::deep .proficiency-summary { margin: .7rem 0; }
+}
+
+@media (hover: none) and (pointer: coarse) {
+    .gear-item-name, .gear-menu .btn {
+        min-height: 44px;
+    }
+    .gear-item-name {
+        text-align: left;
+    }
+    .gear-item.gear-open .gear-menu {
+        display: flex;
+        flex-basis: 100%;
+    }
+}

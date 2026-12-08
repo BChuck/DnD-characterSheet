@@ -1,0 +1,18 @@
+<div class="wizard-navigation">
+    @if (BackLabel is not null)
+    {
+        <button type="button" class="btn btn-outline-secondary wizard-back" @onclick="OnBack">@BackLabel</button>
+    }
+    @if (NextLabel is not null)
+    {
+        <button type="button" class="btn btn-primary wizard-next" disabled="@NextDisabled" @onclick="OnNext">@NextLabel</button>
+    }
+</div>
+
+@code {
+    [Parameter] public string? BackLabel { get; set; }
+    [Parameter] public EventCallback OnBack { get; set; }
+    [Parameter] public string? NextLabel { get; set; }
+    [Parameter] public EventCallback OnNext { get; set; }
+    [Parameter] public bool NextDisabled { get; set; }
+}

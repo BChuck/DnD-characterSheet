@@ -1,0 +1,19 @@
+.wizard-navigation {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.wizard-back {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+}
+
+.wizard-next {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+}

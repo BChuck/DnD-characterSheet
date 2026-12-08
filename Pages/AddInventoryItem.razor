@@ -1,0 +1,281 @@
+<details class="mb-3" open="@InitiallyExpanded">
+    <summary>Add an item</summary>
+    <form class="mt-2" aria-label="@FormLabel" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+        <div class="row g-2">
+            <div class="col-md">
+                <label class="form-label" for="@FieldId("template")">Equipment template</label>
+                <select class="form-select" id="@FieldId("template")" @bind="template" @bind:after="UseTemplate">
+                    <option value="">Custom item</option>
+                    @foreach (var group in Templates)
+                    {
+                        <optgroup label="@EquipmentItems.KindLabel(group.Key)">
+                            @foreach (var option in group)
+                            {
+                                <option value="@option">@option</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </div>
+            <div class="col-md">
+                <label class="form-label" for="@FieldId("new-name")">Item name</label>
+                <input class="form-control" id="@FieldId("new-name")" maxlength="120" @bind="name" @bind:event="oninput" required />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="@FieldId("new-count")">Quantity</label>
+                <input type="number" class="form-control" id="@FieldId("new-count")" min="1" max="999" @bind="quantity" required />
+            </div>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(name))
+        {
+            <ItemPreview @key="template" PanelId="@PreviewId" Read="PreviewItem" InitiallyOpen="@(template.Length > 0)" />
+            @if (FindExisting?.Invoke(name.Trim()) is not null)
+            {
+                <p class="form-text mb-1">Adding another copy uses the properties already saved for this item.</p>
+            }
+        }
+        else
+        {
+            <p class="form-text mb-1">Choose a template or enter a custom item name to preview its details.</p>
+        }
+        <div class="row g-2 mt-1">
+            <div class="col-sm">
+                <label class="form-label" for="@FieldId("new-kind")">Item type</label>
+                <select class="form-select" id="@FieldId("new-kind")" @bind="kind" @bind:after="ChangeKind">
+                    @foreach (var option in Enum.GetValues<ItemKind>())
+                    {
+                        <option value="@option">@EquipmentItems.KindLabel(option)</option>
+                    }
+                </select>
+            </div>
+            @if (UsesBaseItem)
+            {
+                <div class="col-sm">
+                    <label class="form-label" for="@FieldId("new-base")">Base @EquipmentItems.KindLabel(kind).ToLowerInvariant()</label>
+                    <select class="form-select" id="@FieldId("new-base")" @bind="baseItem">
+                        <option value="">Custom</option>
+                        @foreach (var option in BaseOptions)
+                        {
+                            <option value="@option">@option</option>
+                        }
+                    </select>
+                </div>
+            }
+            else
+            {
+                <div class="col-sm">
+                    <label class="form-label" for="@FieldId("new-slot")">Equipment slot</label>
+                    <select class="form-select" id="@FieldId("new-slot")" @bind="slot">
+                        <option value="">Carried</option>
+                        @foreach (var (position, label) in EquipmentItems.Slots.Where(entry => entry.Slot != EquipmentSlot.RingTwo))
+                        {
+                            <option value="@position">@(position == EquipmentSlot.RingOne ? "Ring" : label)</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="col-sm">
+                <label class="form-label" for="@FieldId("new-weight")">Weight per item (lb.)</label>
+                <input type="number" class="form-control" id="@FieldId("new-weight")" min="0" max="100000" step="0.01" @bind="weight" />
+            </div>
+        </div>
+
+        @if (kind == ItemKind.Weapon)
+        {
+            <fieldset class="border rounded p-2 mt-3">
+                <legend class="float-none w-auto px-2 fs-6">Weapon properties</legend>
+                <div class="row g-2">
+                    <div class="col-sm"><label class="form-label" for="@FieldId("damage")">Damage dice</label><input class="form-control" id="@FieldId("damage")" placeholder="@(baseItem.Length > 0 ? "Use base weapon" : "Example: 1d8")" @bind="damage" maxlength="8" /></div>
+                    <div class="col-sm"><label class="form-label" for="@FieldId("damage-type")">Damage type</label><select class="form-select" id="@FieldId("damage-type")" @bind="damageType"><option value="">@(baseItem.Length > 0 ? "Use base weapon" : "Choose a type")</option>@foreach (var type in PlayRules.DamageTypes) { <option value="@type.ToLowerInvariant()">@type</option> }</select></div>
+                    <div class="col-sm"><label class="form-label" for="@FieldId("versatile")">Versatile dice</label><input class="form-control" id="@FieldId("versatile")" placeholder="Example: 1d10" @bind="versatile" maxlength="8" /></div>
+                </div>
+                @if (baseItem.Length == 0)
+                {
+                    <div class="d-flex flex-wrap gap-3 mt-2">
+                        <label><input type="checkbox" @bind="simple" /> Simple weapon</label>
+                        <label><input type="checkbox" @bind="ranged" /> Ranged</label>
+                        <label><input type="checkbox" @bind="finesse" /> Finesse</label>
+                        <label><input type="checkbox" @bind="twoHanded" /> Two-handed</label>
+                    </div>
+                }
+            </fieldset>
+        }
+        @if (kind == ItemKind.Armor && baseItem.Length == 0)
+        {
+            <div class="row g-2 mt-2">
+                <div class="col-sm"><label class="form-label" for="@FieldId("armor-type")">Armor category</label><select class="form-select" id="@FieldId("armor-type")" @bind="armorCategory"><option>Light</option><option>Medium</option><option>Heavy</option></select></div>
+                <div class="col-sm"><label class="form-label" for="@FieldId("base-ac")">Base AC</label><input class="form-control" id="@FieldId("base-ac")" type="number" min="1" max="30" @bind="baseAc" /></div>
+                <div class="col-sm"><label class="form-label" for="@FieldId("armor-str")">Required Strength</label><input class="form-control" id="@FieldId("armor-str")" type="number" min="0" max="30" @bind="requiredStrength" /></div>
+            </div>
+            <label class="d-block mt-2"><input type="checkbox" @bind="stealthDisadvantage" /> Disadvantage on Stealth</label>
+        }
+
+        <div class="d-flex flex-wrap gap-3 mt-3">
+            <label><input type="checkbox" @bind="consumable" /> Consumable</label>
+            <label><input type="checkbox" @bind="attunement" /> Requires attunement</label>
+        </div>
+        <details class="border rounded p-2 mt-3" open="@ShowEffects">
+            <summary>Magic and passive effects</summary>
+            <div class="row g-2 mt-1">
+                @if (UsesBaseItem)
+                {
+                    <div class="col-sm-4"><label class="form-label" for="@FieldId("enhancement")">Magic enhancement</label><input type="number" class="form-control" id="@FieldId("enhancement")" min="0" max="10" @bind="enhancement" /></div>
+                }
+                <div class="col-sm-4"><label class="form-label" for="@FieldId("ac-bonus")">AC bonus</label><input type="number" class="form-control" id="@FieldId("ac-bonus")" min="-10" max="10" @bind="acBonus" /></div>
+                <div class="col-sm-4"><label class="form-label" for="@FieldId("save-bonus")">Saving throw bonus</label><input type="number" class="form-control" id="@FieldId("save-bonus")" min="-10" max="10" @bind="saveBonus" /></div>
+                <div class="col-sm-4"><label class="form-label" for="@FieldId("speed-bonus")">Walking speed bonus (ft.)</label><input type="number" class="form-control" id="@FieldId("speed-bonus")" min="-100" max="100" @bind="speedBonus" /></div>
+                <div class="col-sm-4"><label class="form-label" for="@FieldId("speed-min")">Minimum base speed (ft.)</label><input type="number" class="form-control" id="@FieldId("speed-min")" min="0" max="100" @bind="minSpeed" /></div>
+                <div class="col-sm-4"><label class="form-label" for="@FieldId("jump")">Jump multiplier</label><input type="number" class="form-control" id="@FieldId("jump")" min="1" max="10" @bind="jump" /></div>
+                <div class="col-sm-4"><label class="form-label" for="@FieldId("resistance")">Damage resistance</label><select class="form-select" id="@FieldId("resistance")" @bind="resistance"><option value="">None</option>@foreach (var type in PlayRules.DamageTypes) { <option>@type</option> }</select></div>
+            </div>
+            <div class="d-flex flex-wrap gap-3 mt-2">
+                <label><input type="checkbox" @bind="ignoreArmorSpeed" /> Ignore armor Strength speed penalty</label>
+                <label><input type="checkbox" @bind="unarmoredOnly" /> Applies only without armor or shield</label>
+            </div>
+            <p class="form-text mb-0">Passive effects require wearing or wielding the item and attuning when required. Choose a slot for a wearable item with passive effects.</p>
+        </details>
+        <details class="border rounded p-2 mt-2">
+            <summary>Activation and charges</summary>
+            <label class="d-block mt-2"><input type="checkbox" @bind="hasActivation" /> Add an item action</label>
+            @if (hasActivation)
+            {
+                <div class="row g-2 mt-1">
+                    <div class="col-md"><label class="form-label" for="@FieldId("activation-time")">Activation</label><select class="form-select" id="@FieldId("activation-time")" @bind="activationTiming"><option value="Action">Action</option><option value="BonusAction">Bonus action</option><option value="Reaction">Reaction</option></select></div>
+                    <div class="col-md"><label class="form-label" for="@FieldId("charges")">Charges (0 for unlimited)</label><input type="number" class="form-control" id="@FieldId("charges")" min="0" max="99" @bind="charges" /></div>
+                    <div class="col-md"><label class="form-label" for="@FieldId("effect-rounds")">Tracked rounds (0 for instant)</label><input type="number" class="form-control" id="@FieldId("effect-rounds")" min="0" max="14400" @bind="rounds" /></div>
+                </div>
+                @if (charges > 0)
+                {
+                    <label class="mt-2"><input type="checkbox" @bind="shortRest" /> Also recharge on a short rest</label>
+                }
+                <label class="form-label d-block mt-2" for="@FieldId("effect-text")">What happens when used</label>
+                <textarea class="form-control" id="@FieldId("effect-text")" maxlength="500" rows="2" @bind="activationEffect"></textarea>
+                <p class="form-text mb-0">The action tracks charges and duration. Resolve rolls, targets, and the written effect at the table.</p>
+            }
+        </details>
+        <label class="form-label mt-3" for="@FieldId("new-description")">Description or special properties</label>
+        <textarea class="form-control" id="@FieldId("new-description")" rows="2" maxlength="2000" @bind="description"></textarea>
+        <button type="submit" class="btn btn-primary mt-2" disabled="@(Busy || string.IsNullOrWhiteSpace(name))">Add to inventory</button>
+        @if (error.Length > 0)
+        {
+            <p class="text-danger mt-2 mb-0" role="alert">@error</p>
+        }
+    </form>
+</details>
+
+@code {
+    [Parameter] public bool Advanced { get; set; }
+    [Parameter] public string IdPrefix { get; set; } = "gear";
+    [Parameter] public string FormLabel { get; set; } = "Add a personal inventory item";
+    [Parameter] public string PreviewId { get; set; } = "inventory-draft-preview";
+    [Parameter] public bool InitiallyExpanded { get; set; }
+    [Parameter] public Func<string, (string Name, ItemDefinition? Definition)?>? FindExisting { get; set; }
+
+    private string FieldId(string key) => $"{IdPrefix}-{key}";
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public Func<string, int, ItemDefinition, Task<bool>> AddItem { get; set; } = default!;
+
+    private string template = "", name = "", baseItem = "", description = "", damage = "", damageType = "", versatile = "", error = "";
+    private string armorCategory = "Light", resistance = "";
+    private EquipmentSlot? slot;
+    private ItemKind kind;
+    private int quantity = 1, baseAc = 11, requiredStrength, enhancement, acBonus, saveBonus, speedBonus, minSpeed, jump = 1;
+    private decimal? weight;
+    private ItemActivationTiming activationTiming;
+    private bool hasActivation, shortRest;
+    private int charges, rounds;
+    private string activationEffect = "";
+    private bool consumable, attunement, ranged, simple, finesse, twoHanded, stealthDisadvantage, ignoreArmorSpeed, unarmoredOnly;
+    private bool UsesBaseItem => kind is ItemKind.Weapon or ItemKind.Armor or ItemKind.Shield;
+    private IEnumerable<IGrouping<ItemKind, string>> Templates => EquipmentItems.PresetNames(Advanced)
+        .GroupBy(option => EquipmentItems.Preset(Advanced, option)?.Kind ?? ItemKind.Gear).OrderBy(group => EquipmentItems.KindLabel(group.Key));
+
+    private IEnumerable<string> BaseOptions => kind switch
+    {
+        ItemKind.Weapon => ReviewRules.WeaponNames(Advanced).Order(),
+        ItemKind.Armor => ReviewRules.ArmorNames(Advanced).Order(),
+        _ => EquipmentItems.ShieldNames(Advanced)
+    };
+
+    private bool ShowEffects => BuildEffects() != new ItemEffects();
+
+    private void ChangeKind() => baseItem = "";
+
+    private void UseTemplate()
+    {
+        var item = EquipmentItems.Preset(Advanced, template) ?? new ItemDefinition(ItemKind.Gear);
+        name = template;
+        kind = item.Kind;
+        baseItem = item.BaseItem;
+        slot = item.Slot;
+        description = item.Description;
+        weight = item.Weight;
+        attunement = item.Attunement;
+        consumable = item.Consumable || GearRules.UsuallyConsumable(template);
+        damage = damageType = versatile = error = "";
+        ranged = simple = finesse = twoHanded = stealthDisadvantage = false;
+        armorCategory = "Light";
+        baseAc = 11;
+        requiredStrength = 0;
+        hasActivation = item.Activation is not null;
+        var activation = item.Activation ?? new(ItemActivationTiming.Action, 0, false, 0, "");
+        (activationTiming, charges, shortRest, rounds, activationEffect) = activation;
+        var effects = item.Effects ?? new();
+        (enhancement, acBonus, saveBonus, speedBonus, minSpeed, jump, ignoreArmorSpeed, resistance, unarmoredOnly) = effects;
+    }
+
+    private ItemEffects BuildEffects() => new(UsesBaseItem ? enhancement : 0, acBonus, saveBonus, speedBonus, minSpeed, jump,
+        ignoreArmorSpeed, resistance, unarmoredOnly);
+
+    private async Task SubmitAsync()
+    {
+        error = "";
+        if (Busy || string.IsNullOrWhiteSpace(name) || quantity is < 1 or > 999)
+            return;
+        static bool ValidDice(string value) => System.Text.RegularExpressions.Regex.IsMatch(value, @"^(?:[1-9][0-9]?d(?:4|6|8|10|12|20|100)|[0-9])$");
+        var die = damage.Trim().ToLowerInvariant();
+        var both = versatile.Trim().ToLowerInvariant();
+        if (kind == ItemKind.Weapon && ((baseItem.Length == 0 && (!ValidDice(die) || damageType.Length == 0)) ||
+            (die.Length > 0 && !ValidDice(die)) || (both.Length > 0 && !ValidDice(both)) ||
+            (twoHanded && baseItem.Length == 0 && both.Length > 0)))
+        {
+            error = "Enter valid damage dice and a damage type for a custom weapon. Versatile dice are for weapons that can be held in one hand.";
+            return;
+        }
+        if (hasActivation && (consumable || activationEffect.Trim().Length == 0))
+        {
+            error = "Describe the item action. Use charges for reusable items or mark the item consumable for one-use gear.";
+            return;
+        }
+
+        if (await AddItem(name.Trim(), quantity, DraftDefinition()))
+        {
+            template = "";
+            quantity = 1;
+            UseTemplate();
+        }
+    }
+
+    private ItemDefinition DraftDefinition() => new(kind, baseItem, UsesBaseItem ? null : slot, ShowEffects ? BuildEffects() : null,
+        attunement, consumable, description.Trim(), weight, damage.Trim().ToLowerInvariant(), damageType,
+        versatile.Trim().ToLowerInvariant(), simple, ranged, finesse, twoHanded, armorCategory, baseAc,
+        requiredStrength, stealthDisadvantage,
+        hasActivation ? new(activationTiming, charges, shortRest, rounds, activationEffect.Trim()) : null);
+
+    private ChoiceInfo PreviewItem()
+    {
+        var itemName = name.Trim();
+        if (FindExisting?.Invoke(itemName) is { } owned)
+            return EquipmentItems.Describe(Advanced, owned.Name, owned.Definition);
+
+        var draft = DraftDefinition();
+        if (draft == new ItemDefinition(ItemKind.Gear))
+        {
+            var presetName = EquipmentItems.PresetNames(Advanced)
+                .FirstOrDefault(option => option.Equals(itemName, StringComparison.OrdinalIgnoreCase));
+            if (presetName is not null)
+                return EquipmentItems.Describe(Advanced, presetName);
+        }
+        return EquipmentItems.Describe(Advanced, itemName, draft);
+    }
+}

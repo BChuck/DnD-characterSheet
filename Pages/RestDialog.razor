@@ -1,0 +1,56 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<dialog @ref="dialog" class="rest-dialog rounded border shadow p-3 p-sm-4" aria-labelledby="rest-title">
+    <h2 id="rest-title" class="h5" tabindex="-1" autofocus>@Title</h2>
+    <ul class="ps-3">
+        @foreach (var benefit in Benefits)
+        {
+            <li>@benefit</li>
+        }
+    </ul>
+    @ChildContent
+    <div class="d-flex justify-content-end flex-wrap gap-2 mt-3">
+        <button type="button" class="btn @(OfferPreparation ? "btn-outline-secondary" : "btn-primary")"
+                data-rest-done disabled="@Busy" @onclick="() => Finish(false)">Done</button>
+        @if (OfferPreparation)
+        {
+            <button type="button" class="btn btn-primary" disabled="@Busy" @onclick="() => Finish(true)">Change prepared spells</button>
+        }
+    </div>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string[] Benefits { get; set; } = [];
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool OfferPreparation { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback<bool> OnDone { get; set; }
+
+    private ElementReference dialog;
+    private IJSObjectReference? module;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./restDialog.js");
+            await module.InvokeVoidAsync("show", dialog);
+        }
+    }
+
+    private async Task Finish(bool prepare)
+    {
+        if (Busy) return;
+        if (module is not null)
+            await module.InvokeVoidAsync("close", dialog);
+        await OnDone.InvokeAsync(prepare);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is not null)
+            await module.DisposeAsync();
+    }
+}

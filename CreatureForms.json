@@ -1,0 +1,1032 @@
+[
+  {
+    "Name": "Adult Gold Dragon",
+    "Size": "Huge",
+    "Type": "Dragon",
+    "Challenge": "17",
+    "ArmorClass": 19,
+    "HitPoints": 256,
+    "Speed": 40,
+    "OtherMovement": "fly 80 ft., swim 40 ft.",
+    "Scores": [
+      27,
+      14,
+      25,
+      16,
+      15,
+      24
+    ],
+    "Senses": "blindsight 60 ft., darkvision 120 ft., passive Perception 24",
+    "Skills": "Insight +8, Perception +14, Persuasion +13, Stealth +8",
+    "Saves": "Dex +8, Con +13, Wis +8, Cha +13",
+    "Languages": "Common, Draconic",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [
+      "Fire"
+    ],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 14,
+        "Damage": "2d10 + 8 piercing",
+        "Reach": "reach 10 ft."
+      },
+      {
+        "Name": "Claw",
+        "Bonus": 14,
+        "Damage": "2d6 + 8 slashing",
+        "Reach": "reach 5 ft."
+      },
+      {
+        "Name": "Tail",
+        "Bonus": 14,
+        "Damage": "2d8 + 8 bludgeoning",
+        "Reach": "reach 15 ft."
+      }
+    ],
+    "Multiattack": "One Bite and two Claw attacks; may also use Frightful Presence",
+    "Notes": "Amphibious. Legendary Resistance 3/day. Multiattack permits Frightful Presence (DC 21 Wisdom), plus one Bite and two Claws. Breath recharges on 5–6: 60 ft. cone, 12d10 fire (DC 21 Dexterity for half), or weakening gas (DC 21 Strength).",
+    "Page": 299
+  },
+  {
+    "Name": "Air Elemental",
+    "Size": "Large",
+    "Type": "Elemental",
+    "Challenge": "5",
+    "ArmorClass": 15,
+    "HitPoints": 90,
+    "Speed": 0,
+    "OtherMovement": "fly 90 ft. (hover)",
+    "Scores": [
+      14,
+      20,
+      14,
+      6,
+      10,
+      6
+    ],
+    "Senses": "darkvision 60 ft., passive Perception 10",
+    "Skills": null,
+    "Saves": null,
+    "Languages": "Auran",
+    "Conditions": "exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious",
+    "Resistances": [
+      "Lightning",
+      "Thunder"
+    ],
+    "Immunities": [
+      "Poison"
+    ],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": true,
+    "Attacks": [
+      {
+        "Name": "Slam",
+        "Bonus": 8,
+        "Damage": "2d8 + 5 bludgeoning",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": "Two Slam attacks",
+    "Notes": "Can occupy hostile spaces and squeeze through 1-inch gaps. Multiattack makes two Slams. Whirlwind (recharge 4–6) uses DC 13 Strength and can deal 3d8 + 2 bludgeoning, throw targets, and knock them prone.",
+    "Page": 305
+  },
+  {
+    "Name": "Ape",
+    "Size": "Medium",
+    "Type": "Beast",
+    "Challenge": "1/2",
+    "ArmorClass": 12,
+    "HitPoints": 19,
+    "Speed": 30,
+    "OtherMovement": "climb 30 ft.",
+    "Scores": [
+      16,
+      14,
+      14,
+      6,
+      12,
+      7
+    ],
+    "Senses": "passive Perception 13",
+    "Skills": "Athletics +5, Perception +3",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Fist",
+        "Bonus": 5,
+        "Damage": "1d6 + 3 bludgeoning",
+        "Reach": "reach 5 ft."
+      },
+      {
+        "Name": "Rock",
+        "Bonus": 5,
+        "Damage": "1d6 + 3 bludgeoning",
+        "Reach": "range 25/50 ft."
+      }
+    ],
+    "Multiattack": "Two Fist attacks",
+    "Notes": "Multiattack makes two Fist attacks. Rock is a ranged alternative.",
+    "Page": 366
+  },
+  {
+    "Name": "Bat",
+    "Size": "Tiny",
+    "Type": "Beast",
+    "Challenge": "0",
+    "ArmorClass": 12,
+    "HitPoints": 1,
+    "Speed": 5,
+    "OtherMovement": "fly 30 ft.",
+    "Scores": [
+      2,
+      15,
+      8,
+      2,
+      12,
+      4
+    ],
+    "Senses": "blindsight 60 ft., passive Perception 11",
+    "Skills": null,
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 0,
+        "Damage": "1 piercing",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Echolocation fails while deafened. Keen Hearing grants advantage on Perception checks using hearing.",
+    "Page": 367
+  },
+  {
+    "Name": "Brown Bear",
+    "Size": "Large",
+    "Type": "Beast",
+    "Challenge": "1",
+    "ArmorClass": 11,
+    "HitPoints": 34,
+    "Speed": 40,
+    "OtherMovement": "climb 30 ft.",
+    "Scores": [
+      19,
+      10,
+      16,
+      2,
+      13,
+      7
+    ],
+    "Senses": "passive Perception 13",
+    "Skills": "Perception +3",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 5,
+        "Damage": "1d8 + 4 piercing",
+        "Reach": "reach 5 ft."
+      },
+      {
+        "Name": "Claws",
+        "Bonus": 5,
+        "Damage": "2d6 + 4 slashing",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": "One Bite and one Claws attack",
+    "Notes": "Keen Smell. Multiattack makes one Bite and one Claws attack.",
+    "Page": 369
+  },
+  {
+    "Name": "Cat",
+    "Size": "Tiny",
+    "Type": "Beast",
+    "Challenge": "0",
+    "ArmorClass": 12,
+    "HitPoints": 2,
+    "Speed": 40,
+    "OtherMovement": "climb 30 ft.",
+    "Scores": [
+      3,
+      15,
+      10,
+      3,
+      12,
+      7
+    ],
+    "Senses": "passive Perception 13",
+    "Skills": "Perception +3, Stealth +4",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Claws",
+        "Bonus": 0,
+        "Damage": "1 slashing",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Keen Smell gives advantage on Perception checks relying on smell.",
+    "Page": 369
+  },
+  {
+    "Name": "Crocodile",
+    "Size": "Large",
+    "Type": "Beast",
+    "Challenge": "1/2",
+    "ArmorClass": 12,
+    "HitPoints": 19,
+    "Speed": 20,
+    "OtherMovement": "swim 30 ft.",
+    "Scores": [
+      15,
+      10,
+      13,
+      2,
+      10,
+      5
+    ],
+    "Senses": "passive Perception 10",
+    "Skills": "Stealth +2",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 4,
+        "Damage": "1d10 + 2 piercing",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Can hold its breath for 15 minutes. Bite grapples and restrains the target (escape DC 12) and can hold one target.",
+    "Page": 370
+  },
+  {
+    "Name": "Dire Wolf",
+    "Size": "Large",
+    "Type": "Beast",
+    "Challenge": "1",
+    "ArmorClass": 14,
+    "HitPoints": 37,
+    "Speed": 50,
+    "OtherMovement": "",
+    "Scores": [
+      17,
+      15,
+      15,
+      3,
+      12,
+      7
+    ],
+    "Senses": "passive Perception 13",
+    "Skills": "Perception +3, Stealth +4",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 5,
+        "Damage": "2d6 + 3 piercing",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Pack Tactics and keen hearing and smell. Bite can knock creatures prone on a failed DC 13 Strength save.",
+    "Page": 371
+  },
+  {
+    "Name": "Earth Elemental",
+    "Size": "Large",
+    "Type": "Elemental",
+    "Challenge": "5",
+    "ArmorClass": 17,
+    "HitPoints": 126,
+    "Speed": 30,
+    "OtherMovement": "burrow 30 ft.",
+    "Scores": [
+      20,
+      8,
+      20,
+      5,
+      10,
+      5
+    ],
+    "Senses": "darkvision 60 ft., tremorsense 60 ft., passive Perception 10",
+    "Skills": null,
+    "Saves": null,
+    "Languages": "Terran",
+    "Conditions": "exhaustion, paralyzed, petrified, poisoned, unconscious",
+    "Resistances": [],
+    "Immunities": [
+      "Poison"
+    ],
+    "Vulnerabilities": [
+      "Thunder"
+    ],
+    "ResistsNonmagical": true,
+    "Attacks": [
+      {
+        "Name": "Slam",
+        "Bonus": 8,
+        "Damage": "2d8 + 5 bludgeoning",
+        "Reach": "reach 10 ft."
+      }
+    ],
+    "Multiattack": "Two Slam attacks",
+    "Notes": "Earth Glide through unworked, nonmagical earth and stone. Deals double damage to objects and structures. Multiattack makes two Slams.",
+    "Page": 306
+  },
+  {
+    "Name": "Fire Elemental",
+    "Size": "Large",
+    "Type": "Elemental",
+    "Challenge": "5",
+    "ArmorClass": 13,
+    "HitPoints": 102,
+    "Speed": 50,
+    "OtherMovement": "",
+    "Scores": [
+      10,
+      17,
+      16,
+      6,
+      10,
+      7
+    ],
+    "Senses": "darkvision 60 ft., passive Perception 10",
+    "Skills": null,
+    "Saves": null,
+    "Languages": "Ignan",
+    "Conditions": "exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious",
+    "Resistances": [],
+    "Immunities": [
+      "Fire",
+      "Poison"
+    ],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": true,
+    "Attacks": [
+      {
+        "Name": "Touch",
+        "Bonus": 6,
+        "Damage": "2d6 + 3 fire",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": "Two Touch attacks",
+    "Notes": "Multiattack makes two Touch attacks. Touch can ignite creatures and objects. Contact, nearby melee hits, or entering a creature’s space can deal 1d10 fire. Water deals cold damage.",
+    "Page": 306
+  },
+  {
+    "Name": "Giant Ape",
+    "Size": "Huge",
+    "Type": "Beast",
+    "Challenge": "7",
+    "ArmorClass": 12,
+    "HitPoints": 157,
+    "Speed": 40,
+    "OtherMovement": "climb 40 ft.",
+    "Scores": [
+      23,
+      14,
+      18,
+      7,
+      12,
+      7
+    ],
+    "Senses": "passive Perception 14",
+    "Skills": "Athletics +9, Perception +4",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Fist",
+        "Bonus": 9,
+        "Damage": "3d10 + 6 bludgeoning",
+        "Reach": "reach 10 ft."
+      },
+      {
+        "Name": "Rock",
+        "Bonus": 9,
+        "Damage": "7d6 + 6 bludgeoning",
+        "Reach": "range 50/100 ft."
+      }
+    ],
+    "Multiattack": "Two Fist attacks",
+    "Notes": "Multiattack makes two Fist attacks. Rock is a ranged alternative.",
+    "Page": 373
+  },
+  {
+    "Name": "Giant Constrictor Snake",
+    "Size": "Huge",
+    "Type": "Beast",
+    "Challenge": "2",
+    "ArmorClass": 12,
+    "HitPoints": 60,
+    "Speed": 30,
+    "OtherMovement": "swim 30 ft.",
+    "Scores": [
+      19,
+      14,
+      12,
+      1,
+      10,
+      3
+    ],
+    "Senses": "blindsight 10 ft., passive Perception 12",
+    "Skills": "Perception +2",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 6,
+        "Damage": "2d6 + 4 piercing",
+        "Reach": "reach 10 ft."
+      },
+      {
+        "Name": "Constrict",
+        "Bonus": 6,
+        "Damage": "2d8 + 4 bludgeoning",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Constrict grapples and restrains a creature (escape DC 16). Can constrict only one creature at a time.",
+    "Page": 374
+  },
+  {
+    "Name": "Giant Eagle",
+    "Size": "Large",
+    "Type": "Beast",
+    "Challenge": "1",
+    "ArmorClass": 13,
+    "HitPoints": 26,
+    "Speed": 10,
+    "OtherMovement": "fly 80 ft.",
+    "Scores": [
+      16,
+      17,
+      13,
+      8,
+      14,
+      10
+    ],
+    "Senses": "passive Perception 14",
+    "Skills": "Perception +4",
+    "Saves": null,
+    "Languages": "Giant Eagle, understands Common and Auran but can’t speak them",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Beak",
+        "Bonus": 5,
+        "Damage": "1d6 + 3 piercing",
+        "Reach": "reach 5 ft."
+      },
+      {
+        "Name": "Talons",
+        "Bonus": 5,
+        "Damage": "2d6 + 3 slashing",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": "One Beak and one Talons attack",
+    "Notes": "Keen Sight. Multiattack makes one Beak and one Talons attack.",
+    "Page": 375
+  },
+  {
+    "Name": "Giant Octopus",
+    "Size": "Large",
+    "Type": "Beast",
+    "Challenge": "1",
+    "ArmorClass": 11,
+    "HitPoints": 52,
+    "Speed": 10,
+    "OtherMovement": "swim 60 ft.",
+    "Scores": [
+      17,
+      13,
+      13,
+      4,
+      10,
+      4
+    ],
+    "Senses": "darkvision 60 ft., passive Perception 14",
+    "Skills": "Perception +4, Stealth +5",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Tentacles",
+        "Bonus": 5,
+        "Damage": "2d6 + 3 bludgeoning",
+        "Reach": "reach 15 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Breathes water and can hold its breath for 1 hour on land. Tentacles grapple and restrain one target (escape DC 16). Ink Cloud obscures a 20 ft. radius underwater, then allows a bonus-action Dash. Recharges after a short or long rest.",
+    "Page": 377
+  },
+  {
+    "Name": "Giant Shark",
+    "Size": "Huge",
+    "Type": "Beast",
+    "Challenge": "5",
+    "ArmorClass": 13,
+    "HitPoints": 126,
+    "Speed": 0,
+    "OtherMovement": "swim 50 ft.",
+    "Scores": [
+      23,
+      11,
+      21,
+      1,
+      10,
+      5
+    ],
+    "Senses": "blindsight 60 ft., passive Perception 13",
+    "Skills": "Perception +3",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 9,
+        "Damage": "3d10 + 6 piercing",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Water breathing only. Blood Frenzy grants advantage on melee attacks against creatures missing HP.",
+    "Page": 379
+  },
+  {
+    "Name": "Giant Spider",
+    "Size": "Large",
+    "Type": "Beast",
+    "Challenge": "1",
+    "ArmorClass": 14,
+    "HitPoints": 26,
+    "Speed": 30,
+    "OtherMovement": "climb 30 ft.",
+    "Scores": [
+      14,
+      16,
+      12,
+      2,
+      11,
+      4
+    ],
+    "Senses": "blindsight 10 ft., darkvision 60 ft., passive Perception 10",
+    "Skills": "Stealth +7",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 5,
+        "Damage": "1d8 + 3 piercing + 2d8 poison",
+        "Reach": "reach 5 ft."
+      },
+      {
+        "Name": "Web",
+        "Bonus": 5,
+        "Damage": "restrained on hit; recharge 5–6",
+        "Reach": "range 30/60 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Climbs ceilings and senses movement in webs. Bite adds 2d8 poison on a failed DC 11 Constitution save, half on success. Web recharges on 5–6 and restrains on hit (DC 12 Strength check to escape).",
+    "Page": 379
+  },
+  {
+    "Name": "Giant Toad",
+    "Size": "Large",
+    "Type": "Beast",
+    "Challenge": "1",
+    "ArmorClass": 11,
+    "HitPoints": 39,
+    "Speed": 20,
+    "OtherMovement": "swim 40 ft.",
+    "Scores": [
+      15,
+      13,
+      13,
+      2,
+      10,
+      3
+    ],
+    "Senses": "darkvision 30 ft., passive Perception 10",
+    "Skills": null,
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 4,
+        "Damage": "1d10 + 2 piercing + 1d10 poison",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Amphibious with a 20 ft. standing long jump and 10 ft. standing high jump. Bite grapples and restrains (escape DC 13). Can swallow one grappled Medium or smaller creature, dealing 3d6 acid per turn.",
+    "Page": 380
+  },
+  {
+    "Name": "Giant Wolf Spider",
+    "Size": "Medium",
+    "Type": "Beast",
+    "Challenge": "1/4",
+    "ArmorClass": 13,
+    "HitPoints": 11,
+    "Speed": 40,
+    "OtherMovement": "climb 40 ft.",
+    "Scores": [
+      12,
+      16,
+      13,
+      3,
+      12,
+      4
+    ],
+    "Senses": "blindsight 10 ft., darkvision 60 ft., passive Perception 13",
+    "Skills": "Perception +3, Stealth +7",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 3,
+        "Damage": "1d6 + 1 piercing + 2d6 poison",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Can climb ceilings and move through webs. Bite adds 2d6 poison damage on a failed DC 11 Constitution save, half on success. Dropping to 0 from the poison causes 1 hour of paralysis and poisoning while stable.",
+    "Page": 381
+  },
+  {
+    "Name": "Owl",
+    "Size": "Tiny",
+    "Type": "Beast",
+    "Challenge": "0",
+    "ArmorClass": 11,
+    "HitPoints": 1,
+    "Speed": 5,
+    "OtherMovement": "fly 60 ft.",
+    "Scores": [
+      3,
+      13,
+      8,
+      2,
+      12,
+      7
+    ],
+    "Senses": "darkvision 120 ft., passive Perception 13",
+    "Skills": "Perception +3, Stealth +3",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Talons",
+        "Bonus": 3,
+        "Damage": "1 slashing",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Flyby prevents opportunity attacks when leaving a foe’s reach in flight. Keen Hearing and Sight grants advantage on corresponding Perception checks.",
+    "Page": 385
+  },
+  {
+    "Name": "Panther",
+    "Size": "Medium",
+    "Type": "Beast",
+    "Challenge": "1/4",
+    "ArmorClass": 12,
+    "HitPoints": 13,
+    "Speed": 50,
+    "OtherMovement": "climb 40 ft.",
+    "Scores": [
+      14,
+      15,
+      10,
+      3,
+      14,
+      7
+    ],
+    "Senses": "passive Perception 14",
+    "Skills": "Perception +4, Stealth +6",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 4,
+        "Damage": "1d6 + 2 piercing",
+        "Reach": "reach 5 ft."
+      },
+      {
+        "Name": "Claw",
+        "Bonus": 4,
+        "Damage": "1d4 + 2 slashing",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Keen Smell. Move 20 ft. straight toward a target and hit with Claw to force a DC 12 Strength save against prone. A prone target can then be bitten as a bonus action.",
+    "Page": 385
+  },
+  {
+    "Name": "Planetar",
+    "Size": "Large",
+    "Type": "Celestial",
+    "Challenge": "16",
+    "ArmorClass": 19,
+    "HitPoints": 200,
+    "Speed": 40,
+    "OtherMovement": "fly 120 ft.",
+    "Scores": [
+      24,
+      20,
+      24,
+      19,
+      22,
+      25
+    ],
+    "Senses": "truesight 120 ft., passive Perception 21",
+    "Skills": "Perception +11",
+    "Saves": "Con +12, Wis +11, Cha +12",
+    "Languages": "all, telepathy 120 ft.",
+    "Conditions": "charmed, exhaustion, frightened",
+    "Resistances": [
+      "Radiant"
+    ],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": true,
+    "Attacks": [
+      {
+        "Name": "Greatsword",
+        "Bonus": 12,
+        "Damage": "4d6 + 7 slashing + 5d8 radiant",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": "Two melee attacks",
+    "Notes": "Weapon attacks are magical; bonus radiant damage is included below. Multiattack makes two melee attacks. Magic Resistance grants advantage on saves against magic. Divine Awareness detects lies. Healing Touch (4/day) restores 6d8 + 3 HP to another creature and ends several harmful effects.",
+    "Page": 262
+  },
+  {
+    "Name": "Spider",
+    "Size": "Tiny",
+    "Type": "Beast",
+    "Challenge": "0",
+    "ArmorClass": 12,
+    "HitPoints": 1,
+    "Speed": 20,
+    "OtherMovement": "climb 20 ft.",
+    "Scores": [
+      2,
+      14,
+      8,
+      1,
+      10,
+      2
+    ],
+    "Senses": "darkvision 30 ft., passive Perception 10",
+    "Skills": "Stealth +4",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 4,
+        "Damage": "1 piercing + 1d4 poison",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Can climb ceilings, ignore web movement penalties, and sense other creatures on the same web. Bite also calls for a DC 9 Constitution save or 1d4 poison damage.",
+    "Page": 389
+  },
+  {
+    "Name": "Tyrannosaurus Rex",
+    "Size": "Huge",
+    "Type": "Beast",
+    "Challenge": "8",
+    "ArmorClass": 13,
+    "HitPoints": 136,
+    "Speed": 50,
+    "OtherMovement": "",
+    "Scores": [
+      25,
+      10,
+      19,
+      2,
+      12,
+      9
+    ],
+    "Senses": "passive Perception 14",
+    "Skills": "Perception +4",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 10,
+        "Damage": "4d12 + 7 piercing",
+        "Reach": "reach 10 ft."
+      },
+      {
+        "Name": "Tail",
+        "Bonus": 10,
+        "Damage": "3d8 + 7 bludgeoning",
+        "Reach": "reach 10 ft."
+      }
+    ],
+    "Multiattack": "One Bite and one Tail attack against different targets",
+    "Notes": "Multiattack makes one Bite and one Tail attack against different targets. Bite grapples and restrains a Medium or smaller target (escape DC 17).",
+    "Page": 279
+  },
+  {
+    "Name": "Water Elemental",
+    "Size": "Large",
+    "Type": "Elemental",
+    "Challenge": "5",
+    "ArmorClass": 14,
+    "HitPoints": 114,
+    "Speed": 30,
+    "OtherMovement": "swim 90 ft.",
+    "Scores": [
+      18,
+      14,
+      18,
+      5,
+      10,
+      8
+    ],
+    "Senses": "darkvision 60 ft., passive Perception 10",
+    "Skills": null,
+    "Saves": null,
+    "Languages": "Aquan",
+    "Conditions": "exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious",
+    "Resistances": [
+      "Acid"
+    ],
+    "Immunities": [
+      "Poison"
+    ],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": true,
+    "Attacks": [
+      {
+        "Name": "Slam",
+        "Bonus": 7,
+        "Damage": "2d8 + 4 bludgeoning",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": "Two Slam attacks",
+    "Notes": "Can enter hostile spaces and pass through 1-inch gaps. Cold damage reduces Speed by 20 ft. for a turn. Multiattack makes two Slams. Whelm (recharge 4–6) deals 2d8 + 4 bludgeoning and can grapple and restrain (DC 15 Strength save; escape DC 14).",
+    "Page": 307
+  },
+  {
+    "Name": "Wolf",
+    "Size": "Medium",
+    "Type": "Beast",
+    "Challenge": "1/4",
+    "ArmorClass": 13,
+    "HitPoints": 11,
+    "Speed": 40,
+    "OtherMovement": "",
+    "Scores": [
+      12,
+      15,
+      12,
+      3,
+      12,
+      6
+    ],
+    "Senses": "passive Perception 13",
+    "Skills": "Perception +3, Stealth +4",
+    "Saves": null,
+    "Languages": "—",
+    "Conditions": null,
+    "Resistances": [],
+    "Immunities": [],
+    "Vulnerabilities": [],
+    "ResistsNonmagical": false,
+    "Attacks": [
+      {
+        "Name": "Bite",
+        "Bonus": 4,
+        "Damage": "2d4 + 2 piercing",
+        "Reach": "reach 5 ft."
+      }
+    ],
+    "Multiattack": null,
+    "Notes": "Pack Tactics and keen hearing and smell. A creature hit by Bite must pass a DC 11 Strength save or fall prone.",
+    "Page": 393
+  }
+]

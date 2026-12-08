@@ -1,0 +1,35 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<dialog @ref="dialog" class="level-celebration" aria-labelledby="level-celebration-title">
+    <header>
+        <h2 id="level-celebration-title" tabindex="-1" autofocus>@Title</h2>
+    </header>
+    <div class="level-celebration-content">
+        @ChildContent
+        <button type="button" data-rest-done class="btn btn-outline-secondary mt-2" @onclick="OnCancel">Cancel level-up</button>
+    </div>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private ElementReference dialog;
+    private IJSObjectReference? module;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./restDialog.js");
+        await module.InvokeVoidAsync("show", dialog);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is not null)
+            await module.DisposeAsync();
+    }
+}

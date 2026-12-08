@@ -1,0 +1,351 @@
+@page "/characters/{Id:guid}/print"
+@layout CharacterPrintLayout
+@implements IAsyncDisposable
+@inject CharacterStore Store
+@inject IJSRuntime JS
+
+<PageTitle>@(record is null ? "Character Sheet" : $"{Sheet.Name} - Character Sheet")</PageTitle>
+
+@if (record is null)
+{
+    <p class="print-toolbar" role="status">@(loaded ? "This saved character could not be opened." : "Preparing character sheet…")</p>
+}
+else
+{
+    <div class="print-toolbar">
+        <button type="button" class="btn btn-outline-dark" @onclick="Print">Print / Save as PDF</button>
+        <a href="@($"characters/{Id}")">Back to Character Sheet</a>
+        @if (printError) { <span role="status">Use your browser’s Print command to save this sheet.</span> }
+    </div>
+
+    <article class="paper-sheet">
+        <header>
+            <h1>@(string.IsNullOrWhiteSpace(Sheet.Name) ? "Unnamed Character" : Sheet.Name)</h1>
+            <p><strong>Character level @Sheet.CharacterLevel</strong> · @(Sheet.Advanced ? "Level Up: Advanced 5e" : "D&D 5e (2014)")</p>
+            <p>@string.Join(" · ", State.Classes.Select(entry => $"{CharacterOptions.ClassLabel(entry.Name, Sheet.Advanced)} {entry.Level}{(entry.Archetype.Length > 0 ? $" ({entry.Archetype})" : "")}"))</p>
+            <p>@Join([Sheet.Origin, Sheet.Culture, Sheet.Background, Sheet.Alignment])</p>
+        </header>
+        <dl class="paper-stats">
+            <div><dt>Armor Class</dt><dd>@ArmorClass</dd></div>
+            <div><dt>HP / max</dt><dd>@State.HitPoints / @MaxHp</dd></div>
+            <div><dt>Temporary HP</dt><dd>@State.TemporaryHp</dd></div>
+            <div><dt>Initiative</dt><dd>@Signed(Initiative)</dd></div>
+            <div><dt>Speed</dt><dd>@Speed ft.</dd></div>
+            <div><dt>Proficiency</dt><dd>@Signed(ReviewRules.Proficiency(Sheet))</dd></div>
+            <div><dt>Passive Perception</dt><dd>@(10 + ReviewRules.SkillBonus(Stats, Ability.Wisdom, "Perception") + (Sheet.Feats.Contains("Observant") ? 5 : 0))</dd></div>
+            <div><dt>Hit Dice</dt><dd>@string.Join(", ", RestRules.HitDice(Sheet, State).Select(pool => $"d{pool.Sides} {pool.Available}/{pool.Maximum}"))</dd></div>
+        </dl>
+        <section>
+            <h2>Abilities, Saves, and Skills</h2>
+            <div class="paper-abilities">
+                @foreach (var ability in Enum.GetValues<Ability>())
+                {
+                    var modifier = ReviewRules.Modifier(Stats, ability);
+                    var proficient = Sheet.Saves.Contains(ability.ToString());
+                    var save = modifier + (proficient ? ReviewRules.Proficiency(Sheet) : 0) + ItemEffects.Sum(effect => effect.Saves) +
+                        (ArtificerSorcererRules.Artificer(Sheet, State)?.Level >= 20 ? Gear.Attuned.Length : 0) -
+                        (ability == Ability.Dexterity && PlayRules.IsSlowed(State) ? 2 : 0);
+                    <section class="paper-box">
+                        <h3>@ability <span>@Sheet.Scores[(int)ability]@(Stats.Scores[(int)ability] == Sheet.Scores[(int)ability] ? "" : $" ({Stats.Scores[(int)ability]} equipped)") · @Signed(modifier)</span></h3>
+                        <p><strong>Save @Signed(save)</strong>@(proficient ? " · Proficient" : "")</p>
+                        <ul class="paper-lines">
+                            @foreach (var skill in ReviewRules.SkillsUnder(ability, Sheet.Advanced))
+                            {
+                                var expertise = SkillExpertise(skill);
+                                <li><span>@skill@(expertise > 0 || Sheet.Expertise.Contains(skill) ? " ◆" : Sheet.Skills.Contains(skill) ? " ●" : "")</span>
+                                    <strong>@Signed(ReviewRules.SkillBonus(Stats, ability, skill))@(expertise switch { 1 => " + 1d4", 2 => " + 1d6", >= 3 => " + 1d8", _ => "" })</strong></li>
+                            }
+                        </ul>
+                    </section>
+                }
+            </div>
+            <p class="paper-small">● Proficient · ◆ Expertise@(Sheet.Advanced ? " · A5E expertise dice apply separately" : "")@(Sheet.BaseScores.Any(score => score.IsPhysical) ? " · Includes physically rolled ability scores" : "")</p>
+        </section>
+
+        <section>
+            <h2>Attacks &amp; Equipment</h2>
+            <p><strong>Worn armor:</strong> @Show(record.WornArmor) · <strong>Hands:</strong> @Show(Join([Gear.Right, Gear.Left]))@(Gear.TwoHanded ? " (two-handed)" : "")</p>
+            @if (ReviewRules.EquippedAttacks(record).ToArray() is { Length: > 0 } attacks)
+            {
+                <table>
+                    <thead><tr><th>Weapon</th><th>Attack</th><th>Damage</th></tr></thead>
+                    <tbody>
+                        @foreach (var attack in attacks)
+                        {
+                            <tr><td>@attack.Name</td><td>@Signed(attack.Bonus)</td><td>@attack.Damage</td></tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            <p><strong>Coins:</strong> @Wallet.Copper cp · @Wallet.Silver sp · @Wallet.Gold.ToString("0.##") gp · @Wallet.Platinum pp</p>
+            @if (Sheet.Equipment.Items.Length > 0)
+            {
+                <ul class="paper-columns">
+                    @foreach (var item in Sheet.Equipment.Items.GroupBy(name => name).OrderBy(group => group.Key))
+                    {
+                        <li>@item.Count() × @item.Key@(Gear.Attuned.Contains(item.Key) ? " (attuned)" : "")
+                            @if (Gear.ItemNotes?.GetValueOrDefault(item.Key) is { Length: > 0 } note) { <small> · @note</small> }
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+
+        <section>
+            <h2>Proficiencies &amp; Features</h2>
+            @Line("Armor", Sheet.Armor)
+            @Line("Weapons", Sheet.Weapons)
+            @Line("Tools", Sheet.Tools)
+            @Line("Languages", Sheet.Languages)
+            @Line("Resistances", PlayRules.Resistances(Sheet, State).Distinct())
+            @Line("Feats", Sheet.Feats)
+            @Line("Specialties", Sheet.Specialties)
+            @Line("Class and heritage features", Sheet.AutomaticFeatures.Concat(
+                SubclassFeatureRules.For(Sheet, State).Select(grant => grant.Feature.Name)).Distinct().Order())
+            @Line("Maneuvers", Sheet.Magic.Maneuvers)
+            @if (Sheet.Features.Length > 0)
+            {
+                <ul class="paper-columns">
+                    @foreach (var feature in Sheet.Features.Distinct())
+                    {
+                        <li><strong>@feature.Key</strong> · @feature.Value</li>
+                    }
+                </ul>
+            }
+            @if (State.Effects.Length > 0)
+            {
+                <h3>Current status effects</h3>
+                <ul>
+                    @foreach (var effect in State.Effects)
+                    {
+                        <li>@effect.Name@(effect.Concentration ? " (concentration)" : "")@(effect.Rounds > 0 ? $" · {effect.Rounds} rounds remaining" : "")</li>
+                    }
+                </ul>
+            }
+        </section>
+
+        @if (spells.Length > 0 || slots.Length > 0 || PactPoints > 0 || RaceSpells.Length > 0)
+        {
+            <section class="paper-page">
+                <h2>@(State.Classes.Any(entry => entry.Name == "Wizard") ? "Spellbook" : "Spell List")</h2>
+                <p class="paper-small">@Sheet.Name · Spellcasting reference</p>
+                @if (Sheet.Magic.Ability is { Length: > 0 } ability)
+                {
+                    <p><strong>Spellcasting:</strong> @ability@(Stats.Magic.SaveDc is { } dc ? $" · Save DC {dc}" : "")@(Stats.Magic.AttackBonus is { } bonus ? $" · Attack {Signed(bonus)}" : "")</p>
+                }
+                @if (PactPoints > 0)
+                {
+                    <p><strong>Pact points:</strong> @Remaining("pact-points", PactPoints) / @PactPoints</p>
+                }
+                @foreach (var level in spells.Select(spell => spell.Level).Concat(slots.Select(slot => slot.Level)).Distinct().Order())
+                {
+                    <section class="paper-spell-level">
+                        <h3>@(level == 0 ? "Cantrips" : $"Level {level}")</h3>
+                        @foreach (var slot in slots.Where(slot => slot.Level == level))
+                        {
+                            <p>@(slot.Key.StartsWith("pact:", StringComparison.Ordinal) ? "Pact slots" : "Slots") · @Remaining(slot.Key, slot.Count) / @slot.Count remaining</p>
+                        }
+                        @if (spells.Any(spell => spell.Level == level))
+                        {
+                            <table>
+                                <thead><tr><th>Spell</th><th>Access</th><th>Casting details</th></tr></thead>
+                                <tbody>
+                                    @foreach (var spell in spells.Where(spell => spell.Level == level))
+                                    {
+                                        <tr><td>@spell.Name</td><td>@spell.Access</td><td>@spell.Facts</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </section>
+                }
+                @if (RaceSpells.Length > 0)
+                {
+                    <h3>Heritage Spells</h3>
+                    @foreach (var grant in RaceSpells)
+                    {
+                        <p><strong>@grant.Label</strong> · @Remaining(grant.Resource, 1)/1 remaining · @grant.Summary</p>
+                    }
+                }
+            </section>
+        }
+
+        @if (Sheet.Strongholds is { Length: > 0 } strongholds)
+        {
+            <section class="paper-page">
+                <h2>Strongholds</h2>
+                <p class="paper-small">@Sheet.Name · Holdings and construction</p>
+                @foreach (var hold in strongholds)
+                {
+                    <section class="paper-holding">
+                        <h3>@hold.Name</h3>
+                        @if (!string.IsNullOrWhiteSpace(hold.Location)) { <p>@hold.Location</p> }
+                        @foreach (var part in hold.Parts)
+                        {
+                            var profile = StrongholdRules.For(part.Type);
+                            <div class="paper-box">
+                                <h4>@part.Type · Level @part.Level</h4>
+                                <p>@StrongholdRules.Benefit(part.Type, part.Level)</p>
+                                @if (part.Level > 0 && part.Level <= profile.Sizes.Length)
+                                {
+                                    <p>Size @profile.Sizes[part.Level - 1] · Toughness @profile.Toughness[part.Level - 1] · Morale +@(profile.MoralePerLevel * part.Level)</p>
+                                }
+                            </div>
+                        }
+                        @if (hold.Projects.Length > 0)
+                        {
+                            <table>
+                                <thead><tr><th>Project</th><th>Targets</th><th>Cost</th><th>Progress</th></tr></thead>
+                                <tbody>
+                                    @foreach (var project in hold.Projects)
+                                    {
+                                        <tr><td>@project.Name</td><td>@Join(project.Targets.Select(target => $"{target.Type} {target.Level}"))</td>
+                                            <td>@project.Cost.ToString("N0") gp</td><td>@project.DaysWorked / @project.Days days</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </section>
+                }
+            </section>
+        }
+    </article>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private SavedCharacter? record;
+    private CustomSpell[] custom = [];
+    private PrintableSpell[] spells = [];
+    private (int Level, int Count, string Key)[] slots = [];
+    private IJSObjectReference? module;
+    private bool loaded, printError, printPending;
+    private CharacterReviewData Sheet => record!.Sheet;
+    private CharacterReviewData Stats { get; set; } = default!;
+    private PlayState State { get; set; } = default!;
+    private GearState Gear => GearState.From(record!);
+    private CoinPurse Wallet => Sheet.Equipment.Wallet;
+    private ReviewRules.Armor? Armor => ReviewRules.OwnedArmor(Sheet).FirstOrDefault(armor => armor.Name == record!.WornArmor);
+    private string Shield => GearRules.Shield(record!);
+    private RaceSpellRules.Grant[] RaceSpells => RaceSpellRules.For(Sheet.Origin, Sheet.CharacterLevel);
+    private ItemEffects[] ItemEffects { get; set; } = [];
+    private CreatureForm? Form => TransformationRules.Active(State)?.Form;
+    private int MaxHp => TransformationRules.MaximumHp(State, PlayRules.MaxHp(Stats, State.HitPointsFromLevels));
+    private int Initiative => ReviewRules.Modifier(Stats, Ability.Dexterity) + (Sheet.Feats.Contains("Alert") ? 5 : 0) +
+        (Sheet.Advanced && Sheet.Origin == "Elf" && ReviewRules.Feature(Sheet, "Heritage Gift") == "Preternatural Awareness"
+            ? ReviewRules.Modifier(Stats, Ability.Wisdom) : 0);
+    private int Speed => PlayRules.HasSelfEffect(State, TransformationRules.GaseousForm) ? 0 :
+        PlayRules.StatusSpeed(Form?.Speed ?? EquipmentItems.Speed(record!, Armor), State);
+    private int ArmorClass => (Form?.ArmorClass ?? (ReviewRules.ArmorClass(Stats, Armor, Shield) +
+        EquipmentItems.ArmorClassBonus(record!, record!.WornArmor, Shield) + SubclassFeatureRules.BladesongBonus(Stats, State) +
+        (Sheet.Origin == RaceSpellRules.Warforged ? 1 : 0) +
+        ArtificerSorcererRules.InfusionBonus(Sheet, State, record!.WornArmor, true) +
+        ArtificerSorcererRules.InfusionBonus(Sheet, State, Shield, true) +
+        SupplementalClericDomains.ArmorBonus(Sheet, State, Armor))) + PlayRules.BuffArmorClass(State);
+    private int PactPoints => Sheet.Advanced && State.Classes.FirstOrDefault(entry => entry.Name == "Warlock") is { } warlock
+        ? PlayRules.AdvancedPactPoints[warlock.Level] : 0;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        loaded = false;
+        record = null;
+        try
+        {
+            if (await Store.LoadAsync(Id) is not { } saved)
+                return;
+            record = SavedCharacterPage.ApplyGrants(saved);
+            Stats = EquipmentItems.EffectiveSheet(record);
+            State = record.Play ?? PlayState.Start(Sheet);
+            ItemEffects = EquipmentItems.ActiveEffects(record).ToArray();
+            try { custom = await Store.ListCustomSpellsAsync(); }
+            catch (JSException) { custom = []; }
+            slots = PlayRules.AvailableSpellSlots(Sheet, State).ToArray();
+            spells = BuildSpells();
+            printPending = true;
+        }
+        catch (Exception exception) when (exception is JSException or System.Text.Json.JsonException)
+        {
+            record = null;
+        }
+        finally { loaded = true; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!printPending)
+            return;
+        printPending = false;
+        await Print();
+    }
+
+    private async Task Print()
+    {
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./characterPrint.js");
+            await module.InvokeVoidAsync("printCharacter");
+        }
+        catch (JSException)
+        {
+            printError = true;
+            StateHasChanged();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is not null)
+            await module.DisposeAsync();
+    }
+
+    private int SkillExpertise(string skill)
+    {
+        if (!Sheet.Advanced) return 0;
+        var sources = Sheet.Features.Count(choice =>
+            (choice.Key == "Expertise Training skill or tool" || choice.Key == "Academic skill") && choice.Value == skill ||
+            choice.Key.StartsWith("Skill Trick", StringComparison.OrdinalIgnoreCase) && LevelBenefits.TrickExpertise(choice.Value).Contains(skill));
+        return Math.Max(Sheet.Expertise.Contains(skill) ? 1 : 0, sources) +
+            (ClericRules.ExpertiseDie(Sheet, skill) is null ? 0 : 1);
+    }
+
+    private int Remaining(string key, int maximum) => Math.Max(0, maximum - State.Uses.GetValueOrDefault(key));
+    private static string Signed(int value) => ReviewRules.Signed(value);
+    private static string Show(string value) => value.Length > 0 ? value : "—";
+    private static string Join(IEnumerable<string> names) => string.Join(" · ", names.Where(name => !string.IsNullOrWhiteSpace(name)));
+
+    private static RenderFragment Line(string label, IEnumerable<string> values) => @<text>
+        @if (values.Any()) { <p><strong>@label:</strong> @string.Join(", ", values)</p> }
+    </text>;
+
+    private sealed record PrintableSpell(string Name, int Level, string Access, string Facts);
+
+    private PrintableSpell[] BuildSpells()
+    {
+        var books = PlayRules.Books(Sheet);
+        var magic = Sheet.Magic;
+        var granted = RitualCastingRules.GrantedSpells(Sheet, State).Concat(
+            magic.AlwaysPrepared.Concat(magic.GrantedSpells).Select(name =>
+                new ReviewSpell(name, custom.FirstOrDefault(spell => spell.Name == name)?.Level ??
+                    SpellDetails.LevelFor(name, Sheet.Advanced, books) ?? 0))).DistinctBy(spell => spell.Name).ToArray();
+        ChoiceInfo Info(string name) => custom.FirstOrDefault(spell => spell.Name == name)?.ToInfo() ??
+            SpellDetails.For(name, null, Sheet.Advanced, books);
+        IEnumerable<(ReviewSpell Spell, string Access)> Group(IEnumerable<ReviewSpell> entries, string access) =>
+            entries.Select(spell => (spell, access));
+        var rituals = magic.Prepared.Concat(magic.Known).Concat(granted)
+            .Concat(RitualCastingRules.ExtraCandidates(Sheet, State, custom))
+            .Where(spell => spell.Level > 0 && RitualCastingRules.IsRitual(Info(spell.Name)) &&
+                RitualCastingRules.CanCast(Sheet, State, spell, granted, custom));
+        return Group(magic.Cantrips.Concat(magic.Known), "Known").Concat(Group(magic.Prepared, "Prepared"))
+            .Concat(Group(granted, "Granted")).Concat(Group(magic.Spellbook, "In spellbook"))
+            .Concat(Group(rituals, "Ritual"))
+            .Concat(FeatSpellRules.FreeSpells(Sheet).Select(grant => (grant.Spell,
+                $"{grant.Feat} ({Remaining($"feat-spell:{grant.Feat}:{grant.Spell.Name}", 1)}/1 free)")))
+            .GroupBy(entry => entry.Spell.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new PrintableSpell(group.Key, group.First().Spell.Level,
+                Join(group.Select(entry => entry.Item2).Distinct()), Join(Info(group.Key).Benefits
+                    .Where(fact => new[] { "casting time:", "range:", "components:", "duration:" }
+                        .Any(prefix => fact.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))))))
+            .OrderBy(spell => spell.Level).ThenBy(spell => spell.Name).ToArray();
+    }
+}

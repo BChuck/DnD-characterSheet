@@ -1,0 +1,25 @@
+@media (min-width: 1050px) {
+    .level-up-layout.has-spell-info {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(16rem, 35%);
+        gap: 1rem;
+        align-items: start;
+    }
+
+    .level-up-layout.has-spell-info ::deep aside {
+        position: sticky;
+        top: 1rem;
+        max-height: calc(100vh - 2rem);
+        overflow: auto;
+    }
+}
+
+.level-gains {
+    padding-left: 1.3rem;
+}
+
+.level-gains li {
+    padding-block: 0.2rem;
+}
+
+.level-gain-link { color: #78312a; }

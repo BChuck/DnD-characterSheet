@@ -1,0 +1,55 @@
+<div class="coin-purse mb-3">
+    <dl class="coin-balances" aria-label="@Label">
+        @foreach (var coin in Enum.GetValues<CoinDenomination>())
+        {
+            <div><dt><abbr title="@CoinName(coin)">@coin</abbr></dt><dd>@Coins.Count(coin).ToString("0.############################")</dd></div>
+        }
+    </dl>
+    <form class="d-flex gap-2 flex-wrap align-items-end" aria-label="@($"Adjust {Label.ToLowerInvariant()}")"
+          @onsubmit="ApplyAsync" @onsubmit:preventDefault>
+        <div>
+            <label class="form-label" for="@($"{Id}-coin")">Coin</label>
+            <select id="@($"{Id}-coin")" class="form-select" @bind="denomination" disabled="@Busy">
+                @foreach (var coin in Enum.GetValues<CoinDenomination>())
+                {
+                    <option value="@coin">@CoinName(coin) (@coin)</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="@($"{Id}-amount")">Amount</label>
+            <input id="@($"{Id}-amount")" class="form-control coin-amount" type="number" min="1" max="@int.MaxValue"
+                   step="1" @bind="amount" @bind:event="oninput" disabled="@Busy" />
+        </div>
+        <button type="submit" class="btn btn-outline-primary" disabled="@(!CanAdjust)">Add coins</button>
+        <button type="button" class="btn btn-outline-secondary" disabled="@(!CanAdjust || amount > Coins.Count(denomination))"
+                @onclick="SubtractAsync">Subtract coins</button>
+    </form>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public CoinPurse Coins { get; set; } = new();
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<CoinPurse> OnChange { get; set; }
+
+    private CoinDenomination denomination = CoinDenomination.GP;
+    private int? amount = 1;
+    private bool CanAdjust => !Busy && amount is > 0;
+
+    private Task ApplyAsync() => CanAdjust ? OnChange.InvokeAsync(Coins.Adjust(denomination, amount!.Value)) : Task.CompletedTask;
+
+    private Task SubtractAsync() => CanAdjust && amount <= Coins.Count(denomination)
+        ? OnChange.InvokeAsync(Coins.Adjust(denomination, -amount!.Value))
+        : Task.CompletedTask;
+
+    private static string CoinName(CoinDenomination coin) => coin switch
+    {
+        CoinDenomination.CP => "Copper Pieces",
+        CoinDenomination.SP => "Silver Pieces",
+        CoinDenomination.GP => "Gold Pieces",
+        CoinDenomination.PP => "Platinum Pieces",
+        _ => throw new ArgumentOutOfRangeException(nameof(coin))
+    };
+}

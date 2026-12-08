@@ -1,0 +1,310 @@
+@page "/characters/{Id:guid}"
+@inject CharacterStore CharacterStore
+
+<PageTitle>Character Sheet</PageTitle>
+<h1>Character Sheet</h1>
+<a href="characters" class="d-inline-block mb-3">Back to My Characters</a>
+
+@if (loading)
+{
+    <p role="status">Loading character…</p>
+}
+else if (loadFailed)
+{
+    <p role="alert">Couldn’t open this saved character.</p>
+}
+else if (character is { } saved)
+{
+    <div class="saved-character">
+        <a class="btn btn-outline-secondary mb-3" target="_blank" rel="noopener"
+           href="@($"characters/{saved.Id}/print")">Export to PDF</a>
+        <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+            <label>
+                Campaign party
+                <select class="form-select" @bind="partyName" @bind:after="ChangeParty" disabled="@saving">
+                    <option value="">Default party</option>
+                    @foreach (var party in parties)
+                    {
+                        <option value="@party">@party</option>
+                    }
+                </select>
+            </label>
+            <button type="button" class="btn btn-outline-secondary" @onclick="OpenNewParty" disabled="@(saving || showNewParty)">New party</button>
+        </div>
+        @if (showNewParty)
+        {
+            <form class="d-flex flex-wrap align-items-end gap-2 mb-3" @onsubmit="CreateParty" @onsubmit:preventDefault>
+                <label>
+                    New party name
+                    <input class="form-control" maxlength="60" required @bind="newPartyName" disabled="@saving" />
+                </label>
+                <button type="submit" class="btn btn-primary" disabled="@saving">Create and join</button>
+                <button type="button" class="btn btn-outline-secondary" disabled="@saving" @onclick="CloseNewParty">Cancel</button>
+            </form>
+        }
+        @if (partyStatus.Length > 0)
+        {
+            <p role="status">@partyStatus</p>
+        }
+        <nav class="nav nav-tabs character-views mb-3" aria-label="Character views">
+            <button type="button" class="nav-link @(activeView == View.Sheet ? "active" : "")" aria-current="@(activeView == View.Sheet ? "page" : null)"
+                    @onclick="() => activeView = View.Sheet">Character Sheet</button>
+            <button type="button" class="nav-link @(activeView == View.Spells ? "active" : "")" aria-current="@(activeView == View.Spells ? "page" : null)"
+                    @onclick="() => activeView = View.Spells">Spell List / Spellbook</button>
+            <button type="button" class="nav-link @(activeView == View.GroupItems ? "active" : "")" aria-current="@(activeView == View.GroupItems ? "page" : null)"
+                    @onclick="() => activeView = View.GroupItems">Group Items</button>
+            <button type="button" class="nav-link @(activeView == View.Strongholds ? "active" : "")"
+                    aria-current="@(activeView == View.Strongholds ? "page" : null)"
+                    @onclick="() => activeView = View.Strongholds">Strongholds</button>
+            <button type="button" class="nav-link @(activeView == View.Store ? "active" : "")"
+                    aria-current="@(activeView == View.Store ? "page" : null)"
+                    @onclick="() => activeView = View.Store">DnD Store</button>
+        </nav>
+        <div hidden="@(activeView != View.Sheet)">
+            <CharacterReview @key="saved.Id" Data="saved.Sheet" Saved="saved" OnSheetChange="SavePlay" MoveToGroup="MoveToGroupAsync" OnPrepareAfterRest="OpenRestPreparation" />
+        </div>
+        <div hidden="@(activeView != View.Spells)">
+            <SavedSpellList @key="saved.Id" Character="saved" OnChange="SavePlay" PreparationRequest="preparationRequest" />
+        </div>
+        @if (activeView == View.Strongholds)
+        {
+            <StrongholdManagement @key="saved.Id" Character="saved" OnChange="SavePlay" />
+        }
+        @if (activeView == View.Store)
+        {
+            <DnDStore @key="(saved.Id, saved.Sheet.Party)" Character="saved" OnPurchase="PurchaseAsync" />
+        }
+        @if (activeView == View.GroupItems)
+        {
+            <GroupInventory @key="(saved.Id, saved.Sheet.Party)" Party="@saved.Sheet.Party" Advanced="saved.Sheet.Advanced" MoveToPersonal="MoveToPersonalAsync" />
+        }
+    </div>
+}
+else
+{
+    <p>This character isn’t in the save list.</p>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private async Task SavePlay(SavedCharacter updated)
+    {
+        if (saving)
+            throw new JSException("Another sheet change is being saved.");
+        saving = true;
+        try
+        {
+            if (updated.Play is { } play && PlayRules.HasSelfEffect(play, SubclassFeatureRules.Bladesong) &&
+                !SubclassFeatureRules.AllowsBladesong(updated))
+                updated = updated with { Play = play with
+                {
+                    Effects = play.Effects.Where(effect => effect.Name != SubclassFeatureRules.Bladesong).ToArray()
+                } };
+            var current = character ?? throw new JSException("This character is no longer open.");
+            updated = GearRules.ReconcileEquipmentHp(current, updated) with { SavedAt = DateTimeOffset.UtcNow };
+            if (await CharacterStore.UpdateAsync(updated, current) is { } saved)
+                character = ApplyGrants(saved);
+            else
+            {
+                var latest = await CharacterStore.LoadAsync(current.Id);
+                if (latest is not null)
+                    character = ApplyGrants(latest);
+                throw new JSException("The character sheet changed in another tab.");
+            }
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private Task<string?> MoveToGroupAsync(string name, int quantity) => MoveItemAsync(name, quantity, true, null);
+
+    private Task<string?> MoveToPersonalAsync(string name, int quantity, string? snapshot) =>
+        MoveItemAsync(name, quantity, false, snapshot);
+
+    private async Task<string?> MoveItemAsync(string name, int quantity, bool toGroup, string? snapshot)
+    {
+        if (saving || character is not { } current)
+            return "Another sheet change is being saved. Try again.";
+
+        saving = true;
+        try
+        {
+            var updated = await CharacterStore.TransferItemAsync(current.Id, name, quantity, toGroup, snapshot, current.Sheet.Party);
+            if (Id == current.Id)
+                character = ApplyGrants(updated);
+            return null;
+        }
+        catch (InvalidOperationException error)
+        {
+            return error.Message;
+        }
+        catch (Exception error) when (error is JSException or System.Text.Json.JsonException)
+        {
+            return "Couldn’t move the item. Check browser storage and try again.";
+        }
+        finally
+        {
+            saving = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task<GroupInventoryState> PurchaseAsync(StorePurchase purchase)
+    {
+        if (saving || character is not { } current)
+            throw new InvalidOperationException("Another sheet change is being saved. Try again.");
+
+        saving = true;
+        try
+        {
+            var (updated, group) = await CharacterStore.PurchaseAsync(current.Id, purchase, current.Sheet.Party);
+            if (Id == current.Id)
+                character = ApplyGrants(updated);
+            return group;
+        }
+        finally
+        {
+            saving = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void OpenRestPreparation()
+    {
+        activeView = View.Spells;
+        preparationRequest++;
+    }
+
+    private string partyName = "", newPartyName = "", partyStatus = "";
+    private bool showNewParty;
+    private string[] parties = [];
+
+    private void OpenNewParty()
+    {
+        newPartyName = "";
+        partyStatus = "";
+        showNewParty = true;
+    }
+
+    private void CloseNewParty()
+    {
+        showNewParty = false;
+        partyStatus = "";
+    }
+
+    private Task ChangeParty() => SaveParty(partyName);
+
+    private async Task CreateParty()
+    {
+        if (saving || character is not { } current)
+            return;
+        var name = newPartyName.Trim();
+        if (name.Length is 0 or > 60 || name.Equals("Default party", StringComparison.OrdinalIgnoreCase))
+        {
+            partyStatus = "Enter a unique party name up to 60 characters.";
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            parties = await CharacterStore.ListPartiesAsync();
+            if (parties.Contains(name, StringComparer.OrdinalIgnoreCase) || await CharacterStore.CreatePartyAsync(name) is null)
+            {
+                parties = await CharacterStore.ListPartiesAsync();
+                partyStatus = "That party already exists. Select it from the dropdown.";
+                return;
+            }
+            parties = parties.Append(name).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+        catch (Exception error) when (error is JSException or System.Text.Json.JsonException)
+        {
+            partyStatus = "Couldn’t create the party. Try again.";
+            return;
+        }
+        finally
+        {
+            saving = false;
+        }
+
+        if (Id == current.Id)
+        {
+            showNewParty = false;
+            await SaveParty(name);
+        }
+    }
+
+    private async Task SaveParty(string party)
+    {
+        if (character is not { } current || saving)
+            return;
+        try
+        {
+            await SavePlay(current with
+            {
+                Sheet = current.Sheet with { Party = party.Length == 0 ? null : party },
+                SavedAt = DateTimeOffset.UtcNow
+            });
+            partyName = party;
+            partyStatus = $"Party set to {(party.Length == 0 ? "Default party" : party)}.";
+        }
+        catch (Exception error) when (error is JSException or System.Text.Json.JsonException)
+        {
+            SetPartySelection();
+            partyStatus = "The party could not be changed. Verify the latest sheet and try again.";
+        }
+    }
+
+    private void SetPartySelection()
+    {
+        var current = character?.Sheet.Party?.Trim() ?? "";
+        partyName = parties.FirstOrDefault(name => name.Equals(current, StringComparison.OrdinalIgnoreCase)) ?? current;
+        if (partyName.Length > 0 && !parties.Contains(partyName))
+            parties = parties.Append(partyName).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    private int preparationRequest;
+    private enum View { Sheet, Spells, GroupItems, Strongholds, Store }
+    private View activeView;
+    private bool loading, saving;
+    private bool loadFailed;
+    private SavedCharacter? character;
+
+    internal static SavedCharacter ApplyGrants(SavedCharacter record) => record with
+    {
+        Sheet = SubclassFeatureRules.ApplyGrants(
+            ClericRules.ApplyGrants(record.Sheet, ClericRules.Level(record.Sheet, record.Play)), record.Play)
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var id = Id;
+        loading = true;
+        loadFailed = false;
+        try
+        {
+            var record = await CharacterStore.LoadAsync(id);
+            if (Id == id)
+            {
+                character = record is null ? null : ApplyGrants(record);
+                showNewParty = false;
+                partyStatus = "";
+                parties = await CharacterStore.ListPartiesAsync();
+                SetPartySelection();
+            }
+        }
+        catch (Exception error) when (error is JSException or System.Text.Json.JsonException)
+        {
+            if (Id == id)
+                loadFailed = true;
+        }
+        finally
+        {
+            if (Id == id)
+                loading = false;
+        }
+    }
+}

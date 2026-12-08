@@ -1,0 +1,37 @@
+@foreach (var choice in ArcanaDomainRules.Pending(Sheet, Level))
+{
+    var selected = Values.GetValueOrDefault(choice.Label, "");
+    var options = ArcanaDomainRules.Options(Sheet, choice, Values);
+    var id = $"arcana-{choice.Label.Replace(' ', '-')}";
+    <div class="mb-2" @key="choice.Label">
+        <CharacterDropdown Id="@id" Label="@choice.Label" Placeholder="Choose a Wizard spell"
+                           Options="options.Select(spell => spell.Name)" Value="@selected"
+                           ValueChanged="value => Set(choice.Label, value)" />
+        @if (selected.Length > 0)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary mt-1"
+                    @onclick="() => info = SpellDetails.For(selected, options.FirstOrDefault(option => option.Name == selected),
+                        Sheet.Advanced, PlayRules.Books(Sheet))">About @selected</button>
+        }
+    </div>
+}
+
+@if (info is { } spellInfo)
+{
+    <ChoiceInfoPanel Info="spellInfo" Id="arcana-choice-info" OnClose="() => info = null" />
+}
+
+@code {
+    private ChoiceInfo? info;
+    [Parameter, EditorRequired] public CharacterReviewData Sheet { get; set; } = default!;
+    [Parameter] public int Level { get; set; }
+    [Parameter, EditorRequired] public Dictionary<string, string> Values { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private async Task Set(string label, string value)
+    {
+        Values[label] = value;
+        info = null;
+        await OnChanged.InvokeAsync();
+    }
+}

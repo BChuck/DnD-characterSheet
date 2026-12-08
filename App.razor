@@ -1,0 +1,27 @@
+@inject NavigationManager Navigation
+
+<Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+    <Found Context="routeData">
+        <ErrorBoundary @key="routeData">
+            <ChildContent>
+                <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)" />
+                <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+            </ChildContent>
+            <ErrorContent Context="error">
+                <main class="container py-4">
+                    <h1 class="h4">This page hit an error</h1>
+                    <p>Reload the page to reopen your last saved data.</p>
+                    <button type="button" class="btn btn-primary" @onclick="Reload">Reload page</button>
+                    <details class="mt-3">
+                        <summary>Error details</summary>
+                        <p class="text-break mt-2">@error.GetType().Name: @error.Message</p>
+                    </details>
+                </main>
+            </ErrorContent>
+        </ErrorBoundary>
+    </Found>
+</Router>
+
+@code {
+    private void Reload() => Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+}

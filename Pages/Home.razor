@@ -1,0 +1,684 @@
+@page "/"
+
+<PageTitle>New Character</PageTitle>
+
+<div class="character-setup @(step >= 11 ? "character-review-width" : "")">
+    <header class="wizard-header">
+        <h1>New Character</h1>
+        @if (step <= 11)
+        {
+            <progress value="@step" max="11" aria-label="Character creation progress"></progress>
+        }
+    </header>
+    @if (editingReview)
+    {
+        <section class="rounded border bg-light p-3 mb-3" aria-label="Editing character review">
+            @if (editConflicts.Length > 0)
+            {
+                <p class="mb-2" role="status">Resolve these conflicts before saving changes.</p>
+                <ul class="mb-2">
+                    @foreach (var conflict in editConflicts)
+                    {
+                        <li><button type="button" class="btn btn-link text-start p-0"
+                                    @onclick="() => step = conflict.Step">@conflict.Message</button></li>
+                    }
+                </ul>
+            }
+            <div class="d-flex justify-content-end">
+                <button type="button" class="btn btn-primary" disabled="@(reviewRefresh != ReviewRefresh.None)"
+                        @onclick="SaveReviewChanges">@(reviewRefresh == ReviewRefresh.None ? "Save Changes" : "Checking changes…")</button>
+            </div>
+        </section>
+    }
+    @{ var visibleInfo = VisibleInfo; }
+    <div class="wizard-with-info @(visibleInfo is null ? "" : "has-info")">
+    <CascadingValue Value="this" IsFixed="true">
+    <CascadingValue Name="OpenChoiceInfo" Value="@(visibleInfo is null ? null : openInfo?.Id)">
+    <div class="wizard-form @(step is 11 or 13 ? "wizard-review" : "")">
+    @if (step == 1)
+    {
+        <h2 class="h5">Step 1 of 11 · Rules and sourcebooks</h2>
+        <p>Choose the rules and sourcebooks allowed in your campaign.</p>
+
+        <fieldset class="rounded border p-3 mb-4">
+            <legend class="float-none w-auto px-2 fs-5">Base rules</legend>
+            <div class="base-rule-options">
+                <div class="base-rule-option form-check">
+                    <input class="form-check-input" type="radio" name="base-rules" id="rules-2014"
+                           checked="@(!useAdvancedRules)" @onchange="() => useAdvancedRules = false" />
+                    <label class="form-check-label" for="rules-2014">
+                        <strong>D&amp;D 5e (2014)</strong>
+                        <span class="d-block text-body-secondary">Player’s Handbook</span>
+                    </label>
+                </div>
+                <div class="base-rule-option form-check">
+                    <input class="form-check-input" type="radio" name="base-rules" id="rules-advanced"
+                           checked="@useAdvancedRules" @onchange="() => useAdvancedRules = true" />
+                    <label class="form-check-label" for="rules-advanced">
+                        <strong>Level Up: Advanced 5e</strong>
+                        <span class="d-block text-body-secondary">Adventurer’s Guide</span>
+                    </label>
+                </div>
+            </div>
+        </fieldset>
+
+        <fieldset class="rounded border p-3 mb-4">
+            <legend class="float-none w-auto px-2 fs-5">Add-on sourcebooks</legend>
+            <p class="text-body-secondary">Choose any books your campaign allows. Both base rulesets support these selections.</p>
+            @foreach (var book in Sourcebooks)
+            {
+                <div class="form-check mb-2" @key="book.Id">
+                    <input class="form-check-input" type="checkbox" id="@book.Id"
+                           checked="@selectedBooks.Contains(book.Id)"
+                           @onchange="args => SetSourcebook(book.Id, args.Value is true)" />
+                    <label class="form-check-label" for="@book.Id">@book.Title</label>
+                </div>
+            }
+        </fieldset>
+
+        <section class="rounded bg-light p-3 mb-4" aria-live="polite">
+            <h2 class="h6">Selected rules and sources</h2>
+            <p class="mb-1">@(useAdvancedRules ? "Level Up: Advanced 5e" : "D&D 5e (2014)")</p>
+            <p class="mb-0">@(selectedBooks.Count == 0
+                ? "No add-on sourcebooks selected."
+                : string.Join(", ", Sourcebooks.Where(book => selectedBooks.Contains(book.Id)).Select(book => book.Title)))</p>
+        </section>
+        <WizardNavigation NextLabel="Next: Character details" OnNext="ShowDetails" />
+    }
+    else if (step == 2)
+    {
+        <h2 class="h5">Step 2 of 11 · Character details</h2>
+        <p>@(useAdvancedRules ? "Level Up: Advanced 5e" : "D&D 5e (2014)")</p>
+
+        <div class="row g-3 mb-4">
+            <div class="col-12">
+                <label for="character-name" class="form-label">Character name (optional)</label>
+                <div class="input-group">
+                    <input id="character-name" class="form-control" @bind="characterName" @bind:event="oninput" />
+                    <button type="button" class="btn btn-outline-secondary" 
+                            disabled="@(!CanSuggestCharacterName())"
+                            title="@(CanSuggestCharacterName() ? "Suggest a random name" : "Select a heritage/race first")"
+                            @onclick="SuggestCharacterName">
+                        💫 Suggest
+                    </button>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <label for="starting-level" class="form-label">Starting level</label>
+                <select id="starting-level" class="form-select" aria-describedby="starting-level-help" @bind="startingLevel" @bind:after="ResetAdvancement">
+                    @for (int level = 1; level <= 20; level++)
+                    {
+                        <option value="@level">Level @level</option>
+                    }
+                </select>
+                <div id="starting-level-help" class="form-text">Build level 1 first, then make your choices for each level up to your starting level.</div>
+            </div>
+            <div class="col-sm-6">
+                <CharacterDropdown Id="character-class" Info="@(() => Describe("Class", className))" Label="Class" Placeholder="Choose a class"
+                                   Options="ClassNames" OptionLabel="@(name => CharacterOptions.ClassLabel(name, useAdvancedRules))" @bind-Value="className" @bind-Value:after="ValidateArchetype" />
+            </div>
+            <div class="col-sm-6">
+                <CharacterDropdown Id="character-archetype" Info="@(() => Describe("Archetype", archetype))" Label="Archetype (subclass)" Placeholder="@ArchetypePrompt"
+                                   Options="Archetypes" Disabled="@(SelectedClass is null || ClassLevel < SelectedClass.RequiredLevel(useAdvancedRules))"
+                                   @bind-Value="archetype" @bind-Value:after="UpdateProgression" />
+            </div>
+            <div class="col-sm-6">
+                <CharacterDropdown Id="character-background" Info="@(() => Describe("Background", background))" Label="Background" Placeholder="Choose a background"
+                                   Options="Backgrounds" @bind-Value="background" />
+            </div>
+            @if (background == CustomBackground.Option)
+            {
+                <fieldset class="col-12 border rounded p-3">
+                    <legend class="h6">Custom background</legend>
+                    <label for="custom-background-name" class="form-label">Background name</label>
+                    <input id="custom-background-name" class="form-control mb-2" maxlength="80" @bind="customBackgroundName" @bind:event="oninput" />
+                    <label for="custom-background-description" class="form-label">Description (optional)</label>
+                    <textarea id="custom-background-description" class="form-control mb-2" rows="2" maxlength="800" @bind="customBackgroundDescription"></textarea>
+                    <label for="custom-background-feature" class="form-label">Background feature (optional)</label>
+                    <textarea id="custom-background-feature" class="form-control mb-2" rows="2" maxlength="800" @bind="customBackgroundFeature"></textarea>
+                    <label for="custom-background-proficiencies" class="form-label">Two additional proficiencies</label>
+                    <select id="custom-background-proficiencies" class="form-select" @bind="customBackgroundTools">
+                        <option value="0">Two languages</option>
+                        <option value="1">One tool and one language</option>
+                        <option value="2">Two tools</option>
+                    </select>
+                    <p class="form-text">Choose the specific proficiencies and two skills in the next steps.</p>
+                    @if (!useAdvancedRules)
+                    {
+                        <label for="custom-background-gear" class="form-label">Background equipment (optional, separate items with |)</label>
+                        <input id="custom-background-gear" class="form-control mb-2" maxlength="500" @bind="customBackgroundGear" />
+                        <label for="custom-background-gold" class="form-label">Background gold (gp)</label>
+                        <input id="custom-background-gold" class="form-control" type="number" min="0" max="9999" step="0.01" @bind="customBackgroundGold" />
+                    }
+                </fieldset>
+            }
+            <div class="col-sm-6">
+                <CharacterDropdown Id="character-origin" Info="@(() => Describe((useAdvancedRules ? "Heritage" : "Race"), origin))" Label="@(useAdvancedRules ? "Heritage" : "Race")" Placeholder="Choose an option"
+                                   Options="Origins" @bind-Value="origin" />
+            </div>
+            @if (useAdvancedRules)
+            {
+                <div class="col-sm-6">
+                    <CharacterDropdown Id="character-culture" Info="@(() => Describe("Culture", culture))" Label="Culture" Placeholder="Choose a culture"
+                                       Options="CharacterOptions.Cultures" @bind-Value="culture"
+                                       @bind-Value:after="() => cultureTrait = string.Empty" />
+                </div>
+                @if (CultureTraits.Length > 0)
+                {
+                    <div class="col-sm-6">
+                        <CharacterDropdown Id="character-culture-trait" Info="@(() => Describe("Culture trait", cultureTrait))" Label="Culture trait" Placeholder="Choose a trait"
+                                           Options="CultureTraits" @bind-Value="cultureTrait" />
+                    </div>
+                }
+            }
+            <div class="col-sm-6">
+                <CharacterDropdown Id="character-alignment" Info="@(() => Describe("Alignment", alignment))" Label="Alignment" Placeholder="Choose an alignment"
+                                   Options="CharacterOptions.Alignments" @bind-Value="alignment" />
+            </div>
+        </div>
+        @if (Progression.Classes.Count > 0)
+        {
+            <dl class="row g-2 rounded border p-3 mx-0 mb-4" aria-label="Character progression" aria-live="polite">
+                <div class="col-6 col-sm">
+                    <dt>Character level</dt><dd class="mb-0">@Progression.CharacterLevel</dd>
+                </div>
+                <div class="col-6 col-sm">
+                    <dt>@className level</dt><dd class="mb-0">@ClassLevel</dd>
+                </div>
+                <div class="col-6 col-sm">
+                    <dt>Caster level</dt><dd class="mb-0">@Progression.CasterLevel</dd>
+                </div>
+                @if (Progression.PactMagicLevel > 0)
+                {
+                    <div class="col-6 col-sm">
+                        <dt>Pact Magic level</dt><dd class="mb-0">@Progression.PactMagicLevel</dd>
+                    </div>
+                }
+            </dl>
+        }
+        @if (SelectedClass is null)
+        {
+            <p class="form-text">Choose a class to continue.</p>
+        }
+        @if (!BonusSourceSelected)
+        {
+            <p class="form-text">@(useAdvancedRules ? "Choose a background, culture, and any required culture trait to continue." : "Choose a race to continue.")</p>
+        }
+        <WizardNavigation BackLabel="Back to rules and sources" OnBack="() => step = 1"
+                          NextLabel="Next: Ability scores" OnNext="() => step = 3"
+                          NextDisabled="@(SelectedClass is null || !BonusSourceSelected || !CustomBackgroundReady)" />
+    }
+    <div hidden="@(step != 3)">
+        <AbilityScores @ref="scoresStep" OnBack="() => step = 2" OnContinue="ShowAbilityBonuses" />
+    </div>
+    @if (baseScores is not null)
+    {
+        <div hidden="@(step != 4)">
+            <AbilityBonuses @ref="abilityBonuses" @key="(useAdvancedRules, BonusSource, TashasAllowed)" BaseScores="baseScores"
+                            Advanced="useAdvancedRules" Source="@BonusSource" TashasAllowed="TashasAllowed" />
+            <WizardNavigation BackLabel="Back to ability scores" OnBack="() => step = 3"
+                              NextLabel="Next: Skills" OnNext="() => step = 5" />
+        </div>
+    }
+    @if (step == 5 || hasVisitedSkills)
+    {
+        <div hidden="@(step != 5)">
+            <CharacterSkills @ref="skillsStep"
+                             Advanced="useAdvancedRules" ClassName="@className" Origin="@origin"
+                             Background="@background" Archetype="@archetype" Level="ClassLevel" TashasAllowed="@(!useAdvancedRules && TashasAllowed)"
+                             Culture="@culture" CultureTrait="@cultureTrait"
+                             OnBack="BackFromSkills" OnContinue="ShowProficiencies" />
+        </div>
+    }
+    @if (featureSkills is not null && featureScores is not null)
+    {
+        <div hidden="@(step != 6)">
+            <CharacterProficiencies @ref="proficiencies"
+                                    Advanced="useAdvancedRules" ClassName="@className" Origin="@origin"
+                                    Background="@background" CustomToolChoices="customBackgroundTools" Culture="@culture" CultureTrait="@cultureTrait"
+                                    Archetype="@archetype" ClassLevel="ClassLevel"
+                                    OnBack="() => step = 5" OnContinue="() => step = 7" />
+        </div>
+        <div hidden="@(step != 7)">
+            <CharacterFeatures @ref="featStep" @key="(useAdvancedRules, className)"
+                               Advanced="useAdvancedRules" ClassName="@className" Origin="@origin"
+                               Level="ClassLevel" Archetype="@archetype" Proficiencies="FeatProficiencies()" Books="selectedBooks" Skills="featureSkills" Scores="featureScores"
+                               AutomaticExpertise="featureExpertise" OnBack="() => step = 6"
+                               OnContinue="ShowLevelOneFeatures" />
+        </div>
+    }
+    @if (combatScores is not null)
+    {
+        <div hidden="@(step != 8)">
+            <LevelOneFeatures @ref="levelOneStep" @key="(useAdvancedRules, className)"
+                              Advanced="useAdvancedRules" ClassName="@className" Origin="@origin"
+                              Culture="@culture" Archetype="@archetype" Books="selectedBooks"
+                              Skills="@(featureSkills ?? [])" Languages="knownLanguages" Feats="combatFeats"
+                              OnBack="() => step = 7" OnContinue="ShowCombatOptions" />
+        </div>
+        <div hidden="@(step != 9)">
+            <CharacterSpellcasting @ref="spellcastingStep" @key="(useAdvancedRules, className, archetype)" Advanced="useAdvancedRules"
+                                   ClassName="@className" Archetype="@archetype" Level="ClassLevel"
+                                   CharacterLevel="Progression.CharacterLevel" Scores="combatScores"
+                                   Feats="combatFeats" Books="selectedBooks" LevelOneChoices="levelOneChoices" />
+            <WizardNavigation BackLabel="Back to level 1 features" OnBack="() => step = 8"
+                              NextLabel="Next: Starting equipment" OnNext="ShowStartingEquipment" />
+        </div>
+    }
+    @if (hasVisitedEquipment)
+    {
+        <div hidden="@(step != 10)">
+            <StartingEquipment @ref="equipmentStep" @key="(useAdvancedRules, className)"
+                               Advanced="useAdvancedRules" ClassName="@className" Background="@background" CustomBackgroundKit="CurrentCustomBackground"
+                               HeavyArmor="@(proficiencies?.HasHeavyArmor ?? false)"
+                               Warhammer="@(proficiencies?.HasWarhammer ?? false)" OnBack="() => step = 9"
+                               OnContinue="ShowReview" />
+        </div>
+    }
+    @if (review is not null)
+    {
+        <div hidden="@(step != 11)">
+            @if (step == 11 && draft is not null)
+            {
+                <p class="alert alert-warning py-2">Editing your level 1 choices will restart advancement from level 1.</p>
+            }
+            <CharacterReview Data="review" OnEdit="BeginReviewEdit" OnBack="() => BeginReviewEdit(10)"
+                             OnAdvance="@(startingLevel > 1 ? EventCallback.Factory.Create<SavedCharacter>(this, BeginAdvancement) : default)"
+                             AdvanceLabel="@AdvanceLabel" />
+        </div>
+    }
+    @if (step == 12 && draft is { } advancing)
+    {
+        <h2 class="h5">Build to level @startingLevel</h2>
+        <LevelUpForm @key="advancing.Sheet.CharacterLevel" Character="advancing" CreatingCharacter="true"
+                     OnSave="ApplyDraftLevel" OnCancel="() => step = 11" />
+    }
+    @if (step == 13 && draft is { } complete)
+    {
+        <CharacterReview Data="complete.Sheet" Draft="complete" OnBack="() => step = 11" />
+    }
+    </div>
+    </CascadingValue>
+    </CascadingValue>
+    @if (visibleInfo is { } defaultInfo)
+    {
+        <ChoiceInfoPanel @key="openInfo?.Id" Info="defaultInfo" OnClose="CloseInfo" />
+    }
+    </div>
+</div>
+
+@code {
+    private (int Step, string Id, Func<ChoiceInfo> Read)? openInfo;
+    private ChoiceInfo? VisibleInfo => openInfo is { } info && info.Step == step ? info.Read() : null;
+    internal bool IsInfoOpen(string id) => openInfo is { } info && info.Step == step && info.Id == id;
+
+    internal Task ToggleInfo(string id, Func<ChoiceInfo> read)
+    {
+        openInfo = IsInfoOpen(id) ? null : (step, id, read);
+        return InvokeAsync(StateHasChanged);
+    }
+
+    internal Task RefreshInfo() => openInfo is null ? Task.CompletedTask : InvokeAsync(StateHasChanged);
+    private void CloseInfo()
+    {
+        openInfo = null;
+    }
+
+    private ChoiceInfo Describe(string field, string value) =>
+        field == "Background" && value == CustomBackground.Option && CurrentCustomBackground is { Name.Length: > 0 } custom
+            ? custom.Info
+            : CharacterDetailInfo.For(field, value, useAdvancedRules, SelectedClass, culture, selectedBooks);
+
+    private static readonly (string Id, string Title)[] Sourcebooks =
+    [
+        ("sword-coast", "Sword Coast Adventurer’s Guide"),
+        ("tashas", "Tasha’s Cauldron of Everything"),
+        ("xanathars", "Xanathar’s Guide to Everything (Deluxe)"),
+        ("curse-of-strahd", HauntedOneRules.Source),
+        ("mordenkainens", "Mordenkainen’s Tome of Foes"),
+        ("eberron", "Eberron: Rising from the Last War"),
+        ("strongholds", "Strongholds & Followers")
+    ];
+
+    private readonly HashSet<string> selectedBooks = Sourcebooks.Select(book => book.Id).ToHashSet();
+    private bool useAdvancedRules;
+    private int step = 1;
+    private int startingLevel = 1;
+    private SavedCharacter? draft;
+    private string AdvanceLabel => draft?.Sheet.CharacterLevel is not int level ? "Continue to level 2"
+        : level >= startingLevel ? $"Review level {startingLevel} character" : $"Resume level {level + 1} build";
+
+    private void ResetAdvancement() => draft = null;
+
+    private void BeginAdvancement(SavedCharacter levelOne)
+    {
+        draft ??= levelOne with { Play = PlayState.Start(levelOne.Sheet) };
+        step = draft.Sheet.CharacterLevel >= startingLevel ? 13 : 12;
+    }
+
+    private void ApplyDraftLevel((CharacterReviewData Sheet, PlayState State) advancement)
+    {
+        if (draft is null)
+            return;
+
+        draft = draft with { Sheet = advancement.Sheet, Play = advancement.State };
+        if (draft.Sheet.CharacterLevel >= startingLevel)
+            step = 13;
+    }
+    private string characterName = "";
+    private string className = "";
+    private CharacterProgression Progression { get; set; } = CharacterProgression.Start("", false);
+    private int ClassLevel => Progression.Classes.FirstOrDefault()?.Level ?? 0;
+    private string archetype = "";
+    private string background = "";
+    private string customBackgroundName = "", customBackgroundDescription = "", customBackgroundFeature = "", customBackgroundGear = "";
+    private int customBackgroundTools;
+    private decimal customBackgroundGold;
+    private CustomBackground? CurrentCustomBackground => background == CustomBackground.Option
+        ? new(customBackgroundName.Trim(), customBackgroundDescription.Trim(), customBackgroundFeature.Trim(), customBackgroundTools,
+            useAdvancedRules ? "" : customBackgroundGear.Trim(), useAdvancedRules ? 0 : Math.Clamp(customBackgroundGold, 0, 9999))
+        : null;
+    private bool CustomBackgroundReady => CurrentCustomBackground is null || !string.IsNullOrWhiteSpace(customBackgroundName);
+    private string origin = "";
+    private string culture = "";
+    private string cultureTrait = "";
+    private string alignment = "";
+    private BaseAbilityScore[]? baseScores;
+    private bool hasVisitedSkills;
+    private AbilityBonuses? abilityBonuses;
+    private string[]? featureSkills;
+    private string[] featureExpertise = [];
+    private int[]? featureScores;
+    private int[]? combatScores;
+    private string[] combatFeats = [];
+    private string[] knownLanguages = [];
+    private CharacterProficiencies? proficiencies;
+    private Dictionary<string, string> levelOneChoices = [];
+    private bool hasVisitedEquipment;
+    private CharacterFeatures? featStep;
+    private LevelOneFeatures? levelOneStep;
+    private CharacterSpellcasting? spellcastingStep;
+    private StartingEquipment? equipmentStep;
+    private AbilityScores? scoresStep;
+    private CharacterSkills? skillsStep;
+    private CharacterReviewData? review;
+    private bool editingReview;
+    private ReviewIssue[] editConflicts = [];
+    private enum ReviewRefresh { None, ScoresAndSkills, Features, Validate }
+    private ReviewRefresh reviewRefresh;
+
+    private void BeginReviewEdit(int target)
+    {
+        editingReview = true;
+        editConflicts = [];
+        step = target;
+    }
+
+    private void SaveReviewChanges()
+    {
+        if (!editingReview || reviewRefresh != ReviewRefresh.None)
+            return;
+
+        ValidateDetails();
+        if (scoresStep?.GetScores() is not { } scores)
+        {
+            ShowEditConflicts([new(3, "Complete your ability score assignments.")]);
+            return;
+        }
+
+        baseScores = scores;
+        reviewRefresh = ReviewRefresh.ScoresAndSkills;
+    }
+
+    // Let mounted steps receive updated parameters before reading back their choices.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (openInfo is { } info && info.Step != step)
+            CloseInfo();
+
+        switch (reviewRefresh)
+        {
+            case ReviewRefresh.ScoresAndSkills:
+                if (skillsStep is not null)
+                    (featureSkills, featureExpertise) = skillsStep.GetSelection();
+                featureScores = abilityBonuses?.GetTotals();
+                knownLanguages = proficiencies?.KnownLanguages() ?? [];
+                reviewRefresh = ReviewRefresh.Features;
+                break;
+            case ReviewRefresh.Features:
+                if (featStep is not null)
+                    (combatScores, combatFeats) = featStep.GetSelection();
+                levelOneChoices = levelOneStep?.GetSelection() ?? [];
+                reviewRefresh = ReviewRefresh.Validate;
+                break;
+            case ReviewRefresh.Validate:
+                reviewRefresh = ReviewRefresh.None;
+                var issues = ReviewIssues();
+                var detailsChanged = review is not null && (review.Advanced != useAdvancedRules ||
+                    review.ClassName != className || review.Archetype != archetype || review.Origin != origin ||
+                    review.Background != background || review.CustomBackground != CurrentCustomBackground || review.Culture != culture || review.CultureTrait != cultureTrait ||
+                    !review.Books.SequenceEqual(EnabledBookTitles()));
+                var conflicts = issues.Where(issue => detailsChanged || review?.Issues.Contains(issue) != true).ToArray();
+                if (conflicts.Length > 0)
+                    ShowEditConflicts(conflicts);
+                else
+                {
+                    editingReview = false;
+                    editConflicts = [];
+                    BuildReview(issues);
+                }
+                break;
+            default:
+                return;
+        }
+        StateHasChanged();
+    }
+
+    private void ShowEditConflicts(ReviewIssue[] conflicts)
+    {
+        editConflicts = conflicts;
+        step = conflicts[0].Step;
+    }
+
+    private string[] EnabledBookTitles() => Sourcebooks.Where(book => selectedBooks.Contains(book.Id))
+        .Select(book => book.Title).ToArray();
+
+    private void ShowReview()
+    {
+        if (editingReview)
+            SaveReviewChanges();
+        else
+            BuildReview(ReviewIssues());
+    }
+
+    private ReviewIssue[] ReviewIssues()
+    {
+        var issues = new List<ReviewIssue>();
+        if (SelectedClass is null || !BonusSourceSelected || background.Length == 0 || origin.Length == 0)
+            issues.Add(new(2, "Complete your class, origin, and background choices."));
+        else if (!CustomBackgroundReady)
+            issues.Add(new(2, "Enter a name for your custom background."));
+        else if (SelectedClass is { } selectedClass && ClassLevel >= selectedClass.RequiredLevel(useAdvancedRules)
+            && archetype.Length == 0)
+            issues.Add(new(2, "Choose your level-1 archetype."));
+        if (abilityBonuses?.UnassignedBonuses is > 0)
+            issues.Add(new(4, "Assign your remaining ability bonuses."));
+        if (skillsStep?.RequiredChoices is > 0)
+            issues.Add(new(5, "Choose your remaining skill proficiencies."));
+        if (proficiencies?.Remaining is > 0)
+            issues.Add(new(6, "Choose your remaining proficiencies and languages."));
+        if (featStep?.HasIncompleteChoices() == true)
+            issues.Add(new(7, "Review remaining feat, expertise, or specialty choices."));
+        if (levelOneStep?.Remaining is > 0)
+            issues.Add(new(8, "Choose your remaining level-1 features."));
+        if (spellcastingStep?.HasUnusedChoices() == true)
+            issues.Add(new(9, "Review your unused spell or maneuver choices."));
+        if (equipmentStep?.ToReview().Issue is { } equipmentIssue)
+            issues.Add(new(10, equipmentIssue));
+        return issues.ToArray();
+    }
+
+    private void BuildReview(ReviewIssue[] issues)
+    {
+        if (baseScores is null || combatScores is null || equipmentStep is null || spellcastingStep is null ||
+            featStep is null || levelOneStep is null || abilityBonuses is null || proficiencies is null)
+            return;
+
+        var equipment = equipmentStep.ToReview();
+
+        var skills = (featureSkills ?? []).Concat(featStep.ExtraSkills()).ToList();
+        if (levelOneChoices.GetValueOrDefault("sacred-call") == "Clerical Charisma")
+            skills.Add(levelOneChoices.GetValueOrDefault("sacred-call-skill", "Performance"));
+        var expertise = featureExpertise.Concat(featStep.ExpertiseChoices()).ToList();
+        if (levelOneChoices.TryGetValue("canny", out var canny))
+            expertise.Add(canny);
+
+        var languages = proficiencies.KnownLanguages().Concat(levelOneChoices
+            .Where(choice => choice.Key.StartsWith("language-") && choice.Value != "No language granted")
+            .Select(choice => choice.Value));
+        var armor = proficiencies.SelectedProficiencies(ProficiencyRules.Kind.Armor);
+        armor = levelOneChoices.GetValueOrDefault("defensive-blessing") switch
+        {
+            "Sacred Archery" => [.. armor, "Light armor", "Medium armor"],
+            "Spirit Soldier" => [.. armor, "Light armor", "Medium armor", "Shields"],
+            _ => armor
+        };
+        var weapons = proficiencies.SelectedProficiencies(ProficiencyRules.Kind.Weapons);
+        if (levelOneChoices.GetValueOrDefault("defensive-blessing") == "Sacred Archery")
+            weapons = [.. weapons, "Ranged martial weapons"];
+
+        review = new(characterName.Trim(), useAdvancedRules, className, Progression.CharacterLevel, ClassLevel,
+            Progression.CasterLevel, Progression.PactMagicLevel, archetype, origin, background, culture, cultureTrait,
+            alignment, EnabledBookTitles(),
+            baseScores, combatScores, skills.Distinct().Order().ToArray(), expertise.Distinct().Order().ToArray(),
+            featStep.Specialties(), proficiencies.SelectedProficiencies(ProficiencyRules.Kind.SavingThrows).Concat(featStep.ExtraSaves()).Distinct().ToArray(),
+            armor.Distinct().Order().ToArray(), weapons, proficiencies.SelectedProficiencies(ProficiencyRules.Kind.Tools),
+            languages.Distinct().Order().ToArray(), combatFeats, LevelOneRules.Automatic(useAdvancedRules, className),
+            levelOneStep.ReviewChoices(), spellcastingStep.ToReview(), equipment, issues, CustomBackground: CurrentCustomBackground);
+        review = SubclassFeatureRules.ApplyGrants(review, null);
+        ResetAdvancement();
+        step = 11;
+    }
+
+    private void ShowStartingEquipment()
+    {
+        hasVisitedEquipment = true;
+        step = 10;
+    }
+
+    private string[] FeatProficiencies() => proficiencies is null ? [] :
+        proficiencies.SelectedProficiencies(ProficiencyRules.Kind.Armor)
+            .Concat(proficiencies.SelectedProficiencies(ProficiencyRules.Kind.Weapons))
+            .Concat(proficiencies.SelectedProficiencies(ProficiencyRules.Kind.Tools)).ToArray();
+
+    private void ShowLevelOneFeatures((int[] Scores, string[] Feats) selection)
+    {
+        combatScores = selection.Scores;
+        combatFeats = selection.Feats;
+        knownLanguages = proficiencies?.KnownLanguages() ?? [];
+        step = 8;
+    }
+
+    private void ShowCombatOptions(Dictionary<string, string> selection)
+    {
+        levelOneChoices = selection;
+        step = 9;
+    }
+
+    private void ShowProficiencies((string[] Skills, string[] Expertise) selection)
+    {
+        if (abilityBonuses is null)
+            return;
+
+        featureSkills = selection.Skills;
+        featureExpertise = selection.Expertise;
+        featureScores = abilityBonuses.GetTotals();
+        hasVisitedSkills = true;
+        step = 6;
+    }
+
+    private void BackFromSkills()
+    {
+        hasVisitedSkills = true;
+        step = 4;
+    }
+
+    private string BonusSource => useAdvancedRules ? background : origin;
+    private string[] CultureTraits => SkillRules.CultureTraits(culture);
+    private bool BonusSourceSelected => BonusSource.Length > 0 &&
+        (!useAdvancedRules || (culture.Length > 0 && (CultureTraits.Length == 0 || cultureTrait.Length > 0)));
+    private bool TashasAllowed => selectedBooks.Contains("tashas");
+
+    private void ShowAbilityBonuses(BaseAbilityScore[] scores)
+    {
+        baseScores = scores;
+        step = 4;
+    }
+
+    private IEnumerable<CharacterOptions.ClassOptions> AvailableClasses => CharacterOptions.AvailableClasses(useAdvancedRules, selectedBooks);
+    private IEnumerable<string> ClassNames => AvailableClasses.Select(option => option.DisplayName(useAdvancedRules));
+    private CharacterOptions.ClassOptions? SelectedClass =>
+        AvailableClasses.FirstOrDefault(option => option.DisplayName(useAdvancedRules) == className);
+    private IEnumerable<string> Archetypes => CharacterOptions.Archetypes(SelectedClass, useAdvancedRules, ClassLevel, selectedBooks)
+        .Where(name => name != ElfBladesingerRules.Bladesinging || !ElfBladesingerRules.SwordCoastOnly(selectedBooks) ||
+            ElfBladesingerRules.EligibleForSwordCoast(origin));
+    private IEnumerable<string> Backgrounds => CharacterOptions.Backgrounds(useAdvancedRules, selectedBooks);
+    private IEnumerable<string> Origins => CharacterOptions.Origins(useAdvancedRules, selectedBooks);
+    private string ArchetypePrompt => SelectedClass?.RequiredLevel(useAdvancedRules) is int requiredLevel
+        ? ClassLevel < requiredLevel ? $"Available at {className} level {requiredLevel}" : "Choose an archetype"
+        : "Choose a class first";
+
+    private void ShowDetails()
+    {
+        ValidateDetails();
+        step = 2;
+    }
+
+    private void ValidateDetails()
+    {
+        if (SelectedClass is null)
+        {
+            className = "";
+        }
+
+        if (!Backgrounds.Contains(background))
+        {
+            background = "";
+        }
+
+        if (!Origins.Contains(origin))
+        {
+            origin = "";
+        }
+
+        ValidateArchetype();
+    }
+
+    private void ValidateArchetype()
+    {
+        UpdateProgression();
+        if (!Archetypes.Contains(archetype))
+        {
+            archetype = "";
+            UpdateProgression();
+        }
+    }
+
+    private void UpdateProgression() => Progression = CharacterProgression.Start(className, useAdvancedRules, archetype);
+
+    private void SetSourcebook(string id, bool isSelected)
+    {
+        if (isSelected)
+        {
+            selectedBooks.Add(id);
+        }
+        else
+        {
+            selectedBooks.Remove(id);
+        }
+    }
+
+    private bool CanSuggestCharacterName() => CharacterNameSuggestions.CanSuggestName(origin, culture, useAdvancedRules);
+
+    private void SuggestCharacterName() => characterName = CharacterNameSuggestions.SuggestName(origin, culture, useAdvancedRules);
+}

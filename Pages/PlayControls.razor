@@ -1,0 +1,2667 @@
+@inject CharacterStore Store
+
+<section class="border rounded p-3 mb-3" aria-label="Play controls">
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <strong class="me-2">HP @TransformationRules.CurrentHp(State) / @TransformationRules.MaximumHp(State, MaxHp) <span class="text-body-secondary">· @TransformationRules.TemporaryHp(State) temporary</span></strong>
+        <button class="btn btn-primary" disabled="@(Busy || Sheet.CharacterLevel >= 20)" @onclick="() => showLevel = !showLevel">Level Up</button>
+        <button class="btn btn-outline-danger" disabled="@Busy" @onclick="ToggleCombat">@(State.InCombat ? "End combat" : "Start combat")</button>
+        @if (!State.InCombat)
+        {
+            <button type="button" class="btn btn-outline-primary" aria-expanded="@(openMenu == ExplorationCasting ? "true" : "false")"
+                    aria-controls="play-action-picker" @onclick="() => ToggleMenu(ExplorationCasting)">Cast spell</button>
+            <button class="btn btn-outline-secondary" disabled="@Busy" @onclick="() => Rest(false)">Short rest</button>
+            <button class="btn btn-outline-secondary" disabled="@Busy" @onclick="() => Rest(true)">Long rest</button>
+        }
+    </div>
+    @if (!State.InCombat)
+    {
+        @ActionPicker()
+        @QuickActions()
+    }
+    @if (!showLevel && MissingWizardChoices is { Length: > 0 } wizardChoices)
+    {
+        <details class="mb-3">
+            <summary>Complete missing Wizard choices</summary>
+            <CasterChoices Sheet="Sheet" Choices="wizardChoices" Values="wizardValues" OnChanged="StateHasChanged" />
+            <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(Busy || !WizardChoicesValid(wizardChoices))"
+                    @onclick="() => SaveWizardChoices(wizardChoices)">Save Wizard choices</button>
+        </details>
+    }
+    @if (Sheet.Origin == "Elf (Eladrin)" && State.EladrinSeason is null && !State.InCombat)
+    {
+        <CharacterDropdown Id="eladrin-initial-season" Label="Eladrin season" Placeholder="Choose a season"
+            Options="ElfBladesingerRules.Seasons" Value="" ValueChanged="SetEladrinSeason" />
+    }
+    @if (ArtificerSorcererRules.Artificer(Sheet, State) is { Level: >= 2 } artificer)
+    {
+        <details class="mb-3">
+            <summary>Artificer infusions · @Infusions.Count / @ArtificerSorcererRules.ActiveInfusionLimit(artificer.Level, artificer.Archetype) active</summary>
+            @foreach (var (infusion, item) in Infusions)
+            {
+                <div class="small">@infusion · @item</div>
+            }
+            @if (artificer.Archetype == "Armorer")
+            {
+                <p class="form-text">Armor Model · @(State.ArmorModel ?? ReviewRules.Feature(Sheet, "Armor Model") ?? "Choose when you gain the feature")</p>
+            }
+        </details>
+    }
+    @if (SorceryMaximum > 0)
+    {
+        <details class="mb-3">
+            <summary>Sorcery points · @SorceryRemaining / @SorceryMaximum</summary>
+            <label class="form-label" for="sorcery-spend">Points to spend on a feature</label>
+            <div class="d-flex gap-2">
+                <input id="sorcery-spend" type="number" class="form-control w-auto" min="1" max="@SorceryRemaining" @bind="pointsToSpend" />
+                <button type="button" class="btn btn-outline-secondary" disabled="@(Busy || pointsToSpend < 1 || pointsToSpend > SorceryRemaining)"
+                        @onclick="SpendSorceryPoints">Spend points</button>
+            </div>
+            <label class="form-label mt-2" for="sorcery-slot">Flexible Casting · spell slot level</label>
+            <div class="d-flex gap-2 flex-wrap">
+                <select id="sorcery-slot" class="form-select w-auto" @bind="conversionLevel">
+                    @for (var rank = 1; rank <= (Sheet.Advanced ? 5 : 9); rank++) { <option value="@rank">@rank</option> }
+                </select>
+                <button type="button" class="btn btn-outline-primary" disabled="@(Busy || !CanConvertSlot(true))" @onclick="() => ConvertSlot(true)">Create slot</button>
+                <button type="button" class="btn btn-outline-secondary" disabled="@(Busy || !CanConvertSlot(false))" @onclick="() => ConvertSlot(false)">Convert slot to points</button>
+            </div>
+        </details>
+    }
+    @if (RaceSpells.Length > 0)
+    {
+        <label class="d-block mb-2"><input type="checkbox" @bind="inDirectSunlight" /> In direct sunlight (blocks Duergar Magic)</label>
+    }
+    @if (ClericRules.Pending(Sheet, ClericLevel).Length > 0)
+    {
+        <details class="mb-3">
+            <summary>Complete missing Cleric choices</summary>
+            <p class="form-text mt-2">Choose the features your Cleric already earned at earlier levels.</p>
+            <ClericChoices Sheet="Sheet" ClericLevel="ClericLevel" Values="clericChoices" OnChanged="ClearClericError" />
+            <button type="button" class="btn btn-outline-primary" disabled="@Busy" @onclick="SaveClericChoices">Save Cleric choices</button>
+            @if (clericError.Length > 0) { <p role="alert" class="mt-2 mb-0">@clericError</p> }
+        </details>
+    }
+    @if (!showLevel && ArcanaDomainRules.Pending(Sheet, ArcanaLevel).Length > 0)
+    {
+        <details class="mb-3">
+            <summary>Complete missing Arcana Domain choices</summary>
+            <ArcanaChoices Sheet="Sheet" Level="ArcanaLevel" Values="arcanaChoices" OnChanged="ClearArcanaError" />
+            <button type="button" class="btn btn-outline-primary" disabled="@Busy" @onclick="SaveArcanaChoices">Save Arcana choices</button>
+            @if (arcanaError.Length > 0) { <p role="alert">@arcanaError</p> }
+        </details>
+    }
+    @if (!showLevel && AdvancedClericArchetypes.NeedsIllumination(Sheet, NativeArchetype.Name))
+    {
+        <div class="mb-3">
+            <CharacterDropdown Id="sheet-favored-illumination" Label="Favored Illumination" Placeholder="Choose your earned bonus cantrip"
+                Options="AdvancedClericArchetypes.Illumination" @bind-Value="illumination" />
+            <button type="button" class="btn btn-outline-primary btn-sm mt-1" disabled="@(Busy || !AdvancedClericArchetypes.Illumination.Contains(illumination))"
+                    @onclick="SaveIllumination">Save bonus cantrip</button>
+        </div>
+    }
+    @if (showLevel)
+    {
+        <LevelUpForm Character="Character" OnSave="ApplyLevel" OnCancel="() => showLevel = false" />
+    }
+    <section class="hp-actions mb-2" aria-label="Damage or healing" @onkeydown="HandleHpKey">
+        <h4 class="h6 mb-2">Damage or healing</h4>
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var action in Enum.GetValues<HpAction>())
+            {
+                <button type="button" class="btn @HpButtonStyle(action)" aria-expanded="@(hpAction == action ? "true" : "false")"
+                        disabled="@Busy" @onclick="() => ToggleHpAction(action)">@HpActionLabel(action)</button>
+            }
+        </div>
+        @if (hpAction is { } openAction)
+        {
+            <section class="hp-picker mt-2" aria-labelledby="hp-picker-heading">
+                <div class="hp-picker-heading">
+                    <h5 id="hp-picker-heading" class="h6 mb-0">@HpActionLabel(openAction)</h5>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@Busy" @onclick="CloseHpAction">Cancel</button>
+                </div>
+                <div class="hp-increments" aria-label="Quick amounts" role="group">
+                    @foreach (var increment in HpIncrements)
+                    {
+                        <button type="button" class="btn hp-increment" disabled="@Busy" @onclick="() => AddHpAmount(increment)">+@increment</button>
+                    }
+                </div>
+                <label for="play-damage" class="form-label mb-1">Amount</label>
+                <input id="play-damage" class="form-control hp-amount" type="text" inputmode="numeric" maxlength="4"
+                       @bind="hpAmount" @bind:event="oninput" disabled="@Busy" />
+                @if (openAction == HpAction.Damage)
+                {
+                    @if (CanUseSongOfDefense)
+                    {
+                        <label for="song-defense-slot" class="form-label">Song of Defense for this hit</label>
+                        <select id="song-defense-slot" class="form-select mb-2" @bind="songDefenseSlot">
+                            <option value="">Save your reaction</option>
+                            @foreach (var (rank, _, key) in DefenseSlots)
+                            {
+                                <option value="@key">@(key.StartsWith("pact:") ? "Pact slot" : "Spell slot") @rank · reduce by @(5 * rank)</option>
+                            }
+                        </select>
+                    }
+                    @if (PlayRules.HasSelfEffect(State, TransformationRules.GaseousForm) || PhbDomainRules.WeaponDamage.Any(HasNonmagicalResistance) || CurrentPreset?.ResistsNonmagical == true)
+                    {
+                        <label class="d-block mb-2"><input type="checkbox" @bind="nonmagicalWeaponDamage" /> Damage is nonmagical</label>
+                    }
+                    @if (PlayRules.HasSelfEffect(State, "Protective Bond transfer"))
+                    {
+                        <p class="form-text">The next damage entered is the intercepted hit.</p>
+                    }
+                    else if (CanInterceptDamage)
+                    {
+                        <label class="d-block mb-2"><input type="checkbox" @bind="interceptDamage" /> Use Protective Bond to take this damage for a bonded creature</label>
+                    }
+                    @if (CanDampenDamage)
+                    {
+                        <label class="d-block mb-2"><input type="checkbox" @bind="dampenDamage" /> Use Dampen Elements on this hit (acid, cold, fire, lightning, or thunder)</label>
+                    }
+                    <fieldset>
+                        <legend class="h6">Choose a damage type to apply</legend>
+                        <div class="hp-types">
+                            @foreach (var type in HpDamageTypes)
+                            {
+                                <button type="button" class="btn hp-type hp-type-@type.ToLowerInvariant()" disabled="@(!CanApplyHp)"
+                                        @onclick="() => ApplyHpAction(type)">@type</button>
+                            }
+                        </div>
+                    </fieldset>
+                }
+                else
+                {
+                    <button type="button" class="btn @(openAction == HpAction.Heal ? "btn-success" : "btn-primary")" disabled="@(!CanApplyHp)"
+                            @onclick="() => ApplyHpAction()">@(openAction == HpAction.Heal ? "Confirm healing" : "Confirm temporary HP")</button>
+                }
+            </section>
+        }
+    </section>
+    @if (SupplementalDomain is (SupplementalClericDomains.Forge, >= 17))
+    {
+        <p class="form-text">Immunity · Fire</p>
+    }
+    @if (State.ForgeBlessedItem is { } blessedItem)
+    {
+        <p class="form-text">Blessing of the Forge · @blessedItem</p>
+    }
+    @if (ArcanaLevel >= 6)
+    {
+        <details class="mb-2">
+            <summary>Spell Breaker</summary>
+            <p class="form-text">When a leveled spell restores an ally’s HP, you can end one spell affecting them if its level is at or below the slot used to heal them. Resolve the choice on the ally’s sheet or with the DM.</p>
+        </details>
+    }
+    @if (NativeArchetype.Name == AdvancedClericArchetypes.Healer)
+    {
+        <p class="form-text">Heal Up · you may add @ReviewRules.Signed(ReviewRules.Modifier(Stats, Ability.Wisdom)) HP to healing from spells of 1st level or higher.</p>
+        @if (NativeArchetype.Level >= 8)
+        {
+            <details class="mb-2">
+                <summary>Balance in All Things</summary>
+                <p class="form-text">After hitting with a spell attack, each eligible creature within 30 feet can regain Wisdom modifier + spell level HP once per short rest.</p>
+                <label for="balance-spell-level" class="form-label">Spell level (0 for cantrip)</label>
+                <input id="balance-spell-level" class="form-control mb-2" type="number" min="0" max="9" @bind="balanceSpellLevel" />
+                <button type="button" class="btn btn-outline-success btn-sm" disabled="@(Busy || Uses(AdvancedClericArchetypes.Balance) > 0 || balanceSpellLevel is < 0 or > 9)"
+                        @onclick="UseBalance">Apply Balance to myself</button>
+            </details>
+        }
+    }
+    @if (PhbDomain is (PhbDomainRules.Life, >= 1))
+    {
+        <details class="mb-3">
+            <summary>Life Domain spell healing</summary>
+            <p class="form-text">Use after a spell of 1st level or higher heals a creature. Disciple of Life adds 2 + the spell’s level per recipient.</p>
+            <label for="life-spell-level" class="form-label">Spell level used</label>
+            <input id="life-spell-level" type="number" class="form-control mb-2" min="1" max="9" @bind="lifeSpellLevel" />
+            @if (lifeSpellLevel is >= 1 and <= 9)
+            {
+                <p class="mb-2">Each recipient gains @((2 + lifeSpellLevel)) additional HP.</p>
+                @if (PhbDomain.Level >= 6)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-success" disabled="@(Busy || State.HitPoints >= MaxHp || !PlayRules.CanRegainHp(State))"
+                            @onclick="ApplyBlessedHealer">Apply Blessed Healer after healing another creature</button>
+                }
+            }
+            @if (PhbDomain.Level >= 17)
+            {
+                <p class="form-text">Supreme Healing uses the maximum on each healing die. For example, 2d6 heals 12 before modifiers.</p>
+            }
+        </details>
+    }
+    @if (Resistances.Length > 0)
+    {
+        <p class="form-text">Resistances · @string.Join(", ", Resistances)</p>
+    }
+    <details class="mb-3">
+        <summary>Additional resistances</summary>
+        <div class="d-flex flex-wrap gap-3 py-2">
+            @foreach (var type in PlayRules.DamageTypes)
+            {
+                <label><input type="checkbox" checked="@State.ExtraResistances.Contains(type)" disabled="@Busy"
+                              @onchange="e => SetResistance(type, e.Value is true)" /> @type</label>
+            }
+        </div>
+    </details>
+    <details class="mb-3">
+        <summary>Track a limited-use ability or item</summary>
+        <div class="row g-2 align-items-end mt-1">
+            <div class="col-sm"><label for="resource-name" class="form-label">Name</label><input id="resource-name" class="form-control" maxlength="100" @bind="resourceName" /></div>
+            <div class="col-sm"><label for="resource-timing" class="form-label">Timing</label>
+                <select id="resource-timing" class="form-select" @bind="resourceTiming">
+                    @foreach (var timing in Timings) { <option>@timing</option> }
+                </select>
+            </div>
+            <div class="col-sm"><label for="resource-recharge" class="form-label">Recharge</label>
+                <select id="resource-recharge" class="form-select" @bind="resourceRecharge">
+                    <option>Short rest</option><option>Long rest</option><option>Never</option>
+                </select>
+            </div>
+            <div class="col-sm"><label for="resource-limit" class="form-label">Uses</label>
+                <input id="resource-limit" class="form-control" type="number" min="1" max="999" disabled="@resourceProficiency" @bind="resourceLimit" />
+                <label><input type="checkbox" @bind="resourceProficiency" /> Use proficiency bonus</label>
+            </div>
+        </div>
+        <button class="btn btn-sm btn-outline-primary mt-2" disabled="@(Busy || string.IsNullOrWhiteSpace(resourceName) || (!resourceProficiency && resourceLimit is < 1 or > 999))" @onclick="AddResource">Add resource</button>
+        @foreach (var resource in TrackedResources)
+        {
+            <div class="d-flex gap-2 align-items-center mt-2">
+                <span>@resource.Name · @Remaining(resource)/@Limit(resource) · @resource.Recharge</span>
+                <button class="btn btn-sm btn-outline-secondary" disabled="@Busy" @onclick="() => RemoveResource(resource)">Remove tracker</button>
+            </div>
+        }
+    </details>
+    @if (State.InCombat)
+    {
+        <h3 class="h5">Combat · Round @State.Round</h3>
+        <p>@(State.TurnActive ? "Your turn" : "Between turns")</p>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            @foreach (var timing in Timings)
+            {
+                <button type="button" class="btn btn-outline-primary" aria-expanded="@(openMenu == timing ? "true" : "false")"
+                        aria-controls="play-action-picker" @onclick="() => ToggleMenu(timing)">
+                    @timing @(Used(timing) ? "· used" : "")
+                </button>
+            }
+            @if (PlayRules.IsHasted(State))
+            {
+                <button type="button" class="btn btn-outline-success" aria-expanded="@(openMenu == HasteAction ? "true" : "false")"
+                        aria-controls="play-action-picker" @onclick="() => ToggleMenu(HasteAction)">
+                    Haste action @(State.HasteActionUsed ? "· used" : "")
+                </button>
+            }
+            @if (State.TurnActive)
+            {
+                @if (DivineStrikeDice > 0)
+                {
+                    @if (SupplementalDomain is (SupplementalClericDomains.Order, >= 17) && !State.DivineStrikeUsed)
+                    {
+                        <label class="align-self-center"><input type="checkbox" @bind="invokeOrdersWrath" /> Apply Order’s Wrath on hit</label>
+                    }
+                    @if (State.DivineStrikeUsed)
+                    {
+                        <span class="align-self-center">Divine Strike used</span>
+                    }
+                    else
+                    {
+                        @foreach (var type in DivineStrikeTypes)
+                        {
+                            <button class="btn btn-outline-primary" disabled="@(Busy || !CanUseDivineStrike)"
+                                    @onclick="() => UseDivineStrike(type)">Divine Strike on hit · @DivineStrikeDice@("d8") @type.ToLowerInvariant()</button>
+                        }
+                    }
+                }
+                @if (InTwilightSanctuary)
+                {
+                    <button class="btn btn-outline-success" disabled="@Busy" @onclick="() => EndTurn(true)">End turn and roll Sanctuary temp HP</button>
+                }
+                <button class="btn btn-primary" disabled="@Busy" @onclick="() => EndTurn()">End turn</button>
+            }
+            else
+            {
+                <button class="btn btn-primary" disabled="@Busy" @onclick="StartTurn">Start turn</button>
+            }
+        </div>
+        @ActionPicker()
+        @QuickActions()
+        @if (State.AttacksRemaining > 0)
+        {
+            <p>@State.AttacksRemaining attack(s) remaining in this Attack action.</p>
+        }
+        @if (Resources().ToArray() is { Length: > 0 } resources)
+        {
+            <p class="form-text">Resources · @string.Join(" · ", resources)</p>
+        }
+    }
+    <div class="mt-3">
+        <h4 class="h6">Current Status Effects</h4>
+        @{
+            var concentrating = ConcentrationRules.Active(State);
+            var options = ConcentrationRules.Options(Sheet, State).ToArray();
+        }
+        @if (concentrating.Length > 0)
+        {
+            <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                <span><strong>Concentrating</strong> · @string.Join(" + ", concentrating.Select(effect => effect.Name))</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@Busy" @onclick="LoseConcentration">Lose concentration</button>
+            </div>
+            @if (concentrating.Length == 2 && concentrating.Any(effect => effect.ConcentrationMethod is not null))
+            {
+                <p class="form-text">@(concentrating.Last(effect => effect.ConcentrationMethod is not null).ConcentrationMethod) · minimum concentration save DC @ConcentrationRules.SaveDc(Stats, State, 0).</p>
+            }
+        }
+        @if (ConcentrationRules.CanRecordOverclocked(Sheet, State) &&
+            !Sheet.Features.Any(choice => choice.Value == ConcentrationRules.Overclocked))
+        {
+            <label class="d-block mb-2">
+                <input type="checkbox" checked="@State.OverclockedConcentrationKnown"
+                       disabled="@Busy" @onchange="RecordOverclockedConcentration" />
+                This character knows the Overclocked Concentration invocation
+            </label>
+        }
+        @if (concentrating.Length == 1 && options.Length > 0)
+        {
+            <label for="concentration-method" class="form-label">When casting the next concentration spell</label>
+            <select id="concentration-method" class="form-select form-select-sm mb-2" @bind="concentrationMethod">
+                <option value="">Replace current concentration</option>
+                @foreach (var option in options)
+                {
+                    <option value="@option.Key" disabled="@(option.Uses > 0 && Uses(option.Key) >= option.Uses)">Keep both · @option.Label</option>
+                }
+            </select>
+        }
+        @if (options.Any(option => option.Uses > 0 && Uses(option.Key) > 0) && !State.InCombat)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary mb-2" disabled="@Busy"
+                    @onclick="RefreshSpellmaster">Record extended rest for Spellmaster</button>
+        }
+        @if (DruidLevel >= 2)
+        {
+            <p class="form-text">Wild Shape · @(WildShapeLimit == int.MaxValue ? "Unlimited uses" : $"{Math.Max(0, WildShapeLimit - Uses(TransformationRules.WildShape))}/{WildShapeLimit} uses") · @WildShapeEligibility</p>
+        }
+        @if (State.Effects.Length == 0) { <p class="form-text">No effects tracked.</p> }
+        @if (NativeArchetype is (AdvancedClericArchetypes.Warpriest, >= 2))
+        {
+            <label for="blessed-proficiency" class="form-label">Blessed Proficiency weapon</label>
+            <select id="blessed-proficiency" class="form-select mb-2" @bind="blessedWeapon">
+                <option value="">Choose improvised weapons or one rare weapon</option>
+                @foreach (var weapon in AdvancedClericArchetypes.BlessedWeapons) { <option>@weapon</option> }
+            </select>
+        }
+        @if (NativeArchetype is (AdvancedClericArchetypes.Warpriest, >= 6))
+        {
+            <button type="button" class="btn btn-outline-secondary btn-sm mb-2" disabled="@(Busy || State.ClericalPrecision)"
+                    @onclick="RecordClericalPrecision">Record a melee miss</button>
+            @if (State.ClericalPrecision) { <p class="form-text">Clerical Precision · advantage on your next melee weapon or melee spell attack.</p> }
+        }
+        @if (State.HarnessFlameType is { } flame)
+        {
+            <p class="form-text">Harness the Flame · add @ReviewRules.Signed(ReviewRules.Modifier(Stats, Ability.Wisdom)) @flame.ToLowerInvariant() damage to weapon and Cleric cantrip damage.</p>
+        }
+        @if (State.OraclePremonition is > 0 and var oracleRoll)
+        {
+            <p>Potent Premonitions · stored d20 @oracleRoll
+                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@Busy" @onclick="UseOraclePremonition">Use oracle roll</button>
+            </p>
+        }
+        @if (SupplementalDomain is (SupplementalClericDomains.Grave, >= 17))
+        {
+            <label class="form-label" for="keeper-dice">Keeper of Souls · defeated enemy’s Hit Dice</label>
+            <input id="keeper-dice" type="number" class="form-control mb-2" min="1" @bind="keeperDice" />
+        }
+        @if (PhbDomain is (PhbDomainRules.Knowledge, >= 2))
+        {
+            <label for="domain-proficiency" class="form-label">Knowledge of the Ages proficiency</label>
+            <select id="domain-proficiency" class="form-select mb-2" @bind="knowledgeProficiency">
+                <option value="">Choose a skill or tool</option>
+                @foreach (var proficiency in SkillRules.All(false).Concat(ProficiencyRules.AllTools).Distinct().Order())
+                { <option>@proficiency</option> }
+            </select>
+        }
+        <div class="d-flex flex-wrap gap-2 mb-2">
+            @foreach (var (timing, move) in FeatureMoves())
+            {
+                <button type="button" class="btn btn-sm btn-outline-success" disabled="@(Busy || !CanUse(timing, move))"
+                        @onclick="() => Use(timing, move)">@move.Label · @timing</button>
+            }
+        </div>
+        @if (State.Intervention is { DaysRemaining: > 0 } intervention)
+        {
+            <p class="form-text mb-1">Divine Intervention recharges in @intervention.DaysRemaining in-game day(s).</p>
+        }
+        else if (State.Intervention is { NeedsLongRest: true })
+        {
+            <p class="form-text mb-1">Divine Intervention is available again after a long rest.</p>
+        }
+        @if (State.Intervention is { DaysRemaining: > 0 } || Uses(ClericRules.RighteousPath) > 0)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary mb-2" disabled="@Busy" @onclick="AdvanceClericDay">Record one in-game day passed</button>
+        }
+        @if (State.ClericPremonition is > 0 and var premonition)
+        {
+            <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                <span>Premonition · stored d20 result @premonition</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@Busy" @onclick="UsePremonition">Use stored roll</button>
+            </div>
+        }
+        <details>
+            <summary>Add a spell or other status</summary>
+            <div class="d-flex gap-2 flex-wrap align-items-end mt-2">
+                <div><label for="play-effect-rules" class="form-label">Source rules</label>
+                <select id="play-effect-rules" class="form-select" @bind="effectRules" @bind:after="PickEffect">
+                    <option value="">Character rules</option><option value="legacy">2014</option><option value="advanced">Advanced 5e</option>
+                </select></div>
+                <div><label for="play-effect" class="form-label">Spell or status name</label>
+                    <input id="play-effect" class="form-control" maxlength="100" list="status-spell-options" @bind="effectName" @bind:after="PickEffect" />
+                    <datalist id="status-spell-options">
+                        @foreach (var name in StatusSpellNames) { <option value="@name"></option> }
+                    </datalist>
+                </div>
+                <div><label for="play-rounds" class="form-label">Rounds (0 for manual end)</label><input id="play-rounds" class="form-control" type="number" min="0" @bind="rounds" /></div>
+                <button class="btn btn-outline-primary" disabled="@(Busy || string.IsNullOrWhiteSpace(effectName) || rounds < 0)" @onclick="AddEffect">Track effect</button>
+            </div>
+            <label class="d-block mt-2"><input type="checkbox" @bind="newEffectAppliesToSelf" /> Applies to this character</label>
+            @if (effectSummary.Length > 0) { <p class="form-text">@effectSummary</p> }
+        </details>
+        @foreach (var effect in State.Effects)
+        {
+            <div class="border rounded p-2 mt-2">
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <strong>@effect.Name · @(effect.Rounds == 0 ? "Until ended" : $"{effect.Rounds} round(s)")</strong>
+                    @if (effect.Concentration) { <small>· Concentration</small> }
+                    @if (effect.AffectsSelf)
+                    {
+                        <small>· On this character</small>
+                    }
+                    else if (effect.Name == PlayRules.Haste ||
+                        (effect.Summary is not null && effect.Name is not ("Eyes of Night" or AdvancedClericArchetypes.Fate or AdvancedClericArchetypes.Flash or AdvancedClericArchetypes.Stars or "Radiant Burst" or "Path to the Grave" or "Order's Demand" or "Order's Wrath" or ArcanaDomainRules.Abjuration or "Read Thoughts" or "Blessing of the Trickster" or "Charm Animals and Plants" or "Turn Undead" or "Command Undead" or "Speak with Dead" or SubclassFeatureRules.VigilantBlessing)))
+                    {
+                        <button class="btn btn-sm btn-outline-secondary" disabled="@Busy" @onclick="() => ApplyTrackedEffect(effect)">Apply to me</button>
+                    }
+                    @if (effect.Name == TransformationRules.TruePolymorph && effect.Concentration)
+                    {
+                        <button class="btn btn-sm btn-outline-secondary" disabled="@Busy"
+                                @onclick="() => CompleteTruePolymorph(effect)">Full hour completed</button>
+                    }
+                    @if (effect.Name != TransformationRules.WildShape || !State.InCombat)
+                    {
+                    <button class="btn btn-sm btn-outline-secondary" disabled="@Busy" @onclick="() => RemoveEffect(effect.Name)">
+                        @(effect.Name == SubclassFeatureRules.VigilantBlessing ? "Initiative rolled" : "End effect")
+                    </button>
+                    }
+                </div>
+                @if (effect.AffectsSelf && TransformationRules.IsCreatureForm(effect.Name))
+                {
+                    @if (effect.Form is { } form)
+                    {
+                        <p class="mb-1"><strong>@form.Name</strong> · AC @form.ArmorClass · Speed @form.Speed ft.
+                            @if (effect.Name == TransformationRules.MassPolymorph)
+                            {
+                                <span> · @form.HitPoints temporary HP</span>
+                            }
+                            else if (TransformationRules.ReplacesHp(effect))
+                            {
+                                <span> · Form HP @form.HitPoints/@form.MaximumHp · Normal HP @State.HitPoints/@MaxHp</span>
+                            }
+                        </p>
+                        @if (CreatureFormCatalog.Find(form.PresetName) is { } activePreset)
+                        {
+                            <CreaturePresetDetails Preset="activePreset" Transformation="@effect.Name" />
+                        }
+                        else if (!string.IsNullOrWhiteSpace(form.Attack))
+                        {
+                            <p class="mb-1">@form.Attack · @ReviewRules.Signed(form.AttackBonus) to hit · @form.Damage</p>
+                        }
+                    }
+                    @if (effect.Form is null || effect.Name is TransformationRules.Shapechange or "Animal Shapes")
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-primary mb-1"
+                                disabled="@(Busy || effect.Form is not null && !CanChangeForm)" @onclick="() => EditForm(effect)">
+                            @(effect.Form is null ? "Enter creature form" : "Change creature form")
+                        </button>
+                    }
+                    @if (editingForm == effect.Name)
+                    {
+                        <fieldset class="border rounded p-2 my-2">
+                            <legend class="h6">Creature stat block</legend>
+                            <label for="creature-form-preset" class="form-label">Creature form</label>
+                            <select id="creature-form-preset" class="form-select mb-2" @bind="selectedPreset">
+                                <option value="">Custom form · enter stats</option>
+                                @foreach (var option in AvailablePresets(effect))
+                                {
+                                    <option value="@option.Name">@option.Name · CR @option.Challenge@(option.Elemental && effect.Name == TransformationRules.WildShape ? " · 2 uses" : "")</option>
+                                }
+                            </select>
+                            <p class="form-text">Presets use the 2014 stat blocks. Choose a form your character knows or has seen when the feature requires it. Use Custom form for other creatures or alternate stats.</p>
+                            @if (SelectedPreset is { } preset)
+                            {
+                                <p><strong>@preset.Name</strong> · AC @preset.ArmorClass · @preset.HitPoints HP in stat block · @preset.Speed ft. walking speed</p>
+                                @if (effect.Name == TransformationRules.WildShape && effect.AdvancedVersion == true)
+                                {
+                                    <p class="form-text">Your character keeps their normal HP. Temporary HP rolls when you apply the form.</p>
+                                    @if (Skinchanger)
+                                    {
+                                        <label class="d-block"><input type="checkbox" @bind="useSkinchangerWisdom" /> Add Wisdom modifier to AC</label>
+                                    }
+                                }
+                                <CreaturePresetDetails Preset="preset" Transformation="@effect.Name" />
+                                @if (TransformationRules.CanKeepEquipment(effect))
+                                {
+                                    <label class="d-block mb-2"><input type="checkbox" @bind="formEquipmentUsable" /> Form can use retained equipment</label>
+                                }
+                            }
+                            else
+                            {
+                            <div class="d-flex flex-wrap gap-2">
+                                <label>Creature <input class="form-control" maxlength="80" @bind="formName" /></label>
+                                <label>Armor Class <input class="form-control" type="number" min="0" max="99" @bind="formAc" /></label>
+                                <label>Walking Speed <input class="form-control" type="number" min="0" max="999" @bind="formSpeed" /></label>
+                                <label>Other movement <input class="form-control" maxlength="100" placeholder="Climb 30 ft." @bind="formOtherMovement" /></label>
+                                @if (TransformationRules.CanKeepEquipment(effect))
+                                {
+                                    <label><input type="checkbox" @bind="formEquipmentUsable" /> Form can use retained equipment</label>
+                                }
+                                @if (TransformationRules.ReplacesHp(effect) || effect.Name == TransformationRules.MassPolymorph)
+                                {
+                                    <label>Form HP <input class="form-control" type="number" min="1" max="9999" @bind="formHp" /></label>
+                                }
+                                else
+                                {
+                                    <label>Temporary HP granted <input class="form-control" type="number" min="0" max="9999" @bind="formTemp" />
+                                        <small>Enter 1d4 × CR (minimum 1d4)@(Skinchanger ? ", doubled for Dire Shape" : "").</small>
+                                    </label>
+                                    @if (Skinchanger)
+                                    {
+                                        <label><input type="checkbox" @bind="useSkinchangerWisdom" /> Add Wisdom modifier to AC</label>
+                                    }
+                                }
+                                <label>Attack name <input class="form-control" maxlength="80" @bind="formAttack" /></label>
+                                <label>Attack bonus <input class="form-control" type="number" min="-20" max="99" @bind="formAttackBonus" /></label>
+                                <label>Damage <input class="form-control" maxlength="80" placeholder="2d6 + 3 slashing" @bind="formDamage" /></label>
+                            </div>
+                            <details class="my-2">
+                                <summary>Damage traits</summary>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <label>Resistances <input class="form-control" placeholder="Cold, Fire" @bind="formResistances" /></label>
+                                    <label>Immunities <input class="form-control" placeholder="Poison" @bind="formImmunities" /></label>
+                                    <label>Vulnerabilities <input class="form-control" @bind="formVulnerabilities" /></label>
+                                </div>
+                            </details>
+                            }
+                            <button type="button" class="btn btn-sm btn-primary" disabled="@(Busy || !ValidForm(effect))"
+                                    @onclick="() => SaveForm(effect)">Apply form</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick='() => editingForm = ""'>Cancel</button>
+                        </fieldset>
+                    }
+                }
+                @if (effect.AffectsSelf && effect.Name == TransformationRules.AlterSelf)
+                {
+                    <label class="d-inline-block mb-1">Alter Self option
+                        <select class="form-select form-select-sm" value="@effect.AlterSelfMode"
+                                disabled="@(Busy || effect.AlterSelfMode is not null && !CanChangeForm)"
+                                @onchange="args => ChooseAlterSelf(effect, args.Value?.ToString() ?? string.Empty)">
+                            <option value="">Choose an option</option>
+                            @foreach (var mode in AlterSelfModes(effect)) { <option>@mode</option> }
+                        </select>
+                    </label>
+                    @if (effect.AlterSelfMode is "Swim and breathe underwater" or "Fly")
+                    {
+                        <p class="form-text">@effect.AlterSelfMode · movement speed equal to your walking speed.</p>
+                    }
+                }
+                @if (DescribeEffect(effect) is { Length: > 0 } benefit)
+                {
+                    <p class="form-text mb-0">@benefit</p>
+                }
+            </div>
+        }
+    </div>
+    @if (restBenefits is { } benefits)
+    {
+        <RestDialog Title="@(longRestCompleted ? "Long rest completed" : "Short rest completed")"
+                    Benefits="benefits" Busy="Busy" OfferPreparation="CanPrepareAfterRest" OnDone="FinishRest">
+            @if (!longRestCompleted)
+            {
+                <h3 class="h6">Spend Hit Dice to heal</h3>
+                <p class="mb-2" role="status">HP @State.HitPoints / @MaxHp</p>
+                @if (State.HitPoints >= MaxHp)
+                {
+                    <p class="form-text">You’re at full HP.</p>
+                }
+                else if (gentleHealer)
+                {
+                    <p class="form-text">You’re using Gentle Healer and forgoing your Hit Dice during this rest.</p>
+                }
+                else if (RestRules.HitDice(Sheet, State).Where(pool => pool.Available > 0).ToArray() is { Length: > 0 } pools)
+                {
+                    <p class="form-text">Spend one die at a time. The sheet adds your Constitution modifier (@ReviewRules.Signed(ReviewRules.Modifier(Stats, Ability.Constitution))).</p>
+                    <label for="rest-hit-die" class="form-label">Hit Die</label>
+                    <select id="rest-hit-die" class="form-select mb-2" @bind="selectedHitDie" @bind:after="ResetPhysicalHitDie">
+                        @foreach (var pool in pools)
+                        {
+                            <option value="@pool.Sides">d@pool.Sides · @pool.Available of @pool.Maximum available</option>
+                        }
+                    </select>
+                    <button type="button" class="btn btn-outline-primary mb-2" disabled="@Busy"
+                            @onclick="RollHitDie">Roll d@selectedHitDie and heal</button>
+                    <div class="d-flex flex-wrap gap-2 align-items-end">
+                        <div>
+                            <label for="rest-physical-hit-die" class="form-label">Physical roll (1–@selectedHitDie)</label>
+                            <input id="rest-physical-hit-die" class="form-control" type="number" min="1" max="@selectedHitDie" @bind="physicalHitDie" />
+                        </div>
+                        <button type="button" class="btn btn-outline-secondary"
+                                disabled="@(Busy || physicalHitDie < 1 || physicalHitDie > selectedHitDie)" @onclick="() => SpendHitDie(physicalHitDie)">Use physical roll</button>
+                    </div>
+                }
+                else
+                {
+                    <p class="form-text">You have no Hit Dice available to spend.</p>
+                }
+                @if (hitDieMessage.Length > 0)
+                {
+                    <p class="mt-2 mb-0" role="status">@hitDieMessage</p>
+                }
+            }
+            @if (!longRestCompleted && NativeArchetype is (AdvancedClericArchetypes.Healer, >= 6))
+            {
+                <p>Healing Aura · allies resting within 30 feet use the maximum HP from each Hit Die they spend.</p>
+            }
+            @if (longRestCompleted && NativeArchetype is (AdvancedClericArchetypes.Oracle, >= 8))
+            {
+                <p>Potent Premonitions · stored d20 result @State.OraclePremonition.</p>
+            }
+            @if (longRestCompleted && NativeArchetype is (AdvancedClericArchetypes.SunPriest, >= 8))
+            {
+                <label class="form-label" for="harness-flame">Harness the Flame damage type for this rest</label>
+                <select id="harness-flame" class="form-select mb-2" value="@State.HarnessFlameType" @onchange="e => SetNativeRestChoice(e, AdvancedClericArchetypes.SunPriest)" disabled="@Busy">
+                    <option value="">Choose a damage type</option>
+                    @foreach (var type in AdvancedClericArchetypes.HarnessTypes) { <option>@type</option> }
+                </select>
+            }
+            @if (longRestCompleted && NativeArchetype is (AdvancedClericArchetypes.Warpriest, >= 17))
+            {
+                <label class="form-label" for="warpriest-resistance">Boon of Resistance · nonmagical weapon damage</label>
+                <select id="warpriest-resistance" class="form-select mb-2" value="@State.WarpriestResistance" @onchange="e => SetNativeRestChoice(e, AdvancedClericArchetypes.Warpriest)" disabled="@Busy">
+                    <option value="">Choose a resistance</option>
+                    @foreach (var type in AdvancedClericArchetypes.ResistanceChoices) { <option>@type</option> }
+                </select>
+            }
+            @if (!longRestCompleted && Wizard is { } recoveryWizard && arcaneRecoveryBudget > 0)
+            {
+                <h3 class="h6">Arcane Recovery</h3>
+                <p class="form-text">Recover expended slots up to a combined level of @arcaneRecoveryBudget remaining. Slots of level 6 and higher are excluded.</p>
+                @foreach (var slot in Slots().Where(slot => slot.Key.StartsWith("slot:", StringComparison.Ordinal) &&
+                    slot.Level <= Math.Min(5, arcaneRecoveryBudget) && Uses(slot.Key) > 0 && Uses(slot.Key) <= slot.Count - (State.CreatedSlots?.GetValueOrDefault(slot.Level) ?? 0)))
+                {
+                    <button type="button" class="btn btn-sm btn-outline-primary me-1 mb-1" disabled="@Busy" @onclick="() => RecoverWizardSlot(slot.Level)">Recover level @slot.Level slot</button>
+                }
+            }
+            @if (longRestCompleted && Sheet.Origin == "Elf (Eladrin)")
+            {
+                <CharacterDropdown Id="eladrin-rest-season" Label="Eladrin season" Placeholder="Choose a season"
+                    Options="ElfBladesingerRules.Seasons" Value="@(State.EladrinSeason ?? "")" ValueChanged="SetEladrinSeason" />
+            }
+            @if (ArtificerSorcererRules.Artificer(Sheet, State) is { Level: >= 3, Archetype: "Armorer" })
+            {
+                <label class="form-label" for="armorer-model">Arcane Armor model</label>
+                <select id="armorer-model" class="form-select mb-2" value="@(State.ArmorModel ?? ReviewRules.Feature(Sheet, "Armor Model"))" @onchange="ChangeArmorModel" disabled="@Busy">
+                    <option value="">Choose a model</option><option>Guardian</option><option>Infiltrator</option>
+                </select>
+            }
+            @if (longRestCompleted && KnownInfusions.Length > 0)
+            {
+                <div class="mb-3">
+                    <h3 class="h6">Apply an infusion</h3>
+                    <label for="rest-infusion" class="form-label">Infusion</label>
+                    <select id="rest-infusion" class="form-select mb-2" @bind="infusionName">
+                        <option value="">Choose an infusion</option>
+                        @foreach (var infusion in KnownInfusions) { <option>@infusion</option> }
+                    </select>
+                    <label for="rest-infusion-item" class="form-label">Eligible nonmagical item</label>
+                    <select id="rest-infusion-item" class="form-select mb-2" @bind="infusionItem">
+                        <option value="">Choose an item</option>
+                        @foreach (var item in InfusionItems) { <option>@item</option> }
+                    </select>
+                    <button type="button" class="btn btn-outline-primary btn-sm" disabled="@(Busy || !CanApplyInfusion())" @onclick="ApplyInfusion">Apply infusion</button>
+                    @foreach (var (infusion, item) in Infusions)
+                    {
+                        <div class="d-flex gap-2 align-items-center small mt-2">
+                            <span>@infusion · @item</span>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@Busy" @onclick="() => EndInfusion(infusion)">End infusion</button>
+                        </div>
+                    }
+                </div>
+            }
+            @if (longRestCompleted && SupplementalDomain.Name == SupplementalClericDomains.Forge)
+            {
+                <label for="forge-blessing-item" class="form-label">Blessing of the Forge</label>
+                @if (State.ForgeBlessedItem is { } blessed)
+                {
+                    <p>@blessed is blessed until your next long rest ends.</p>
+                }
+                else
+                {
+                    <select id="forge-blessing-item" class="form-select mb-2" @bind="forgeItem">
+                        <option value="">Choose nonmagical armor or a weapon</option>
+                        @foreach (var item in ForgeItems) { <option>@item</option> }
+                    </select>
+                    <button type="button" class="btn btn-outline-primary btn-sm mb-2" disabled="@(Busy || forgeItem.Length == 0)" @onclick="BlessForgeItem">Bless item</button>
+                    <p class="form-text">You can also bless an ally’s eligible equipment at the table.</p>
+                }
+            }
+            @if (longRestCompleted && ClericRules.Has(Sheet, ClericRules.Prayer))
+            {
+                <label for="cleric-protection" class="form-label">Prayer of Protection · choose a resistance</label>
+                <select id="cleric-protection" class="form-select mb-2" value="@State.ClericResistance" @onchange="SetClericProtection" disabled="@Busy">
+                    <option value="">Choose a damage type</option>
+                    @foreach (var type in ClericRules.ProtectionTypes) { <option>@type</option> }
+                </select>
+            }
+            @if (longRestCompleted && ClericRules.Has(Sheet, "Premonition"))
+            {
+                <h3 class="h6">Premonition</h3>
+                <p class="form-text">Ask the Narrator whether you receive a clue or a replacement d20 roll.</p>
+                @if (State.ClericPremonition is > 0 and var result)
+                {
+                    <p>Stored d20 result · @result</p>
+                }
+                else if (State.ClericPremonition is null)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-primary mb-2" disabled="@Busy" @onclick="RollPremonition">Roll and store d20</button>
+                }
+            }
+            @if (!longRestCompleted && ClericRules.Has(Sheet, "Gentle Healer"))
+            {
+                <label class="d-block mt-2"><input type="checkbox" @bind="gentleHealer" disabled="@(Busy || rolledHitDie)" />
+                    Use Gentle Healer for an ally instead of spending my Hit Dice
+                </label>
+                @if (gentleHealer)
+                {
+                    <p class="form-text">Spend uses from your healer’s satchel. The ally rolls each spent Hit Die twice and takes the higher result.</p>
+                }
+            }
+            @if (CanPrepareAfterRest)
+            {
+                <p class="mb-0">Would you like to change your prepared spells?</p>
+            }
+        </RestDialog>
+    }
+    @if (status.Length > 0)
+    {
+        <p class="mt-3 mb-0" role="status">@status</p>
+    }
+</section>
+
+@code {
+    private RenderFragment ActionPicker() => @<text>
+        @if (openMenu is { } timing)
+        {
+            var moves = MenuMoves(timing).ToArray();
+            var categories = MenuCategories.Where(category => moves.Any(move => Category(move) == category)).ToArray();
+            <section id="play-action-picker" class="action-picker border rounded mb-3" aria-label="@timing" @onkeydown="ClosePickerOnEscape">
+                <div class="action-picker-heading">
+                    <h4 class="h6 mb-0">@(timing == ExplorationCasting ? "Cast spell" : timing)</h4>
+                    <button type="button" class="btn-close" aria-label="Close action picker" @onclick="() => openMenu = null"></button>
+                </div>
+                @if (categories.Length > 0)
+                {
+                    var selected = categories.Contains(openCategory) ? openCategory : categories[0];
+                    <div class="action-picker-body">
+                        @if (categories.Length > 1)
+                        {
+                            <div class="action-categories" role="group" aria-label="Action categories">
+                                @foreach (var category in categories)
+                                {
+                                    <button type="button" class="btn btn-sm @(selected == category ? "btn-primary" : "btn-outline-secondary")"
+                                            aria-pressed="@(selected == category ? "true" : "false")" @onclick="() => SelectCategory(category)">@category</button>
+                                }
+                            </div>
+                        }
+                        <div class="action-options">
+                            <label class="visually-hidden" for="play-action-search">Find @selected.ToLowerInvariant()</label>
+                            <input id="play-action-search" class="form-control form-control-sm mb-2" type="search"
+                                   placeholder="@($"Find {selected.ToLowerInvariant()}")" @bind="actionSearch" @bind:event="oninput" />
+                            <div class="action-results">
+                                @foreach (var group in moves.Where(move => Category(move) == selected && move.Label.Contains(actionSearch.Trim(), StringComparison.OrdinalIgnoreCase))
+                                    .GroupBy(move => move.Kind == "spell" ? SpellRowName(move) : move.Label))
+                                {
+                                    if (group.Count() > 1 && group.First().Kind == "spell")
+                                    {
+                                        var upcast = UpcastText(group.Key);
+                                        <div class="border rounded p-2 mb-2">
+                                            <strong>@group.Key</strong>
+                                            <div class="d-flex flex-wrap gap-1 mt-1" role="group" aria-label="@($"Cast {group.Key}")">
+                                                @foreach (var slot in group)
+                                                {
+                                                    var slotPin = PinFor(timing, slot);
+                                                    var isPinned = Pins.Any(existing => existing.Timing == slotPin.Timing && existing.Key == slotPin.Key);
+                                                    var label = slot.Label == group.Key ? "Cantrip" : slot.Label[(group.Key.Length + 3)..];
+                                                    var extra = SlotImprovement(slot, upcast);
+                                                    var title = string.Join(" · ", new[] { slot.Label, MoveDetail(slot), extra }.Where(part => part.Length > 0));
+                                                    <span class="btn-group btn-group-sm">
+                                                        <button type="button" class="btn btn-outline-secondary" aria-label="@title" title="@title"
+                                                                disabled="@(Busy || !CanUseMenu(timing, slot))"
+                                                                @onclick="() => UseMenu(timing, slot, closePicker: true)">
+                                                            @label
+                                                            @if (extra.Length > 0) { <small class="d-block">@extra</small> }
+                                                        </button>
+                                                        <button type="button" class="btn @(isPinned ? "btn-warning" : "btn-outline-secondary")"
+                                                                aria-label="@($"{(isPinned ? "Unpin" : "Pin")} {slotPin.Label}")" aria-pressed="@isPinned"
+                                                                disabled="@Busy" @onclick="() => TogglePin(slotPin)">@(isPinned ? "★" : "☆")</button>
+                                                    </span>
+                                                }
+                                            </div>
+                                            @if (upcast.Length > 0)
+                                            {
+                                                <details class="small mt-1">
+                                                    <summary>What changes at higher levels?</summary>
+                                                    <p class="mb-0">@upcast</p>
+                                                </details>
+                                            }
+                                        </div>
+                                        continue;
+                                    }
+                                    foreach (var move in group)
+                                    {
+                                    var pin = PinFor(timing, move);
+                                    var pinned = Pins.Any(existing => existing.Timing == pin.Timing && existing.Key == pin.Key);
+                                    <div class="action-row">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary text-start" disabled="@(Busy || !CanUseMenu(timing, move))"
+                                                @onclick="() => UseMenu(timing, move, closePicker: true)">
+                                            @move.Label
+                                            @if (MoveDetail(move) is { Length: > 0 } detail)
+                                            { <small class="d-block">@detail</small> }
+                                        </button>
+                                        <button type="button" class="btn btn-sm @(pinned ? "btn-warning" : "btn-outline-secondary")"
+                                                aria-label="@($"{(pinned ? "Unpin" : "Pin")} {pin.Label}")" aria-pressed="@(pinned ? "true" : "false")"
+                                                title="@(pinned ? "Unpin quick action" : "Pin quick action")" disabled="@Busy"
+                                                @onclick="() => TogglePin(pin)">@(pinned ? "★" : "☆")</button>
+                                    </div>
+                                    }
+                                }
+                                @if (!moves.Any(move => Category(move) == selected && move.Label.Contains(actionSearch.Trim(), StringComparison.OrdinalIgnoreCase)))
+                                { <p class="small mb-0">No matching actions.</p> }
+                            </div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <p class="small px-3 pb-3 mb-0">No options available.</p>
+                }
+            </section>
+        }
+    </text>;
+
+    private RenderFragment QuickActions() => @<text>
+        @if (Pins.Length > 0)
+        {
+            var active = (State.InCombat ? Timings.SelectMany(timing => MenuMoves(timing).Select(move => (timing, move)))
+                    .Concat(MenuMoves(HasteAction).Select(move => (HasteAction, move)))
+                    .Concat(FeatureMoves().Where(entry => entry.Timing == PhbDomainRules.Trigger))
+                : MenuMoves(ExplorationCasting).Select(move => (ExplorationCasting, move)).Concat(FeatureMoves())).ToArray();
+            <div class="mb-3" aria-label="Quick actions">
+                <h4 class="h6 mb-2">Quick actions</h4>
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach (var pin in Pins)
+                    {
+                        var (timing, move) = active.FirstOrDefault(entry =>
+                        {
+                            var candidate = PinFor(entry.Item1, entry.Item2);
+                            return pin.Timing == candidate.Timing && pin.Key == candidate.Key;
+                        });
+                        <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-primary" disabled="@(Busy || move is null || !CanUseMenu(timing!, move))"
+                                    title="@(move is null ? "Unavailable in this context" : move.Label)" @onclick="() => move is null ? Task.CompletedTask : UseMenu(timing!, move)">@pin.Label</button>
+                            <button type="button" class="btn btn-outline-secondary" disabled="@Busy" aria-label="@($"Unpin {pin.Label}")"
+                                    @onclick="() => TogglePin(pin)">×</button>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </text>;
+
+    private Dictionary<string, string> Infusions => State.ActiveInfusions ?? [];
+    private string[] KnownInfusions => Sheet.Features.Where(feature => feature.Key.StartsWith("Artificer infusion ", StringComparison.Ordinal))
+        .Select(feature => feature.Value).Distinct().Order().ToArray();
+    private string infusionName = "", infusionItem = "";
+    private IEnumerable<string> InfusionItems => Sheet.Equipment.Items.Distinct().Order().Where(item => infusionName switch
+    {
+        "Enhanced Defense" or "Resistant Armor" => ReviewRules.IsShield(Sheet, item) || ReviewRules.OwnedArmor(Sheet).Any(armor => armor.Name == item),
+        "Enhanced Weapon" or "Radiant Weapon" or "Repeating Shot" or "Returning Weapon" => ReviewRules.IsWeapon(Sheet, item),
+        _ => true
+    });
+    private bool CanApplyInfusion() => restBenefits is not null && longRestCompleted &&
+        ArtificerSorcererRules.Artificer(Sheet, State) is { } artificer && KnownInfusions.Contains(infusionName) &&
+        InfusionItems.Contains(infusionItem) && State.ForgeBlessedItem != infusionItem &&
+        !GearState.From(Character).Attuned.Contains(infusionItem) &&
+        !Infusions.Any(entry => entry.Key != infusionName && entry.Value == infusionItem) &&
+        (Infusions.ContainsKey(infusionName) || Infusions.Count < ArtificerSorcererRules.ActiveInfusionLimit(artificer.Level, ""));
+    private Task ApplyInfusion() => CanApplyInfusion()
+        ? Commit(State with { ActiveInfusions = new(Infusions) { [infusionName] = infusionItem } }, $"{infusionName} applied to {infusionItem}.")
+        : Task.CompletedTask;
+
+    private Task EndInfusion(string name) => restBenefits is not null && longRestCompleted && Infusions.ContainsKey(name)
+        ? Commit(State with { ActiveInfusions = Infusions.Where(entry => entry.Key != name).ToDictionary() }, $"{name} ended.")
+        : Task.CompletedTask;
+
+    private Task ChangeArmorModel(ChangeEventArgs args)
+    {
+        var model = args.Value?.ToString();
+        return restBenefits is not null && model is "Guardian" or "Infiltrator" &&
+            ArtificerSorcererRules.Artificer(Sheet, State) is { Level: >= 3, Archetype: "Armorer" }
+            ? Commit(State with { ArmorModel = model }, $"Arcane Armor now uses the {model} model.")
+            : Task.CompletedTask;
+    }
+
+    private const string SorceryKey = "Sorcery points";
+    private int SorceryMaximum => ClassLevel("Sorcerer") >= 2 ? ClassLevel("Sorcerer") : 0;
+    private int SorceryRemaining => Math.Max(0, SorceryMaximum - Uses(SorceryKey));
+    private int pointsToSpend = 1, conversionLevel = 1;
+    private static readonly int[] ConversionCosts = [0, 2, 3, 5, 6, 7];
+
+    private Task SpendSorceryPoints() => pointsToSpend >= 1 && pointsToSpend <= SorceryRemaining
+        ? Commit(State with { Uses = new(State.Uses) { [SorceryKey] = Uses(SorceryKey) + pointsToSpend } }, $"Spent {pointsToSpend} sorcery point(s).")
+        : Task.CompletedTask;
+
+    private bool CanConvertSlot(bool create)
+    {
+        if (SorceryMaximum == 0 || conversionLevel is < 1 or > 9 || (Sheet.Advanced && conversionLevel > 5) ||
+            State.HitPoints <= 0 || PlayRules.IsLethargic(State) ||
+            State.InCombat && (!State.TurnActive || State.BonusUsed || PlayRules.IsSlowed(State) && (State.ActionUsed || State.HasteActionUsed)))
+            return false;
+        return create ? conversionLevel <= 5 && SorceryRemaining >= ConversionCosts[conversionLevel] :
+            SorceryRemaining < SorceryMaximum && Slots().Any(slot => slot.Key == $"slot:{conversionLevel}" && Uses(slot.Key) < slot.Count);
+    }
+
+    private Task ConvertSlot(bool create)
+    {
+        if (!CanConvertSlot(create)) return Task.CompletedTask;
+        var level = conversionLevel;
+        var uses = new Dictionary<string, int>(State.Uses);
+        var created = new Dictionary<int, int>(State.CreatedSlots ?? []);
+        if (create)
+        {
+            uses[SorceryKey] = Uses(SorceryKey) + ConversionCosts[level];
+            created[level] = created.GetValueOrDefault(level) + 1;
+        }
+        else
+        {
+            uses[SorceryKey] = Math.Max(0, Uses(SorceryKey) - (Sheet.Advanced ? ConversionCosts[level] : level));
+            uses[$"slot:{level}"] = Uses($"slot:{level}") + 1;
+        }
+        return Commit(State with { Uses = uses, CreatedSlots = created, BonusUsed = State.InCombat || State.BonusUsed },
+            create ? $"Created a level {level} spell slot." : $"Converted a level {level} spell slot to sorcery points.");
+    }
+
+    private PlayedClass? Wizard => ElfBladesingerRules.Wizard(Sheet, State);
+    private readonly Dictionary<string, string> wizardValues = [];
+    private CasterProgressChoices.Choice[] MissingWizardChoices => Wizard is { } wizard
+        ? CasterProgressChoices.Pending(CasterProgressChoices.WithCurrentChoices(Sheet, wizardValues), "Wizard", wizard.Level, wizard.Archetype)
+            .Concat(CasterProgressChoices.Pending(Sheet, "Wizard", wizard.Level, wizard.Archetype)
+                .Where(choice => choice.Key == "Scholarly Excellence"))
+            .DistinctBy(choice => choice.Key).OrderBy(choice => choice.Key == "Scholarly Excellence" ? 0 : 1).ToArray()
+        : [];
+    private bool WizardChoicesValid(CasterProgressChoices.Choice[] choices) =>
+        choices.All(choice => CasterProgressChoices.Options(Sheet, choice, wizardValues).Contains(wizardValues.GetValueOrDefault(choice.Key)));
+    private Task SaveWizardChoices(CasterProgressChoices.Choice[] choices) => WizardChoicesValid(choices)
+        ? Commit(State, "Wizard choices saved.", ElfBladesingerRules.ApplyGrants(CasterProgressChoices.Apply(Sheet, choices, wizardValues), State))
+        : Task.CompletedTask;
+
+    private Task SetEladrinSeason(string season) =>
+        Sheet.Origin == "Elf (Eladrin)" && !State.InCombat && ElfBladesingerRules.Seasons.Contains(season) &&
+        (State.EladrinSeason is null || restBenefits is not null && longRestCompleted)
+            ? Commit(State with { EladrinSeason = season }, $"Eladrin season set to {season}.") : Task.CompletedTask;
+
+    private const string RecoveryKey = "Arcane Recovery";
+    private int arcaneRecoveryBudget;
+    private async Task RecoverWizardSlot(int rank)
+    {
+        if (restBenefits is null || longRestCompleted || rank < 1 || rank > Math.Min(5, arcaneRecoveryBudget) ||
+            !Slots().Any(slot => slot.Key == $"slot:{rank}" && Uses(slot.Key) > 0 &&
+                Uses(slot.Key) <= slot.Count - (State.CreatedSlots?.GetValueOrDefault(rank) ?? 0)))
+            return;
+        var key = $"slot:{rank}";
+        var uses = new Dictionary<string,int>(State.Uses) { [key] = Uses(key) - 1, [RecoveryKey] = 1 };
+        if (await Commit(State with { Uses = uses }, $"Arcane Recovery restored a level {rank} slot."))
+            arcaneRecoveryBudget -= rank;
+    }
+
+    private string songDefenseSlot = "";
+    private (int Level, int Count, string Key)[] DefenseSlots => Slots().Where(slot => Uses(slot.Key) < slot.Count).ToArray();
+    private bool CanUseSongOfDefense => ElfBladesingerRules.BladesingerLevel(Sheet, State) >= 10 &&
+        PlayRules.HasSelfEffect(State, SubclassFeatureRules.Bladesong) && State.HitPoints > 0 &&
+        (!State.InCombat || !State.ReactionUsed) && !PlayRules.IsLethargic(State) && !PlayRules.IsSlowed(State) &&
+        !PlayRules.HasSelfEffect(State, "Shocking Grasp") && DefenseSlots.Length > 0;
+
+    private bool inDirectSunlight;
+    private RaceSpellRules.Grant[] RaceSpells => RaceSpellRules.For(Sheet.Origin, Sheet.CharacterLevel);
+    private const string ExplorationCasting = "Cast spell";
+    private static readonly string[] MenuCategories = ["Attack", "Spells", "Items", "Features", "Other"];
+    private string openCategory = "", actionSearch = "";
+    private PinnedAction[] Pins => State.QuickActions ?? [];
+
+    private void ToggleMenu(string timing)
+    {
+        openMenu = openMenu == timing ? null : timing;
+        SelectCategory("");
+    }
+
+    private void SelectCategory(string category)
+    {
+        openCategory = category;
+        actionSearch = "";
+    }
+
+    private void ClosePickerOnEscape(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape") openMenu = null;
+    }
+
+    private static string Category(Move move) => move switch
+    {
+        { SpellLevel: >= 0 } => "Spells",
+        { Kind: "attack" or "form-attack" } or { Label: "Opportunity attack" } => "Attack",
+        { Kind: "haste" } when move.Label.StartsWith("Attack", StringComparison.Ordinal) => "Attack",
+        { Item: not null } or { Kind: "item-activation" } or { Label: "Use a non-consumable item" or "Use an Object" } => "Items",
+        { FeatureActivation: true } or { Kind: "resource" or "tracked" } => "Features",
+        _ when move.Label.StartsWith("Cunning Action", StringComparison.Ordinal) => "Features",
+        _ => "Other"
+    };
+
+    private IEnumerable<Move> MenuMoves(string timing) => timing switch
+    {
+        ExplorationCasting when !State.InCombat => SpellMoves(ExplorationCasting),
+        HasteAction when State.InCombat && PlayRules.IsHasted(State) => HasteActions().Select(label => new Move(label, "haste")),
+        ExplorationCasting or HasteAction => [],
+        _ when State.InCombat => Actions(timing),
+        _ => []
+    };
+
+    private bool CanUseMenu(string timing, Move move) => move.Kind == "haste" ? CanUseHasteAction(move.Label) : CanUse(timing, move);
+    private async Task UseMenu(string timing, Move move, bool closePicker = false)
+    {
+        var used = await (move.Kind == "haste" ? UseHasteAction(move.Label) : Use(timing, move));
+        if (used && closePicker && openMenu == timing)
+            openMenu = null;
+    }
+    private static string SpellRowName(Move move) => move.Label.Split(" · ", 2, StringSplitOptions.None)[0];
+
+    private string UpcastText(string name)
+    {
+        var description = customSpells.FirstOrDefault(spell => spell.Name == name)?.Description
+            ?? SpellDetails.For(name, null, Sheet.Advanced, PlayRules.Books(Sheet)).Description;
+        var match = System.Text.RegularExpressions.Regex.Match(description,
+            @"(?:At Higher Levels|Cast at Higher Levels)[.:]?\s*(.+?)(?=\n\s*\n(?:Rare:|\z)|\z)",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Singleline);
+        return match.Success ? match.Groups[1].Value.Trim() : "";
+    }
+
+    private static int CastRank(Move move) =>
+        (move.Key.StartsWith("slot:", StringComparison.Ordinal) || move.Key.StartsWith("pact:", StringComparison.Ordinal)) &&
+            int.TryParse(move.Key.Split(':').Last(), out var rank) ? rank
+            : move.Key == "pact-points" ? Math.Max(move.SpellLevel, Array.IndexOf(PactCosts, move.Cost)) : move.SpellLevel;
+
+    private static string SlotImprovement(Move move, string upcast)
+    {
+        var additional = CastRank(move) - move.SpellLevel;
+        if (additional < 1 || upcast.Length == 0)
+            return "";
+        var dice = System.Text.RegularExpressions.Regex.Match(upcast,
+            @"\b(?:damage|healing) (?:increases|increased) by (\d+)d(\d+) for each slot level",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (dice.Success && int.TryParse(dice.Groups[1].Value, out var count))
+            return $"+{count * additional}d{dice.Groups[2].Value}";
+        var projectile = System.Text.RegularExpressions.Regex.Match(upcast,
+            @"\b(?:one|1) (?:more|additional) (dart|ray|beam)s? for each slot level",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return projectile.Success ? $"+{additional} {projectile.Groups[1].Value}{(additional == 1 ? "" : "s")}" : "";
+    }
+
+    private string MoveDetail(Move move)
+    {
+        var remaining = move.Key.Length > 0 && (move.SpellLevel >= 1 || move.Kind is "resource" or "item-activation")
+            ? $"{Math.Max(0, move.Limit - Uses(move.Key))}/{move.Limit} left" : "";
+        return string.Join(" · ", new[] { move.CastingTime ?? "", remaining }.Where(value => value.Length > 0));
+    }
+
+    private static PinnedAction PinFor(string timing, Move move)
+    {
+        var label = move.Item is { } item ? $"Use {item}" :
+            move.Kind is "attack" or "haste" || move.Key == PhbDomainRules.WarPriest
+                ? move.Label.Split(" (", 2)[0] : move.Label;
+        var key = move.Kind == "tracked" ? move.Key : label;
+        if (move.Kind == "tracked") label = move.Key["tracked:".Length..];
+        return new(move.Kind == "spell" ? "Spell" : timing, key, label);
+    }
+
+    private Task TogglePin(PinnedAction pin)
+    {
+        var existing = Pins.FirstOrDefault(entry => entry.Timing == pin.Timing && entry.Key == pin.Key);
+        var pins = existing is null ? Pins.Append(pin).ToArray() : Pins.Where(entry => entry != existing).ToArray();
+        return Commit(State with { QuickActions = pins }, existing is null ? $"Pinned {pin.Label}." : $"Unpinned {pin.Label}.");
+    }
+
+    [Parameter, EditorRequired] public SavedCharacter Character { get; set; } = default!;
+    [Parameter] public EventCallback<SavedCharacter> OnChange { get; set; }
+
+    [Parameter] public EventCallback OnPrepareAfterRest { get; set; }
+
+    private int ArcanaLevel => ArcanaDomainRules.Level(Sheet, State);
+    private readonly Dictionary<string, string> arcanaChoices = [];
+    private string arcanaError = "";
+    private void ClearArcanaError() => arcanaError = "";
+
+    private async Task SaveArcanaChoices()
+    {
+        if (!ArcanaDomainRules.Complete(Sheet, ArcanaLevel, arcanaChoices))
+        {
+            arcanaError = "Choose two distinct cantrips and one Wizard spell for each unlocked Arcane Mastery level.";
+            return;
+        }
+        var updated = ArcanaDomainRules.ApplyChoices(Sheet, ArcanaLevel, arcanaChoices);
+        if (await Commit(State, "Arcana Domain choices saved.", ArcanaDomainRules.ApplyGrants(updated, State)))
+            arcanaChoices.Clear();
+    }
+
+    private (string Name, int Level) NativeArchetype => AdvancedClericArchetypes.Of(Sheet, State);
+    private string illumination = "", blessedWeapon = "";
+    private int balanceSpellLevel;
+
+    private Task SaveIllumination()
+    {
+        if (!AdvancedClericArchetypes.NeedsIllumination(Sheet, NativeArchetype.Name) ||
+            !AdvancedClericArchetypes.Illumination.Contains(illumination)) return Task.CompletedTask;
+        var updated = Sheet with { Features = [.. Sheet.Features.Where(feature => feature.Key != "Favored Illumination"), new("Favored Illumination", illumination)] };
+        return Commit(State, $"{illumination} learned through Favored Illumination.", AdvancedClericArchetypes.ApplyGrants(updated, State));
+    }
+
+    private Task UseBalance()
+    {
+        const string key = AdvancedClericArchetypes.Balance;
+        if (NativeArchetype is not (AdvancedClericArchetypes.Healer, >= 8) || Uses(key) > 0 ||
+            balanceSpellLevel is < 0 or > 9 || !PlayRules.CanRegainHp(State)) return Task.CompletedTask;
+        var healing = Math.Max(0, ReviewRules.Modifier(Stats, Ability.Wisdom) + balanceSpellLevel);
+        var hp = Math.Min(MaxHp, State.HitPoints + healing);
+        return Commit(State with { HitPoints = hp, Uses = new(State.Uses) { [key] = 1 } }, $"Balance in All Things restored {hp - State.HitPoints} HP.");
+    }
+
+    private Task RecordClericalPrecision() => Commit(State with { ClericalPrecision = true }, "Clerical Precision is ready for the next melee attack.");
+    private Task UseOraclePremonition() => State.OraclePremonition is > 0 and var roll
+        ? Commit(State with { OraclePremonition = 0 }, $"Potent Premonitions uses the stored result of {roll}.") : Task.CompletedTask;
+
+    private Task SetNativeRestChoice(ChangeEventArgs args, string archetype)
+    {
+        var value = args.Value?.ToString();
+        if (restBenefits is null || !longRestCompleted || NativeArchetype.Name != archetype) return Task.CompletedTask;
+        return archetype switch
+        {
+            AdvancedClericArchetypes.SunPriest when AdvancedClericArchetypes.HarnessTypes.Contains(value) =>
+                Commit(State with { HarnessFlameType = value }, $"Harness the Flame adds {value} damage."),
+            AdvancedClericArchetypes.Warpriest when AdvancedClericArchetypes.ResistanceChoices.Contains(value) =>
+                Commit(State with { WarpriestResistance = value }, $"Boon of Resistance set to {value}."),
+            _ => Task.CompletedTask
+        };
+    }
+
+    private int TwilightLevel => TwilightDomainRules.Level(Sheet, State);
+    private (string Name, int Level) PhbDomain => PhbDomainRules.DomainOf(Sheet, State);
+    private (string Name, int Level) SupplementalDomain => SupplementalClericDomains.DomainOf(Sheet, State);
+    private string[] DivineStrikeTypes => TwilightLevel > 0 ? ["Radiant"] :
+        SupplementalDomain.Level > 0 ? SupplementalClericDomains.StrikeTypes(SupplementalDomain.Name) : PhbDomainRules.StrikeTypes(PhbDomain.Name);
+    private int DivineStrikeDice => DivineStrikeTypes.Length > 0
+        ? TwilightDomainRules.DivineStrikeDice(Math.Max(TwilightLevel, Math.Max(PhbDomain.Level, SupplementalDomain.Level))) : 0;
+    private bool HasNonmagicalResistance(string damageType) => (NativeArchetype is (AdvancedClericArchetypes.Warpriest, >= 17)
+        && (State.WarpriestResistance is "All three" || State.WarpriestResistance == damageType)) || PhbDomain is (PhbDomainRules.War, >= 17) ||
+        (SupplementalDomain is (SupplementalClericDomains.Forge, >= 17) && SupplementalClericDomains.HeavyArmor(Character));
+    private bool interceptDamage, invokeOrdersWrath;
+    private bool CanInterceptDamage => SupplementalDomain is (SupplementalClericDomains.Peace, >= 6) &&
+        PlayRules.HasSelfEffect(State, SupplementalClericDomains.Bond) && State.HitPoints > 0 &&
+        !PlayRules.IsLethargic(State) && !PlayRules.IsSlowed(State) && !PlayRules.HasSelfEffect(State, "Shocking Grasp") &&
+        (!State.InCombat || !State.ReactionUsed);
+    private int keeperDice = 1;
+    private string forgeItem = "";
+    private string[] ForgeItems => ReviewRules.OwnedArmor(Sheet).Select(armor => armor.Name)
+        .Concat(Sheet.Equipment.Items.Where(item => ReviewRules.IsWeapon(Sheet, item))).Distinct().Order().ToArray();
+
+    private Task BlessForgeItem()
+    {
+        if (restBenefits is null || !longRestCompleted || SupplementalDomain.Name != SupplementalClericDomains.Forge ||
+            State.ForgeBlessedItem is not null || !ForgeItems.Contains(forgeItem))
+            return Task.CompletedTask;
+        return Commit(State with { ForgeBlessedItem = forgeItem }, $"{forgeItem} gains Blessing of the Forge.");
+    }
+    private int lifeSpellLevel = 1;
+    private Task ApplyBlessedHealer() =>
+        PhbDomain is (PhbDomainRules.Life, >= 6) && lifeSpellLevel is >= 1 and <= 9 && PlayRules.CanRegainHp(State)
+            ? Commit(State with { HitPoints = Math.Min(MaxHp, State.HitPoints + 2 + lifeSpellLevel) },
+                $"Blessed Healer restored {Math.Min(MaxHp - State.HitPoints, 2 + lifeSpellLevel)} HP.")
+            : Task.CompletedTask;
+
+    private string knowledgeProficiency = "";
+    private bool nonmagicalWeaponDamage, dampenDamage;
+    private bool CanDampenDamage => PhbDomain is (PhbDomainRules.Nature, >= 6) &&
+        State.HitPoints > 0 && !PlayRules.IsLethargic(State) && !PlayRules.IsSlowed(State) &&
+        !PlayRules.HasSelfEffect(State, "Shocking Grasp") && (!State.InCombat || !State.ReactionUsed);
+    private bool InTwilightSanctuary => TwilightLevel >= 2 && PlayRules.HasSelfEffect(State, TwilightDomainRules.Sanctuary);
+    private bool CanUseDivineStrike => State.TurnActive && State.HitPoints > 0 && !State.DivineStrikeUsed;
+
+    private Task UseDivineStrike(string type)
+    {
+        if (DivineStrikeDice == 0 || !CanUseDivineStrike || !DivineStrikeTypes.Contains(type))
+            return Task.CompletedTask;
+        var damage = Enumerable.Range(0, DivineStrikeDice).Sum(_ => Random.Shared.Next(1, 9));
+        var state = State with { DivineStrikeUsed = true };
+        if (invokeOrdersWrath && SupplementalDomain is (SupplementalClericDomains.Order, >= 17))
+            state = TrackCombatEffect(state, new("Order's Wrath", 0, Summary: "The next ally's hit deals an extra 2d8 psychic damage. End this effect after that hit. Otherwise it ends at the start of your next turn."));
+        invokeOrdersWrath = false;
+        return Commit(state, $"Divine Strike rolled {damage} damage ({type.ToLowerInvariant()}) ({DivineStrikeDice}d8). Add it to the triggering hit.");
+    }
+
+    private int ClericLevel => ClericRules.Level(Sheet, State);
+    private readonly Dictionary<string, string> clericChoices = [];
+    private string clericError = "";
+    private void ClearClericError() => clericError = "";
+
+    private async Task SaveClericChoices()
+    {
+        clericError = ClericRules.Validate(Sheet, ClericLevel, clericChoices) ?? "";
+        if (clericError.Length > 0) return;
+        if (await Commit(State, "Cleric choices saved.", ClericRules.ApplyChoices(Sheet, ClericLevel, clericChoices)))
+            clericChoices.Clear();
+    }
+
+    private Task AdvanceClericDay()
+    {
+        var uses = new Dictionary<string, int>(State.Uses);
+        uses.Remove(ClericRules.RighteousPath);
+        var intervention = State.Intervention;
+        if (intervention is { DaysRemaining: > 0 })
+            intervention = intervention with { DaysRemaining = intervention.DaysRemaining - 1 };
+        return Commit(State with { Uses = uses, Intervention = intervention }, "One in-game day recorded.");
+    }
+
+    private Task RollPremonition() =>
+        restBenefits is not null && longRestCompleted && State.ClericPremonition is null && ClericRules.Has(Sheet, "Premonition")
+            ? Commit(State with { ClericPremonition = Random.Shared.Next(1, 21) }, "Premonition roll stored.")
+            : Task.CompletedTask;
+
+    private Task UsePremonition() =>
+        State.ClericPremonition is > 0 and var result
+            ? Commit(State with { ClericPremonition = 0 }, $"Premonition replaced the roll with {result}.")
+            : Task.CompletedTask;
+
+    private Task SetClericProtection(ChangeEventArgs args)
+    {
+        var resistance = args.Value?.ToString();
+        if (restBenefits is null || !longRestCompleted || !ClericRules.Has(Sheet, ClericRules.Prayer) ||
+            (!string.IsNullOrEmpty(resistance) && !ClericRules.ProtectionTypes.Contains(resistance)))
+            return Task.CompletedTask;
+        return Commit(State with { ClericResistance = string.IsNullOrEmpty(resistance) ? null : resistance },
+            string.IsNullOrEmpty(resistance) ? "Prayer of Protection cleared." : $"Prayer of Protection grants {resistance.ToLowerInvariant()} resistance.");
+    }
+
+    private string[]? restBenefits;
+    private bool longRestCompleted, gentleHealer, rolledHitDie;
+    private int selectedHitDie, physicalHitDie;
+    private string hitDieMessage = "";
+    private bool CanPrepareAfterRest => longRestCompleted && OnPrepareAfterRest.HasDelegate &&
+        SpellcastingRules.PreparationClass(Sheet, State) is not null;
+
+    private const string Action = "Action";
+    private const string Bonus = "Bonus action";
+    private const string Reaction = "Reaction";
+    private const string HasteAction = "Haste action";
+    private static readonly string[] Timings = [Action, Bonus, Reaction];
+    private sealed record Move(string Label, string Kind = "general", string Key = "", int Limit = 0, int SpellLevel = -1, int Cost = 1, ActiveEffect? Effect = null, string? Item = null, bool TwoHandedAttack = false, bool FeatureActivation = false, string? SecondaryUse = null, string? Instruction = null, string? EndEffect = null, int SecondaryLimit = 1, bool MeleeAttack = false, string? CastingTime = null, bool RacialSpell = false);
+    private string status = "", effectName = "";
+    private string? openMenu;
+    private string effectRules = "", effectSummary = "";
+    private bool newEffectAppliesToSelf = true;
+    private readonly Dictionary<bool, string[]> statusSpellNames = [];
+    private bool EffectRulesAdvanced => effectRules switch { "advanced" => true, "legacy" => false, _ => Sheet.Advanced };
+    private string[] StatusSpellNames
+    {
+        get
+        {
+            var advanced = EffectRulesAdvanced;
+            if (!statusSpellNames.TryGetValue(advanced, out var names))
+            {
+                var books = PlayRules.Books(Sheet);
+                names = SpellDetails.NamesFor(advanced, books).Concat(customSpells.Select(spell => spell.Name))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Where(name => StatusFor(name, advanced) is not null).Order().ToArray();
+                statusSpellNames[advanced] = names;
+            }
+            return names;
+        }
+    }
+
+    private ActiveEffect? StatusFor(string name, bool advanced)
+    {
+        var custom = customSpells.FirstOrDefault(spell => spell.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return SpellStatusRules.FromSpell(custom?.Name ?? name, custom?.ToInfo()
+            ?? SpellDetails.For(name, null, advanced, PlayRules.Books(Sheet)), advanced);
+    }
+
+    private void PickEffect()
+    {
+        var guessed = StatusFor(effectName.Trim(), EffectRulesAdvanced);
+        rounds = guessed?.Rounds ?? 1;
+        effectSummary = guessed?.Summary ?? "";
+    }
+    private bool showLevel, Busy;
+    private int rounds = 1, resourceLimit = 1;
+    private string resourceName = "", resourceTiming = Action, resourceRecharge = "Short rest";
+    private bool resourceProficiency;
+    private CustomSpell[] customSpells = [];
+    private TrackedResource[] TrackedResources => State.Resources ?? [];
+    private static readonly int[] PactCosts = [0, 2, 3, 5, 6, 7];
+    private int Limit(TrackedResource resource) => resource.UseProficiencyBonus ? ReviewRules.Proficiency(Sheet) : resource.Maximum;
+    private static string ResourceKey(TrackedResource resource) => $"tracked:{resource.Name}";
+    private int Remaining(TrackedResource resource) => Math.Max(0, Limit(resource) - Uses(ResourceKey(resource)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { customSpells = await Store.ListCustomSpellsAsync(); statusSpellNames.Clear(); }
+        catch (Microsoft.JSInterop.JSException) { status = "Custom spell information couldn’t be loaded."; }
+    }
+
+    private Task AddResource()
+    {
+        var name = resourceName.Trim();
+        if (TrackedResources.Any(resource => resource.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            status = "A resource with that name is already tracked.";
+            return Task.CompletedTask;
+        }
+        var resource = new TrackedResource(name, resourceTiming, resourceLimit, resourceProficiency, resourceRecharge);
+        resourceName = "";
+        return Commit(State with { Resources = [.. TrackedResources, resource] }, $"{name} added to {resource.Timing}.");
+    }
+
+    private Task RemoveResource(TrackedResource resource)
+    {
+        var uses = new Dictionary<string, int>(State.Uses);
+        uses.Remove(ResourceKey(resource));
+        return Commit(State with { Resources = TrackedResources.Where(item => item != resource).ToArray(), Uses = uses },
+            $"{resource.Name} tracker removed.");
+    }
+    private CharacterReviewData Sheet => Character.Sheet;
+    private CharacterReviewData Stats => EquipmentItems.EffectiveSheet(Character);
+    private PlayState State => Character.Play ?? PlayState.Start(Sheet);
+    private int DruidLevel => ClassLevel("Druid");
+    private string DruidArchetype => State.Classes.FirstOrDefault(entry => entry.Name == "Druid")?.Archetype ?? "";
+    private bool Skinchanger => Sheet.Advanced && DruidArchetype == "Skinchanger";
+    private int WildShapeLimit => Sheet.Advanced ? ReviewRules.Proficiency(Sheet) : DruidLevel >= 20 ? int.MaxValue : 2;
+    private string WildShapeEligibility => Sheet.Advanced
+        ? $"{(Skinchanger ? $"CR ≤ {Math.Max(1, DruidLevel / 3m):0.##}" : DruidLevel >= 4 ? $"CR ≤ {DruidLevel / 4}" : "CR ≤ ½")} · known beast or plant; enter the temporary HP granted"
+        : $"{(DruidArchetype == "Circle of the Moon" ? $"CR ≤ {Math.Max(1, DruidLevel / 3)}" : DruidLevel >= 8 ? "CR ≤ 1" : DruidLevel >= 4 ? "CR ≤ ½" : "CR ≤ ¼")}{(DruidLevel < 4 ? " · no swimming or flying speed" : DruidLevel < 8 ? " · no flying speed" : "")}";
+
+    private ActiveEffect? CurrentForm => TransformationRules.Active(State);
+    private bool CanChangeForm => !State.InCombat || State.TurnActive && !State.ActionUsed && !PlayRules.IsLethargic(State) &&
+        (!PlayRules.IsSlowed(State) || !State.BonusUsed);
+    private string editingForm = "", formName = "", formAttack = "", formDamage = "", formOtherMovement = "",
+        formResistances = "", formImmunities = "", formVulnerabilities = "";
+    private string selectedPreset = "";
+    private CreaturePreset? SelectedPreset => CreatureFormCatalog.Find(selectedPreset);
+    private CreaturePreset? CurrentPreset => CreatureFormCatalog.Find(CurrentForm?.Form?.PresetName);
+    private IEnumerable<CreaturePreset> AvailablePresets(ActiveEffect effect) => CreatureFormCatalog.All
+        .Where(form => CanApplyPreset(form, effect));
+
+    private bool CanApplyPreset(CreaturePreset form, ActiveEffect effect) =>
+        CreatureFormCatalog.Eligible(form, effect, Sheet.CharacterLevel, DruidLevel, DruidArchetype) &&
+        (!CostsAdditionalWildShape(form, effect) || Uses(TransformationRules.WildShape) < WildShapeLimit);
+
+    private static bool CostsAdditionalWildShape(CreaturePreset form, ActiveEffect effect) =>
+        form.Elemental && effect.Name == TransformationRules.WildShape && effect.AdvancedVersion != true;
+
+    private bool useSkinchangerWisdom, formEquipmentUsable;
+    private int formAc, formSpeed, formHp, formTemp, formAttackBonus;
+
+    private void EditForm(ActiveEffect effect)
+    {
+        editingForm = effect.Name;
+        selectedPreset = "";
+        formName = formAttack = formDamage = formResistances = formImmunities = formVulnerabilities = "";
+        formAc = 10;
+        formSpeed = 30;
+        formHp = 1;
+        formTemp = formAttackBonus = 0;
+        useSkinchangerWisdom = Skinchanger;
+        formEquipmentUsable = false;
+        formOtherMovement = "";
+    }
+
+    private bool ValidForm(ActiveEffect effect) => SelectedPreset is { } preset ? CanApplyPreset(preset, effect) :
+        !string.IsNullOrWhiteSpace(formName) && formAc is >= 0 and <= 99 &&
+        formSpeed is >= 0 and <= 999 && formAttackBonus is >= -20 and <= 99 &&
+        ((TransformationRules.ReplacesHp(effect) || effect.Name == TransformationRules.MassPolymorph) ? formHp is >= 1 and <= 9999 : formTemp is >= 0 and <= 9999);
+
+    private static string[] FormDamageTypes(string input) => PlayRules.DamageTypes
+        .Intersect(input.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private async Task SaveForm(ActiveEffect effect)
+    {
+        if (!ValidForm(effect) || effect.Form is not null && !CanChangeForm)
+            return;
+        var advancedWildShape = effect.Name == TransformationRules.WildShape && !TransformationRules.ReplacesHp(effect);
+        var preset = SelectedPreset;
+        var chosenAc = preset?.ArmorClass ?? formAc;
+        var chosenHp = preset?.HitPoints ?? formHp;
+        var ac = advancedWildShape ? Math.Max(chosenAc, 12 + DruidLevel / 4) : chosenAc;
+        if (advancedWildShape && Skinchanger && useSkinchangerWisdom)
+            ac = Math.Max(0, ac + ReviewRules.Modifier(Stats, Ability.Wisdom));
+        var hp = effect.Name == TransformationRules.Shapechange && effect.Form is { } old && chosenHp > old.HitPoints
+            ? old.HitPoints : chosenHp;
+        var attack = preset?.Attacks.FirstOrDefault();
+        var form = new CreatureForm(preset?.Name ?? formName.Trim(), ac, preset?.Speed ?? formSpeed,
+            advancedWildShape ? 0 : chosenHp, advancedWildShape ? 0 : hp,
+            attack?.Name ?? formAttack.Trim(), attack?.Bonus ?? formAttackBonus, attack?.Damage ?? formDamage.Trim(),
+            preset?.Resistances ?? FormDamageTypes(formResistances), preset?.Immunities ?? FormDamageTypes(formImmunities),
+            preset?.Vulnerabilities ?? FormDamageTypes(formVulnerabilities), formEquipmentUsable,
+            preset?.OtherMovement ?? formOtherMovement.Trim(), preset?.Name);
+        var state = TransformationRules.SetEffect(State, effect with { Form = form });
+        if (advancedWildShape)
+        {
+            var temporary = preset is null ? formTemp : (int)(Random.Shared.Next(1, 5) *
+                Math.Max(1, preset.ChallengeRating) * (Skinchanger ? 2 : 1));
+            state = state with { TemporaryHp = Math.Max(state.TemporaryHp, temporary) };
+        }
+        if (preset is not null && CostsAdditionalWildShape(preset, effect) && WildShapeLimit != int.MaxValue)
+            state = state with { Uses = new(state.Uses) { [TransformationRules.WildShape] = Uses(TransformationRules.WildShape) + 1 } };
+        if (effect.Form is not null && state.InCombat)
+            state = state with { ActionUsed = true, AttacksRemaining = 0 };
+        if (await Commit(state, $"Assumed {form.Name}."))
+            editingForm = "";
+    }
+
+    private static IEnumerable<string> AlterSelfModes(ActiveEffect effect)
+    {
+        yield return "Change appearance";
+        yield return "Swim and breathe underwater";
+        foreach (var type in PhbDomainRules.WeaponDamage)
+            yield return $"Natural weapon ({type})";
+        if (effect.AdvancedVersion != true || effect.CastSlot < 5)
+            yield break;
+        yield return "Fly";
+        yield return "Mask of the Grave";
+        foreach (var type in PhbDomainRules.WeaponDamage)
+            yield return $"Greater natural weapon ({type})";
+    }
+
+    private Task ChooseAlterSelf(ActiveEffect effect, string mode)
+    {
+        if (!AlterSelfModes(effect).Contains(mode) || effect.AlterSelfMode == mode || effect.AlterSelfMode is not null && !CanChangeForm)
+            return Task.CompletedTask;
+        var state = TransformationRules.SetEffect(State, effect with { AlterSelfMode = mode });
+        if (effect.AlterSelfMode is not null && state.InCombat)
+            state = state with { ActionUsed = true, AttacksRemaining = 0 };
+        return Commit(state, $"Alter Self · {mode}.");
+    }
+
+    private string? AlterSelfAttack()
+    {
+        var mode = State.Effects.FirstOrDefault(effect => effect.AffectsSelf && effect.Name == TransformationRules.AlterSelf)?.AlterSelfMode;
+        if (mode is null || !mode.Contains("weapon (", StringComparison.Ordinal))
+            return null;
+        var greater = mode.StartsWith("Greater", StringComparison.Ordinal);
+        var strength = ReviewRules.Modifier(Stats, Ability.Strength);
+        var magic = greater ? 2 : 1;
+        return $"{mode} ({ReviewRules.Signed(strength + ReviewRules.Proficiency(Sheet) + magic)} to hit, {(greater ? "2d6" : "1d6")}{ReviewRules.Signed(strength + magic)})";
+    }
+
+    private int MaxHp => PlayRules.MaxHp(Stats, State.HitPointsFromLevels);
+    private string[] Resistances => PlayRules.Resistances(Sheet, State).Concat(EquipmentItems.ActiveEffects(Character)
+        .Select(effect => effect.Resistance).Where(resistance => resistance.Length > 0)).Distinct().Order().ToArray();
+    private int ClassLevel(string name) => State.Classes.FirstOrDefault(entry => entry.Name == name)?.Level ?? 0;
+    private int Uses(string key) => State.Uses.GetValueOrDefault(key);
+    private bool Used(string timing) => timing switch { Action => State.ActionUsed, Bonus => State.BonusUsed, _ => State.ReactionUsed };
+
+    private async Task<bool> Commit(PlayState state, string message, CharacterReviewData? sheet = null, SavedCharacter? updated = null)
+    {
+        if (Busy)
+            return false;
+        Busy = true;
+        try
+        {
+            await OnChange.InvokeAsync((updated ?? Character) with { Sheet = sheet ?? Sheet, Play = state, SavedAt = DateTimeOffset.UtcNow });
+            status = message;
+            return true;
+        }
+        catch (Microsoft.JSInterop.JSException)
+        {
+            status = "The change could not be saved in this browser. Try again.";
+            return false;
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private string concentrationMethod = "";
+
+    private Task RecordOverclockedConcentration(ChangeEventArgs args) =>
+        Commit(State with { OverclockedConcentrationKnown = args.Value is true }, "Invocation selection updated.");
+
+    private Task LoseConcentration()
+    {
+        var effects = State.Effects.Where(effect => !effect.Concentration).ToList();
+        if (PlayRules.IsHasted(State) && !PlayRules.IsHasted(State with { Effects = effects.ToArray() }))
+            effects.Add(new(PlayRules.HasteLethargy, State.TurnActive ? 2 : 1, AffectsSelf: true));
+        return Commit(State with { Effects = effects.ToArray() }, "Concentration ended.");
+    }
+
+    private Task RefreshSpellmaster() => Commit(State with
+    {
+        Uses = State.Uses.Where(entry => !ConcentrationRules.IsSpellmasterKey(entry.Key)).ToDictionary()
+    }, "Extended rest recorded. Spellmaster uses restored.");
+
+    private enum HpAction { Damage, Heal, Temporary }
+    private static readonly int[] HpIncrements = [1, 5, 10, 25];
+    private static readonly string[] HpDamageTypes =
+        ["Slashing", "Bludgeoning", "Piercing", "Cold", "Fire", "Lightning", "Acid",
+         "Necrotic", "Poison", "Psychic", "Radiant", "Thunder", "Force"];
+    private HpAction? hpAction;
+    private string hpAmount = "0";
+    private int HpAmount => int.TryParse(hpAmount, out var amount) && amount is >= 0 and <= 9999 ? amount : 0;
+    private bool CanApplyHp => !Busy && HpAmount > 0;
+
+    private static string HpActionLabel(HpAction action) => action switch
+    {
+        HpAction.Damage => "Take Damage",
+        HpAction.Heal => "Heal",
+        _ => "Set temporary HP"
+    };
+
+    private static string HpButtonStyle(HpAction action) => action switch
+    {
+        HpAction.Damage => "btn-danger",
+        HpAction.Heal => "btn-outline-success",
+        _ => "btn-outline-secondary"
+    };
+
+    private void ToggleHpAction(HpAction action)
+    {
+        var wasOpen = hpAction == action;
+        CloseHpAction();
+        if (!Busy && !wasOpen)
+            hpAction = action;
+    }
+
+    private void CloseHpAction()
+    {
+        if (Busy) return;
+        hpAction = null;
+        hpAmount = "0";
+        dampenDamage = nonmagicalWeaponDamage = interceptDamage = false;
+        songDefenseSlot = "";
+    }
+
+    private void HandleHpKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+            CloseHpAction();
+    }
+
+    private void AddHpAmount(int increment) => hpAmount = Math.Min(9999, HpAmount + increment).ToString();
+
+    private async Task ApplyHpAction(string? type = null)
+    {
+        if (!CanApplyHp) return;
+        var amount = HpAmount;
+        var applied = hpAction switch
+        {
+            HpAction.Damage when type is not null => await Damage(amount, type),
+            HpAction.Heal => await Heal(amount),
+            HpAction.Temporary => await TemporaryHp(amount),
+            _ => false
+        };
+        if (applied)
+            CloseHpAction();
+    }
+
+    private Task<bool> Damage(int amount, string damageType)
+    {
+        var dampened = dampenDamage && CanDampenDamage && PhbDomainRules.Elements.Contains(damageType);
+        var pendingTransfer = PlayRules.HasSelfEffect(State, "Protective Bond transfer");
+        var intercepted = pendingTransfer || (interceptDamage && CanInterceptDamage);
+        var form = CurrentForm?.Form;
+        var keepNormalDefenses = CurrentForm is not { } transformation || !TransformationRules.ReplacesFeatures(transformation);
+        var immune = form?.Immunities.Contains(damageType) == true ||
+            State.Effects.Any(effect => effect.AffectsSelf && effect.AlterSelfMode == "Mask of the Grave" && damageType == "Poison") ||
+            keepNormalDefenses && ((damageType == "Fire" && SupplementalDomain is (SupplementalClericDomains.Forge, >= 17)) ||
+            (damageType is "Lightning" or "Thunder" && ArtificerSorcererRules.Sorcerer(Sheet, State) is { Archetype: "Storm Sorcery", Level: >= 18 }));
+        var resisted = form?.Resistances.Contains(damageType) == true ||
+            ((keepNormalDefenses ? Resistances : State.ExtraResistances).Contains(damageType)) || dampened ||
+            (nonmagicalWeaponDamage && (PlayRules.HasSelfEffect(State, TransformationRules.GaseousForm) || (HasNonmagicalResistance(damageType) || CurrentPreset?.ResistsNonmagical == true) && PhbDomainRules.WeaponDamage.Contains(damageType))) ||
+            (intercepted && SupplementalDomain.Level >= 17);
+        var defense = keepNormalDefenses && CanUseSongOfDefense && !immune && !dampened && !intercepted
+            ? DefenseSlots.FirstOrDefault(slot => slot.Key == songDefenseSlot) : default;
+        var afterDefense = Math.Max(0, amount - 5 * defense.Level);
+        var adjustedDamage = resisted ? afterDefense / 2 : afterDefense;
+        var vulnerable = form?.Vulnerabilities.Contains(damageType) == true;
+        var damage = immune ? 0 : vulnerable ? (int)Math.Min(int.MaxValue, 2L * adjustedDamage) : adjustedDamage;
+        var uses = defense.Level > 0 ? new Dictionary<string,int>(State.Uses) { [defense.Key] = Uses(defense.Key) + 1 } : State.Uses;
+        var absorbed = CurrentForm?.Name == TransformationRules.MassPolymorph ? 0 : Math.Min(State.TemporaryHp, damage);
+        var bladesong = SubclassFeatureRules.BladesongBonus(Stats, State);
+        var concentration = damage > 0 && State.Effects.Any(effect => effect.Concentration)
+            ? $" Concentration save DC {ConcentrationRules.SaveDc(Stats, State, damage)}.{(bladesong > 0 ? $" Bladesong adds +{bladesong} to the save." : "")}" : "";
+        var damaged = TransformationRules.ApplyDamage(State, damage - absorbed);
+        var reverted = form is not null && TransformationRules.Active(damaged) is null;
+        return Commit(damaged with { TemporaryHp = State.TemporaryHp - absorbed,
+            Uses = uses,
+            ReactionUsed = State.ReactionUsed || ((dampened || intercepted || defense.Level > 0) && State.InCombat),
+            Effects = damaged.Effects.Where(effect => effect.Name != "Protective Bond transfer" &&
+                (damaged.HitPoints > 0 || !effect.Concentration) &&
+                (damaged.HitPoints > 0 || effect.Name is not (SubclassFeatureRules.Bladesong or TwilightDomainRules.Sanctuary))).ToArray() },
+            $"{damage} {damageType.ToLowerInvariant()} damage{(immune ? " after immunity" : resisted ? " after resistance" : "")}. {absorbed} absorbed by temporary HP.{(reverted ? " Returned to normal form." : "")}{(defense.Level > 0 ? $" Song of Defense absorbed {Math.Min(amount, 5 * defense.Level)} damage." : "")}{concentration}");
+    }
+
+    private Task<bool> Heal(int amount)
+    {
+        if (PlayRules.CanRegainHp(State))
+            return Commit(TransformationRules.Heal(State, amount, MaxHp), "Healing applied.");
+        status = "Chill Touch prevents this character from regaining HP.";
+        return Task.FromResult(false);
+    }
+    private Task<bool> TemporaryHp(int amount)
+    {
+        if (CurrentForm?.Name != TransformationRules.MassPolymorph)
+            return Commit(State with { TemporaryHp = amount }, "Temporary HP set.");
+        status = "Mass Polymorph’s temporary HP cannot be replaced.";
+        return Task.FromResult(false);
+    }
+    private Task SetResistance(string type, bool enabled) => Commit(State with
+    {
+        ExtraResistances = enabled ? [.. State.ExtraResistances.Append(type).Distinct()] : State.ExtraResistances.Where(item => item != type).ToArray()
+    }, "Resistances updated.");
+
+    private Task ToggleCombat()
+    {
+        openMenu = null;
+        return Commit(State with { InCombat = !State.InCombat, TurnActive = !State.InCombat, Round = State.InCombat ? 0 : 1,
+            ActionUsed = false, BonusUsed = false, AttacksRemaining = 0, BonusSpellCast = false, OtherLeveledSpellCast = false,
+            AttackCantripUsed = false, HasteActionUsed = false, AttacksMade = 0, DivineStrikeUsed = false,
+            Uses = State.InCombat ? State.Uses : State.Uses.Where(entry => entry.Key != SupplementalClericDomains.Keeper).ToDictionary(),
+            Effects = State.Effects.Where(effect => effect.Name is not ("Order's Wrath" or "Protective Bond transfer" or "Flash Fight" or RaceSpellRules.RavenQueen)).ToArray() }, State.InCombat ? "Combat ended." : "Combat started. Your first turn is active.");
+    }
+
+    private Task StartTurn() => Commit(State with { TurnActive = true, Round = State.Round + 1,
+        Uses = State.Uses.Where(entry => entry.Key != SupplementalClericDomains.Keeper).ToDictionary(),
+        Effects = State.Effects.Where(effect => effect.Name is not ("Order's Wrath" or "Flash Fight" or RaceSpellRules.RavenQueen)).ToArray(),
+        ActionUsed = false, BonusUsed = false, AttacksRemaining = 0, BonusSpellCast = false, OtherLeveledSpellCast = false,
+        AttackCantripUsed = false, HasteActionUsed = false, AttacksMade = 0, DivineStrikeUsed = false }, "Your turn started.");
+
+    private Task EndTurn(bool rollSanctuary = false)
+    {
+        openMenu = null;
+        var expired = State.Effects.Where(effect => effect.Rounds == 1 && effect.Name != TransformationRules.TruePolymorph).Select(effect => effect.Name).ToArray();
+        var effects = State.Effects.Where(effect => effect.Rounds != 1 || effect.Name == TransformationRules.TruePolymorph)
+            .Select(effect => effect.Rounds == 0 ? effect : effect with
+            {
+                Rounds = effect.Rounds - 1,
+                Concentration = effect.Concentration && !(effect.Rounds == 1 && effect.Name == TransformationRules.TruePolymorph)
+            }).ToList();
+        if (PlayRules.IsHasted(State) && State.Effects.Any(effect => effect.AffectsSelf && effect.Name == PlayRules.Haste && effect.Rounds == 1))
+            effects.Add(new(PlayRules.HasteLethargy, 1, AffectsSelf: true));
+        var temporaryHp = State.TemporaryHp;
+        var message = expired.Length == 0 ? "Turn ended. Reaction refreshed." : $"Turn ended. Expired: {string.Join(", ", expired)}.";
+        if (rollSanctuary && State.TurnActive && InTwilightSanctuary)
+        {
+            var rolled = TwilightLevel + Random.Shared.Next(1, 7);
+            temporaryHp = Math.Max(temporaryHp, rolled);
+            message += $" Twilight Sanctuary rolled {rolled} temporary HP. You have {temporaryHp}.";
+        }
+        return Commit(State with { TurnActive = false, ReactionUsed = false, AttacksRemaining = 0, BonusSpellCast = false, OtherLeveledSpellCast = false,
+            Effects = effects.ToArray(), TemporaryHp = temporaryHp }, message);
+    }
+
+    private string DescribeEffect(ActiveEffect effect)
+    {
+        var benefits = PlayRules.EffectBenefits(effect);
+        if (benefits.Length > 0)
+            return benefits;
+        if (effect.Summary is not null)
+            return effect.Summary;
+        if (!SpellDetails.HasName(effect.Name))
+            return "";
+        return SpellDetails.For(effect.Name, null, Sheet.Advanced, PlayRules.Books(Sheet)).Benefits
+            .FirstOrDefault(fact => fact.StartsWith("Effect:", StringComparison.Ordinal)) ?? "";
+    }
+
+    private Task AddEffect()
+    {
+        var name = effectName.Trim();
+        if (name.Length == 0 || rounds < 0 || name.Equals(PlayRules.HasteLethargy, StringComparison.OrdinalIgnoreCase))
+            return Task.CompletedTask;
+
+        var knownName = StatusSpellNames.FirstOrDefault(option => option.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? name;
+        var effect = StatusFor(knownName, EffectRulesAdvanced);
+        var added = (effect ?? new ActiveEffect(knownName, rounds)) with
+        {
+            Rounds = rounds,
+            Concentration = false,
+            AffectsSelf = newEffectAppliesToSelf
+        };
+        return Commit(TrackCombatEffect(State, added), $"{added.Name} tracked.");
+    }
+
+    private Task ApplyTrackedEffect(ActiveEffect effect) => Commit(State with
+    {
+        Effects = State.Effects.Select(existing => existing == effect ? existing with { AffectsSelf = true } : existing).ToArray()
+    }, $"{effect.Name} applied to this character.");
+
+    private Task CompleteTruePolymorph(ActiveEffect effect) =>
+        Commit(TransformationRules.SetEffect(State, effect with { Rounds = 0, Concentration = false }),
+            "True Polymorph now lasts until ended.");
+
+    private Task RemoveEffect(string name)
+    {
+        var effects = State.Effects.Where(effect => effect.Name != name).ToList();
+        if (name == PlayRules.Haste && PlayRules.IsHasted(State) && State.InCombat)
+            effects.Add(new(PlayRules.HasteLethargy, State.TurnActive ? 2 : 1, AffectsSelf: true));
+        return Commit(State with { Effects = effects.ToArray() }, $"{name} ended.");
+    }
+
+    private IEnumerable<string> HasteActions() => ReviewRules.EquippedAttacks(Character)
+        .Select(attack => $"Attack · {attack.Name} ({ReviewRules.Signed(attack.Bonus)}, {attack.Damage})")
+        .Concat(["Attack · Unarmed strike", "Dash", "Disengage", "Hide", "Use an Object"]);
+
+    private bool CanUseHasteAction(string move) =>
+        (!move.StartsWith("Attack", StringComparison.Ordinal) || CurrentForm is null && !PlayRules.HasSelfEffect(State, TransformationRules.GaseousForm)) &&
+        (move != "Use an Object" || TransformationRules.CanUseEquipment(State)) &&
+        State.TurnActive && PlayRules.IsHasted(State) && !State.HasteActionUsed && !PlayRules.IsLethargic(State) &&
+        (!PlayRules.IsSlowed(State) || (!State.BonusUsed &&
+            (!move.StartsWith("Attack", StringComparison.Ordinal) || State.AttacksMade == 0)));
+
+    private Task<bool> UseHasteAction(string move)
+    {
+        if (!CanUseHasteAction(move))
+            return Task.FromResult(false);
+        var isAttack = move.StartsWith("Attack", StringComparison.Ordinal);
+        var state = isAttack ? EndAttackInvisibility(State) : State;
+        var gear = GearState.From(Character);
+        if (isAttack && gear.TwoHanded && move.StartsWith($"Attack · {gear.Right} (", StringComparison.Ordinal))
+            state = state with { Effects = state.Effects.Where(effect => effect.Name != SubclassFeatureRules.Bladesong).ToArray() };
+        return Commit(state with { HasteActionUsed = true, AttacksMade = State.AttacksMade + (isAttack ? 1 : 0) },
+            $"Haste action used · {move}.");
+    }
+
+    private async Task Rest(bool longRest)
+    {
+        if (State.InCombat)
+            return;
+        var reset = TrackedResources.Where(resource => resource.Recharge == "Short rest" ||
+            (longRest && resource.Recharge == "Long rest")).Select(ResourceKey).ToHashSet();
+        foreach (var name in Sheet.Equipment.Items.Distinct())
+            if (EquipmentItems.Find(Sheet, name)?.Activation is { ShortRest: true })
+                reset.Add(EquipmentItems.ChargeKey(name));
+        reset.Add(SubclassFeatureRules.ChannelDivinity);
+        reset.Add(ElfBladesingerRules.FeyStep);
+        reset.Add("Glance the Future");
+        reset.Add("Mental Discipline");
+        foreach (var key in State.Uses.Keys.Where(key => key.StartsWith("Wizard signature:", StringComparison.Ordinal)))
+            reset.Add(key);
+        if (!Sheet.Advanced)
+            reset.Add(TransformationRules.WildShape);
+        var books = PlayRules.Books(Sheet);
+        if (books.Contains("sword-coast") && !books.Contains("tashas"))
+            reset.Add(SubclassFeatureRules.Bladesong);
+        var uses = State.Uses.Where(entry => !reset.Contains(entry.Key) &&
+            (entry.Key == ClericRules.RighteousPath || ConcentrationRules.IsSpellmasterKey(entry.Key) || entry.Key.StartsWith("tracked:", StringComparison.Ordinal) || (!longRest &&
+            entry.Key is not (AdvancedClericArchetypes.Balance or "Second Wind" or "Action Surge" or "pact-points" or "Visions of the Past" or "Favored by the Gods" or SupplementalClericDomains.Keeper) &&
+            !entry.Key.StartsWith("pact:", StringComparison.Ordinal) &&
+            !entry.Key.StartsWith("surge-turn:", StringComparison.Ordinal))))
+            .ToDictionary(entry => entry.Key, entry => entry.Value);
+        var before = State;
+        var after = before with
+        {
+            Uses = uses,
+            Intervention = longRest && before.Intervention is { } intervention
+                ? intervention with { NeedsLongRest = false } : before.Intervention,
+            ClericResistance = longRest ? null : before.ClericResistance,
+            ForgeBlessedItem = longRest ? null : before.ForgeBlessedItem,
+            ElfPrescientRoll = null,
+            CreatedSlots = longRest ? null : before.CreatedSlots,
+            BlessedWeapon = longRest ? null : before.BlessedWeapon,
+            OraclePremonition = longRest && NativeArchetype is (AdvancedClericArchetypes.Oracle, >= 8) ? Random.Shared.Next(1, 21) : before.OraclePremonition,
+            ClericPremonition = longRest ? null : before.ClericPremonition,
+            HitPoints = longRest ? MaxHp : before.HitPoints,
+            SpentHitDice = longRest ? RestRules.RecoverHitDice(Sheet, before) : before.SpentHitDice,
+            TemporaryHp = longRest ? 0 : before.TemporaryHp,
+            Effects = before.Effects
+                .Where(effect => effect.Name == TransformationRules.TruePolymorph && effect.Rounds == 0 ||
+                    effect.Name == TransformationRules.WildShape && (effect.Rounds == 0 || effect.Rounds > (longRest ? 4800 : 600)))
+                .Select(effect => effect.Rounds == 0 ? effect : effect with { Rounds = effect.Rounds - (longRest ? 4800 : 600) })
+                .ToArray(),
+            InCombat = false,
+            TurnActive = false,
+            ActionUsed = false,
+            BonusUsed = false,
+            ReactionUsed = false,
+            AttacksRemaining = 0,
+            BonusSpellCast = false,
+            OtherLeveledSpellCast = false,
+            AttackCantripUsed = false,
+            HasteActionUsed = false,
+            AttacksMade = 0,
+            DivineStrikeUsed = false,
+            Round = 0
+        };
+        var benefits = RestBenefits(before, after, longRest);
+        if (!await Commit(after, longRest ? "Long rest completed." : "Short rest completed."))
+            return;
+
+        openMenu = null;
+        longRestCompleted = longRest;
+        arcaneRecoveryBudget = !longRest && Wizard is { } wizard && before.Uses.GetValueOrDefault(RecoveryKey) == 0 ? (wizard.Level + 1) / 2 : 0;
+        forgeItem = "";
+        gentleHealer = rolledHitDie = false;
+        selectedHitDie = NextAvailableHitDie(after);
+        physicalHitDie = 0;
+        hitDieMessage = "";
+        restBenefits = benefits;
+    }
+
+    private string[] RestBenefits(PlayState before, PlayState after, bool longRest)
+    {
+        var benefits = new List<string>();
+        if (longRest)
+        {
+            benefits.Add(after.HitPoints > before.HitPoints
+                ? $"Recovered {after.HitPoints - before.HitPoints} HP. You’re at {after.HitPoints}/{MaxHp} HP."
+                : $"HP is already full ({MaxHp}).");
+            var remainingDice = RestRules.HitDice(Sheet, after).ToDictionary(pool => pool.Sides);
+            var recovered = RestRules.HitDice(Sheet, before)
+                .Select(pool => (pool.Sides, Count: pool.Spent - remainingDice[pool.Sides].Spent))
+                .Where(pool => pool.Count > 0).Select(pool => $"{pool.Count}d{pool.Sides}").ToArray();
+            if (recovered.Length > 0)
+                benefits.Add($"Recovered Hit Dice · {string.Join(", ", recovered)}.");
+            if (before.TemporaryHp > 0)
+                benefits.Add("Temporary HP cleared.");
+        }
+        else
+        {
+            benefits.Add("You can spend available Hit Dice to recover HP.");
+        }
+
+        foreach (var (key, spent) in before.Uses)
+        {
+            if (spent <= 0 || after.Uses.ContainsKey(key) || key.StartsWith("surge-turn:", StringComparison.Ordinal))
+                continue;
+            var name = key.Split(':', 2) switch
+            {
+                ["slot", var level] => $"Level {level} spell slots",
+                ["pact", var level] => $"Level {level} Pact Magic slots",
+                ["tracked", var resource] => resource,
+                ["pact-points"] => "Pact points",
+                _ => key
+            };
+            benefits.Add($"{name} · {spent} restored.");
+        }
+        if (longRest && before.Intervention is { NeedsLongRest: true })
+            benefits.Add("Divine Intervention is available again.");
+        if (before.Effects.Length > 0)
+            benefits.Add($"Effects ended · {string.Join(", ", before.Effects.Select(effect => effect.Name))}.");
+        return benefits.ToArray();
+    }
+
+    private int NextAvailableHitDie(PlayState play) =>
+        RestRules.HitDice(Sheet, play).FirstOrDefault(pool => pool.Available > 0)?.Sides ?? 0;
+
+    private void ResetPhysicalHitDie() => physicalHitDie = 0;
+
+    private Task RollHitDie() => selectedHitDie > 0
+        ? SpendHitDie(Random.Shared.Next(1, selectedHitDie + 1)) : Task.CompletedTask;
+
+    private async Task SpendHitDie(int roll)
+    {
+        if (Busy || restBenefits is null || longRestCompleted || gentleHealer)
+            return;
+        var before = State;
+        var sides = selectedHitDie;
+        if (RestRules.SpendHitDie(Stats, before, sides, roll) is not { } after)
+            return;
+        var message = $"Rolled {roll} on a d{sides}. Recovered {after.HitPoints - before.HitPoints} HP.";
+        if (!await Commit(after, message))
+        {
+            hitDieMessage = status;
+            return;
+        }
+
+        rolledHitDie = true;
+        hitDieMessage = message;
+        if (!RestRules.HitDice(Sheet, after).Any(pool => pool.Sides == sides && pool.Available > 0))
+            selectedHitDie = NextAvailableHitDie(after);
+        physicalHitDie = 0;
+    }
+
+    private async Task FinishRest(bool prepare)
+    {
+        restBenefits = null;
+        if (prepare && CanPrepareAfterRest)
+            await OnPrepareAfterRest.InvokeAsync();
+    }
+
+    private IEnumerable<(int Level, int Count, string Key)> Slots() => PlayRules.AvailableSpellSlots(Sheet, State);
+
+    private IEnumerable<string> Resources()
+    {
+        foreach (var (level, count, key) in Slots())
+            yield return $"{(key.StartsWith("pact:") ? "Pact" : "Level")} {level}: {Math.Max(0, count - Uses(key))}/{count}";
+        if (Sheet.Advanced && ClassLevel("Warlock") is var warlock && warlock > 0)
+            yield return $"Pact points: {Math.Max(0, PlayRules.AdvancedPactPoints[warlock] - Uses("pact-points"))}/{PlayRules.AdvancedPactPoints[warlock]}";
+        if (SupplementalDomain is (SupplementalClericDomains.Order, >= 6))
+        {
+            var uses = Math.Max(1, ReviewRules.Modifier(Stats, Ability.Wisdom));
+            yield return $"{SupplementalClericDomains.Embodiment}: {Math.Max(0, uses - Uses(SupplementalClericDomains.Embodiment))}/{uses}";
+        }
+        foreach (var move in Timings.SelectMany(Actions).Concat(FeatureMoves().Where(entry => entry.Timing == PhbDomainRules.Trigger).Select(entry => entry.Move))
+                     .Where(m => m.Kind == "resource").DistinctBy(m => m.Key))
+            yield return $"{move.Key}: {Math.Max(0, move.Limit - Uses(move.Key))}/{move.Limit}";
+    }
+
+    private IEnumerable<(string Timing, Move Move)> FeatureMoves()
+    {
+        if (DruidLevel >= 2)
+        {
+            var rounds = Sheet.Advanced ? DruidLevel >= 20 ? 0 : DruidLevel * 600 : DruidLevel / 2 * 600;
+            yield return (Skinchanger || DruidArchetype == "Circle of the Moon" ? Bonus : Action,
+                new("Wild Shape", Key: TransformationRules.WildShape, Limit: WildShapeLimit,
+                    Effect: new(TransformationRules.WildShape, rounds, AffectsSelf: true, AdvancedVersion: Sheet.Advanced),
+                    FeatureActivation: true, Instruction: "Enter your creature’s stat block under Current Status Effects."));
+            if (PlayRules.HasSelfEffect(State, TransformationRules.WildShape))
+                yield return (Bonus, new("Revert Wild Shape", FeatureActivation: true, EndEffect: TransformationRules.WildShape));
+        }
+        foreach (var name in EquipmentItems.EquippedNames(Character))
+        {
+            if (EquipmentItems.Find(Sheet, name)?.Activation is not { } activation || !EquipmentItems.IsAttuned(Character, name))
+                continue;
+            var timing = activation.Timing switch
+            {
+                ItemActivationTiming.BonusAction => Bonus,
+                ItemActivationTiming.Reaction => Reaction,
+                _ => Action
+            };
+            yield return (timing, new($"Activate {name}", "item-activation",
+                activation.Charges > 0 ? EquipmentItems.ChargeKey(name) : "", activation.Charges,
+                Effect: activation.Rounds > 0 ? new(name, activation.Rounds, AffectsSelf: false, Summary: activation.Effect) : null,
+                FeatureActivation: true, Instruction: activation.Effect));
+        }
+
+        if (ArtificerSorcererRules.Artificer(Sheet, State) is { } specialist)
+        {
+            if (specialist is { Level: >= 3, Archetype: "Battle Smith" })
+                yield return (Bonus, new("Command Steel Defender", FeatureActivation: true,
+                    Instruction: "Your defender takes the commanded action on its turn, immediately after yours."));
+            if (specialist is { Level: >= 9, Archetype: "Battle Smith" })
+                yield return (PhbDomainRules.Trigger, new("Arcane Jolt", "resource", "Arcane Jolt",
+                    Math.Max(1, ReviewRules.Modifier(Stats, Ability.Intelligence)), FeatureActivation: true,
+                    Instruction: $"On an eligible hit, roll {(specialist.Level >= 15 ? 4 : 2)}d6 force damage or healing. Once per turn."));
+            if (specialist is { Level: >= 9, Archetype: "Alchemist" })
+                yield return (Action, new("Lesser Restoration · Restorative Reagents", "spell", "Restorative Reagents",
+                    Math.Max(1, ReviewRules.Modifier(Stats, Ability.Intelligence)), 2, FeatureActivation: true,
+                    Instruction: "Use alchemist’s supplies. No spell slot required."));
+            if (specialist is { Level: >= 15, Archetype: "Alchemist" })
+            {
+                yield return (Action, new("Heal · Chemical Mastery", "spell", "Chemical Mastery: Heal", 1, 6, FeatureActivation: true,
+                    Instruction: "Cast through alchemist’s supplies without a slot or material components."));
+                yield return (Action, new("Greater Restoration · Chemical Mastery", "spell", "Chemical Mastery: Greater Restoration", 1, 5, FeatureActivation: true,
+                    Instruction: "Cast through alchemist’s supplies without a slot or material components."));
+            }
+        }
+        if (ArtificerSorcererRules.Artificer(Sheet, State) is { Level: >= 7 })
+        {
+            var intelligence = Math.Max(1, ReviewRules.Modifier(Stats, Ability.Intelligence));
+            yield return (Reaction, new("Flash of Genius", "resource", "Flash of Genius", intelligence, FeatureActivation: true,
+                Instruction: $"Add {ReviewRules.Signed(ReviewRules.Modifier(Stats, Ability.Intelligence))} to an eligible check or saving throw."));
+        }
+        if (ArtificerSorcererRules.Sorcerer(Sheet, State) is { } sorcerer)
+        {
+            if (sorcerer.Archetype == "Divine Soul")
+                yield return (PhbDomainRules.Trigger, new("Favored by the Gods", "resource", "Favored by the Gods", 1, FeatureActivation: true,
+                    Instruction: "Add 2d4 to the failed save or missed attack."));
+            if (sorcerer.Archetype == "Clockwork Soul")
+                yield return (Reaction, new("Restore Balance", "resource", "Restore Balance", ReviewRules.Proficiency(Sheet), FeatureActivation: true,
+                    Instruction: "Cancel advantage or disadvantage on the triggering roll."));
+            if (sorcerer is { Archetype: "Wild Magic", Level: >= 6 })
+                yield return (Reaction, new("Bend Luck", "resource", SorceryKey, SorceryMaximum, Cost: 2, FeatureActivation: true,
+                    Instruction: "Add or subtract 1d4 from the triggering roll."));
+        }
+        if (Sheet.Advanced && Sheet.Origin == "Elf" && ReviewRules.Feature(Sheet, "Heritage Gift") == "Prescient Vision")
+        {
+            if (State.ElfPrescientRoll is { } future)
+                yield return (Reaction, new($"Use Glance the Future · {future}", "elf-future-use", FeatureActivation: true,
+                    Instruction: "Replace the eligible creature’s final d20 result."));
+            else
+                yield return (Bonus, new("Glance the Future", "elf-future-roll", "Glance the Future", 1, FeatureActivation: true));
+        }
+        if (Sheet.Advanced && Wizard is { Level: >= 15 } && ReviewRules.Feature(Sheet, "Arcane Defenses") == "Mental Discipline")
+            yield return (PhbDomainRules.Trigger, new("Mental Discipline", "resource", "Mental Discipline", 1, FeatureActivation: true,
+                Instruction: "Turn a failed Intelligence, Wisdom, or Charisma save into a success."));
+        if (Sheet.Origin == "Elf (Eladrin)")
+            yield return (Bonus, new(ElfBladesingerRules.FeyStep, "resource", ElfBladesingerRules.FeyStep, 1, FeatureActivation: true,
+                Instruction: $"Teleport up to 30 feet to a visible unoccupied space. {(Sheet.CharacterLevel >= 3 ? ElfBladesingerRules.SeasonEffect(State.EladrinSeason) : "")}{(Sheet.CharacterLevel >= 3 && State.EladrinSeason is "Autumn" or "Winter" ? $" Save DC {8 + ReviewRules.Proficiency(Sheet) + ReviewRules.Modifier(Stats, Ability.Charisma)}." : "")}"));
+        if (Sheet.Origin == RaceSpellRules.ShadarKai)
+            yield return (Bonus, new(RaceSpellRules.RavenQueen, "resource", RaceSpellRules.RavenQueen, 1, FeatureActivation: true,
+                Instruction: "Teleport up to 30 feet to a visible unoccupied space.",
+                Effect: Sheet.CharacterLevel >= 3 ? new(RaceSpellRules.RavenQueen, 0, AffectsSelf: true,
+                    Summary: "Resistance to all damage until the start of your next turn.") : null));
+        const string channel = SubclassFeatureRules.ChannelDivinity;
+        var limit = ClericRules.ChannelUses(ClericLevel);
+        if (limit > 0)
+        {
+            yield return (Action, new("Channel Divinity: Turn Undead", "resource", channel, limit, Effect:
+                new("Turn Undead", 10, Summary: ClericRules.TurnDescription(Sheet, ClericLevel)), FeatureActivation: true));
+            if (ClericRules.Has(Sheet, ClericRules.Command))
+            {
+                yield return (Action, new("Channel Divinity: Command Undead", "resource", channel, limit, Effect:
+                    new("Command Undead", 10, Summary: ClericRules.TurnDescription(Sheet, ClericLevel, command: true)), FeatureActivation: true));
+                if (State.Effects.Any(effect => effect.Name == "Command Undead"))
+                    yield return (Action, new("Issue a command to affected creatures", FeatureActivation: true));
+            }
+        }
+        if (ClericRules.CanIntervene(Sheet, ClericLevel))
+            yield return (Action, new(ClericRules.Intervention, "intervention", FeatureActivation: true));
+        if (Sheet.Advanced && ClericLevel >= 20)
+        {
+            yield return (Action, new("Channel Positive Energy", "resource", channel, limit, FeatureActivation: true,
+                SecondaryUse: "Channel Positive Energy"));
+            yield return (Action, new("Channel Negative Energy", "resource", channel, limit, FeatureActivation: true,
+                SecondaryUse: "Channel Negative Energy"));
+        }
+        if (ClericRules.Has(Sheet, "Ancestral Guidance"))
+            yield return (Action, new("Speak with Dead (Ancestral Guidance)", "resource", "Ancestral Guidance", 1,
+                Effect: new("Speak with Dead", 100, Summary: "Ask up to five questions of the deceased, or address its grave marker or likeness."), FeatureActivation: true));
+        if (ClericRules.Has(Sheet, ClericRules.RighteousPath))
+        {
+            yield return (Action, new("Walk the Righteous Path", "resource", ClericRules.RighteousPath, 1,
+                Effect: new(ClericRules.RighteousPath, 600, AffectsSelf: true,
+                    Summary: "Sense enemies within 60 feet and whether you can avoid them by another route. Use an action to sense traps."), FeatureActivation: true));
+            if (PlayRules.HasSelfEffect(State, ClericRules.RighteousPath))
+                yield return (Action, new("Sense traps (Righteous Path)", FeatureActivation: true));
+        }
+        if (ClericRules.Has(Sheet, "Soothing Words"))
+            yield return (Action, new("Soothing Words", "resource", "Soothing Words", 1, FeatureActivation: true));
+
+        foreach (var grant in SubclassFeatureRules.For(Sheet, State))
+        {
+            var feature = grant.Feature;
+            if (feature.Timing is not { } timing)
+                continue;
+
+            var label = feature.Name switch
+            {
+                SubclassFeatureRules.Bladesong => "Activate Bladesong",
+                SubclassFeatureRules.VigilantBlessing => "Vigilant Blessing (self)",
+                TwilightDomainRules.Sanctuary => "Channel Divinity: Twilight Sanctuary",
+                "Eyes of Night" => "Eyes of Night (share darkvision)",
+                _ => feature.Name
+            };
+            if (feature.Resource == channel && feature.Name != TwilightDomainRules.Sanctuary)
+                label = $"Channel Divinity: {feature.Name}";
+
+            var summary = grant.Summary;
+            if (string.IsNullOrEmpty(summary)) summary = feature.Description;
+            summary = feature.Name switch
+            {
+                "Read Thoughts" or "Charm Animals and Plants" => $"Wisdom save DC {ClericRules.SaveDc(Stats)}. {summary}",
+                "Radiance of the Dawn" => $"Constitution save DC {ClericRules.SaveDc(Stats)}. Radiant damage: 2d10 + {ClericLevel}. {summary}",
+                "Order's Demand" => $"Wisdom save DC {ClericRules.SaveDc(Stats)}. {summary}",
+                SupplementalClericDomains.Bond => $"{ReviewRules.Proficiency(Sheet)} creatures. Bonded creatures must be within {(SupplementalDomain.Level >= 17 ? 60 : 30)} feet of another bonded creature. {summary}",
+                "Protective Bond" => $"Range {(SupplementalDomain.Level >= 17 ? 60 : 30)} feet. {summary}",
+                "Preserve Life" => $"Healing pool: {5 * ClericLevel} HP. {summary}",
+                "Knowledge of the Ages" => $"Temporary proficiency: {knowledgeProficiency}. {summary}",
+                PhbDomainRules.Duplicity when PhbDomain.Level >= 17 => $"Create up to four duplicates. {summary}",
+                _ => summary
+            };
+            var isNative = grant.Source == AdvancedClericArchetypes.Source;
+            if (isNative)
+            {
+                summary = feature.Name switch
+                {
+                    AdvancedClericArchetypes.Better => NativeArchetype.Level >= 8
+                        ? "Negate all damage from the qualifying attack on your ally." : "Halve damage from the qualifying attack on your ally.",
+                    "Aural Oracle" or "All Powerful Oracle" => $"Wisdom save DC {ClericRules.SaveDc(Stats)}. {feature.Description}",
+                    AdvancedClericArchetypes.Stars => $"Constitution save DC {ClericRules.SaveDc(Stats)}. {feature.Description}",
+                    _ => feature.Description
+                };
+            }
+            var rounds = feature.Name switch
+            {
+                PhbDomainRules.Cloak or SupplementalClericDomains.Eyes or "Path to the Grave" or "Order's Demand" when !State.TurnActive => 1,
+                "Visions of the Past" => Sheet.Scores[(int)Ability.Wisdom] * 10,
+                "Protective Bond" => 1,
+                "All Powerful Oracle" => Math.Max(0, ReviewRules.Modifier(Stats, Ability.Wisdom)) * 10,
+                _ => feature.Rounds
+            };
+            var effect = new ActiveEffect(feature.Name == "Protective Bond" ? "Protective Bond transfer" : feature.Name, rounds, Concentration: feature.Name is PhbDomainRules.Duplicity or "Visions of the Past",
+                AffectsSelf: feature.Self || feature.Name == "Protective Bond", Summary: summary,
+                GrantedProficiency: feature.Name == "Knowledge of the Ages" ? knowledgeProficiency : null);
+
+            if (feature.Name == AdvancedClericArchetypes.Fate)
+            {
+                yield return (timing, new("Unfickle Fate (self)", "resource", feature.Resource!, grant.Limit(Sheet),
+                    Effect: effect, FeatureActivation: true));
+                yield return (timing, new("Unfickle Fate (ally)", "resource", feature.Resource!, grant.Limit(Sheet),
+                    Effect: effect with { AffectsSelf = false }, FeatureActivation: true));
+                continue;
+            }
+            if (feature.Name == AdvancedClericArchetypes.Flash)
+            {
+                var range = NativeArchetype.Level >= 6 ? "within 30 feet" : "within reach";
+                yield return (timing, new("Flash Fight (foe)", "resource", feature.Resource!, grant.Limit(Sheet), FeatureActivation: true,
+                    Effect: effect with { AffectsSelf = false, Summary = $"Choose a foe {range}. Attacks against it have advantage until the start of your next turn." }));
+                yield return (timing, new("Flash Fight (ally)", "resource", feature.Resource!, grant.Limit(Sheet), FeatureActivation: true,
+                    Effect: effect with { AffectsSelf = false, Summary = $"Choose an ally {range}. Attacks against them have disadvantage until the start of your next turn." }));
+                continue;
+            }
+            if (feature.Name == "Radiant Burst")
+            {
+                const string light = "Dispels magical darkness within 30 feet.";
+                var save = $"Constitution save DC {ClericRules.SaveDc(Stats)}.";
+                yield return (timing, new("Channel Divinity: Radiant Burst (blind)", "resource", feature.Resource!, grant.Limit(Sheet), FeatureActivation: true,
+                    Effect: new("Radiant Burst", 10, Summary: $"{light} Enemies within 30 feet are blinded on a failed save and may repeat it at the end of each turn. {save}")));
+                yield return (timing, new("Channel Divinity: Radiant Burst (damage)", "resource", feature.Resource!, grant.Limit(Sheet), FeatureActivation: true,
+                    Instruction: $"{light} 2d10 + {ClericLevel} radiant damage, half on success. {save}"));
+                continue;
+            }
+            if (feature.Name == AdvancedClericArchetypes.Stars)
+            {
+                const string flare = "Summon the Stars (radiant burst)";
+                var first = Uses(flare) == 0;
+                yield return (timing, new(label, "resource", feature.Resource!, grant.Limit(Sheet),
+                    Effect: first ? effect : effect with { Summary = $"Constitution save DC {ClericRules.SaveDc(Stats)}. The light can blind creatures. The radiant burst already triggered this long rest." },
+                    FeatureActivation: true, SecondaryUse: first ? flare : null));
+                continue;
+            }
+            if (feature.Name == "Boon of the Protector")
+            {
+                foreach (var attack in ReviewRules.EquippedAttacks(Character).Where(attack => !ReviewRules.IsRangedWeapon(Sheet, attack.Name)))
+                    yield return (timing, new($"Boon of the Protector · {attack.Name} ({ReviewRules.Signed(attack.Bonus)}, {attack.Damage})",
+                        FeatureActivation: true, MeleeAttack: true, Instruction: summary));
+                yield return (timing, new("Boon of the Protector · Unarmed strike", FeatureActivation: true, MeleeAttack: true, Instruction: summary));
+                continue;
+            }
+            if (feature.Name == SupplementalClericDomains.Bond)
+            {
+                yield return (timing, new("Emboldening Bond (include self)", "resource", feature.Resource!,
+                    grant.Limit(Sheet), Effect: effect, FeatureActivation: true));
+                yield return (timing, new("Emboldening Bond (allies only)", "resource", feature.Resource!,
+                    grant.Limit(Sheet), Effect: effect with { AffectsSelf = false }, FeatureActivation: true));
+                continue;
+            }
+            if (feature.Name == SupplementalClericDomains.Keeper)
+            {
+                yield return (timing, new("Keeper of Souls (self)", "keeper-self", feature.Resource!, 1, FeatureActivation: true));
+                yield return (timing, new("Keeper of Souls (ally)", "keeper-ally", feature.Resource!, 1, FeatureActivation: true));
+                continue;
+            }
+            if (feature.Name == "Wrath of the Storm")
+            {
+                foreach (var type in new[] { "Lightning", "Thunder" })
+                    yield return (timing, new($"{feature.Name} · {type}", "resource", feature.Resource!, grant.Limit(Sheet),
+                        FeatureActivation: true, Instruction: $"Dexterity save DC {ClericRules.SaveDc(Stats)} against 2d8 {type.ToLowerInvariant()} damage (half on success)."));
+                continue;
+            }
+            if (feature.Name == PhbDomainRules.WarPriest)
+            {
+                foreach (var attack in TransformationRules.CanUseEquipment(State) ? ReviewRules.EquippedAttacks(Character) : [])
+                    yield return (timing, new($"{feature.Name} · {attack.Name} ({ReviewRules.Signed(attack.Bonus)}, {attack.Damage})",
+                        "resource", feature.Resource!, grant.Limit(Sheet), FeatureActivation: true, Instruction: feature.Description));
+                yield return (timing, new($"{feature.Name} · Unarmed strike", "resource", feature.Resource!, grant.Limit(Sheet),
+                    FeatureActivation: true, Instruction: feature.Description));
+                continue;
+            }
+            yield return (timing, new(label, feature.Resource is null ? "general" : "resource",
+                feature.Resource ?? "", grant.Limit(Sheet),
+                Effect: rounds > 0 || feature.Name == SubclassFeatureRules.VigilantBlessing ? effect : null,
+                FeatureActivation: true, Instruction: grant.Source is PhbDomainRules.Source or ArcanaDomainRules.Source or SupplementalClericDomains.Xanathar or SupplementalClericDomains.Tasha or AdvancedClericArchetypes.Source ? summary : null));
+            if (feature.Name == SubclassFeatureRules.VigilantBlessing)
+                yield return (timing, new("Vigilant Blessing (ally)", Effect: effect with { AffectsSelf = false }, FeatureActivation: true));
+            if (feature.Name == "Eyes of Night" && Uses(feature.Name) >= grant.Limit(Sheet))
+                foreach (var (level, count, key) in Slots())
+                    yield return (timing, new($"{label} · {key}", Key: key, Limit: count, Effect: effect, FeatureActivation: true));
+        }
+        if (PhbDomain is (PhbDomainRules.Trickery, _) && PlayRules.HasSelfEffect(State, PhbDomainRules.Duplicity))
+            yield return (Bonus, new("Move duplicate(s)", FeatureActivation: true,
+                Instruction: "Move your duplicate up to 30 feet to a visible space within 120 feet. Improved Duplicity lets you move any number."));
+        if (PhbDomain is (PhbDomainRules.Light, _) && PlayRules.HasSelfEffect(State, "Corona of Light"))
+            yield return (Action, new("Dismiss Corona of Light", FeatureActivation: true, EndEffect: "Corona of Light"));
+        if (PhbDomain is (PhbDomainRules.Knowledge, _) && State.Effects.Any(effect => effect.Name == "Read Thoughts"))
+            yield return (Action, new("Suggest to the target of Read Thoughts", FeatureActivation: true, EndEffect: "Read Thoughts",
+                Effect: new("Suggestion", 4800, Concentration: true, Summary: "The target of Read Thoughts automatically fails its saving throw.")));
+        if (PhbDomain is (PhbDomainRules.Light, >= 6))
+            yield return (Reaction, new("Warding Flare (protect another creature)", "resource", "Warding Flare",
+                Math.Max(1, ReviewRules.Modifier(Stats, Ability.Wisdom)), FeatureActivation: true,
+                Instruction: "Impose disadvantage on a visible attacker's roll within 30 feet before the result is announced."));
+    }
+
+    private IEnumerable<Move> Actions(string timing)
+    {
+        foreach (var (featureTiming, move) in FeatureMoves())
+            if (featureTiming == timing)
+                yield return move;
+        if (timing == Action)
+        {
+            var gear = GearState.From(Character);
+            if (CurrentPreset is { } preset)
+            {
+                foreach (var attack in preset.Attacks)
+                    yield return new($"Attack · {attack.Name} ({ReviewRules.Signed(attack.Bonus)}, {attack.Damage})",
+                        "form-attack", Instruction: attack.Reach, MeleeAttack: attack.Reach.StartsWith("reach ", StringComparison.Ordinal));
+                if (preset.Multiattack is { } multiattack)
+                    yield return new("Multiattack", "form-attack", Instruction: multiattack);
+            }
+            else if (CurrentForm?.Form is { Attack.Length: > 0 } form)
+                yield return new($"Attack · {form.Attack} ({ReviewRules.Signed(form.AttackBonus)}, {form.Damage})", "form-attack");
+            if (CurrentForm is null && AlterSelfAttack() is { } natural)
+                yield return new($"Attack · {natural}", "attack", MeleeAttack: true);
+            foreach (var attack in TransformationRules.CanUseEquipment(State) ? ReviewRules.EquippedAttacks(Character) : [])
+                yield return new($"Attack · {attack.Name} ({ReviewRules.Signed(attack.Bonus)}, {attack.Damage})", "attack", TwoHandedAttack: gear.TwoHanded && attack.Name == gear.Right,
+                    MeleeAttack: !ReviewRules.IsRangedWeapon(Sheet, attack.Name));
+            if (CurrentForm is null)
+                yield return new("Attack · Unarmed strike", "attack", MeleeAttack: true);
+            yield return new("Dash");
+            yield return new("Disengage");
+            yield return new("Dodge");
+            yield return new("Help");
+            foreach (var item in Sheet.Equipment.Items.Where(name => GearRules.IsConsumable(Character, name)).GroupBy(name => name))
+                yield return new($"Use {item.Key} · {item.Count()} left", Item: item.Key);
+            yield return new("Use a non-consumable item");
+        }
+        else if (timing == Bonus)
+        {
+            var rageLevel = Sheet.Advanced ? ClassLevel("Berserker") : ClassLevel("Barbarian");
+            if (rageLevel > 0)
+                yield return new("Rage", "resource", "Rage", rageLevel >= 20 ? int.MaxValue :
+                    rageLevel >= (Sheet.Advanced ? 16 : 17) ? 6 : rageLevel >= 12 ? 5 : rageLevel >= 6 ? 4 : rageLevel >= 3 ? 3 : 2);
+            if (!Sheet.Advanced && ClassLevel("Fighter") > 0)
+                yield return new("Second Wind", "resource", "Second Wind", 1);
+            if (ClassLevel("Rogue") >= 2)
+                foreach (var name in new[] { "Cunning Action · Dash", "Cunning Action · Disengage", "Cunning Action · Hide" })
+                    yield return new(name);
+            yield return new("Other bonus action");
+        }
+        else
+        {
+            yield return new("Opportunity attack");
+            yield return new("Other reaction");
+        }
+
+        foreach (var resource in TrackedResources.Where(resource => resource.Timing == timing))
+            yield return new($"{resource.Name} · {Remaining(resource)}/{Limit(resource)}", "tracked", ResourceKey(resource), Limit(resource));
+
+        foreach (var spell in SpellMoves(timing))
+            yield return spell;
+        if (timing == Action && !Sheet.Advanced && ClassLevel("Fighter") >= 2)
+            yield return new("Action Surge", "resource", "Action Surge", ClassLevel("Fighter") >= 17 ? 2 : 1);
+    }
+    private IEnumerable<Move> SpellMoves(string timing)
+    {
+        var outside = timing == ExplorationCasting;
+        if (outside || timing == Action)
+            foreach (var grant in ElfBladesingerRules.DrowSpells(Sheet.Origin, Sheet.CharacterLevel))
+            {
+                var info = SpellDetails.For(grant.Name, null, Sheet.Advanced, PlayRules.Books(Sheet));
+                yield return new($"{grant.Name} · Drow Magic", "spell", grant.Level == 0 ? "" : $"Drow Magic: {grant.Name}", 1, grant.Level,
+                    Effect: SpellStatusRules.FromSpell(grant.Name, info, Sheet.Advanced),
+                    CastingTime: $"1 action · Charisma DC {8 + ReviewRules.Proficiency(Sheet) + ReviewRules.Modifier(Stats, Ability.Charisma)} · no slot",
+                    RacialSpell: true, Instruction: "Cast through Drow Magic without a spell slot.");
+            }
+        if (outside)
+            foreach (var (castTiming, cast) in FeatureMoves().Where(entry => entry.Move.Kind == "spell"))
+                yield return cast with { CastingTime = castTiming == Action ? "1 action · no slot" : castTiming };
+        if (outside || timing == Action)
+            foreach (var grant in RaceSpells)
+                yield return new($"{grant.Label} · Duergar Magic", "spell", grant.Resource, 1, grant.SpellLevel,
+                    Effect: grant.Effect, CastingTime: "1 action · no slot", RacialSpell: true);
+        var domainSpells = RitualCastingRules.GrantedSpells(Sheet, State);
+        var castable = Sheet.Magic.Cantrips.Concat(Sheet.Magic.Prepared).Concat(Sheet.Magic.Known)
+            .Concat(domainSpells).Concat(FeatSpellRules.SlotSpells(Sheet, State))
+            .Concat(Sheet.Magic.AlwaysPrepared.Concat(Sheet.Magic.GrantedSpells)
+                .Except(domainSpells.Select(spell => spell.Name))
+                .Select(name => new ReviewSpell(name, SpellDetails.LevelFor(name, Sheet.Advanced, PlayRules.Books(Sheet)) ?? -1)))
+            .Where(spell => spell.Level >= 0).DistinctBy(spell => spell.Name).ToArray();
+        var ritualOnly = outside ? RitualCastingRules.ExtraCandidates(Sheet, State, customSpells) : [];
+        var featSpells = FeatSpellRules.FreeSpells(Sheet);
+        var spells = castable.Concat(ritualOnly).Concat(featSpells.Select(grant => grant.Spell)).DistinctBy(spell => spell.Name).OrderBy(spell => spell.Level).ThenBy(spell => spell.Name);
+        foreach (var spell in spells)
+        {
+            var info = customSpells.FirstOrDefault(custom => custom.Name == spell.Name)?.ToInfo()
+                ?? SpellDetails.For(spell.Name, null, Sheet.Advanced, PlayRules.Books(Sheet));
+            if (CurrentForm is { Name: TransformationRules.WildShape, AdvancedVersion: true } &&
+                !info.Benefits.Any(fact => fact.StartsWith("Range:", StringComparison.OrdinalIgnoreCase) &&
+                    (fact.Contains("Self", StringComparison.OrdinalIgnoreCase) || fact.Contains("Touch", StringComparison.OrdinalIgnoreCase))))
+                continue;
+            var castTime = info.Benefits.FirstOrDefault(fact => fact.StartsWith("Casting Time:", StringComparison.OrdinalIgnoreCase));
+            if (castTime is null)
+                continue;
+            var spellTiming = castTime.Contains("bonus action", StringComparison.OrdinalIgnoreCase) ? Bonus
+                : castTime.Contains("reaction", StringComparison.OrdinalIgnoreCase) ? Reaction
+                : castTime.StartsWith("Casting Time: 1 action", StringComparison.OrdinalIgnoreCase) ? Action : "";
+            var graveCantrip = SupplementalDomain.Name == SupplementalClericDomains.Grave && spell.Name == "Spare the Dying";
+            var effect = SpellStatusRules.FromSpell(spell.Name, info, Sheet.Advanced);
+            var meleeSpell = info.Description.Contains("melee spell attack", StringComparison.OrdinalIgnoreCase) ||
+                info.Benefits.Any(fact => fact.Contains("melee spell attack", StringComparison.OrdinalIgnoreCase));
+            if (graveCantrip && timing == Bonus && spellTiming != Bonus)
+                yield return new("Spare the Dying · Circle of Mortality (30 ft.)", "spell", SpellLevel: 0, Effect: effect);
+            if (SupplementalDomain is (SupplementalClericDomains.Order, >= 6) && timing == Bonus && spellTiming == Action &&
+                spell.Level > 0 && SupplementalClericDomains.IsEnchantment(spell.Name))
+                foreach (var (level, count, key) in Slots().Where(slot => slot.Level >= spell.Level))
+                    yield return new($"{spell.Name} · Embodiment of the Law · slot {level}", "spell", key, count, spell.Level, Effect: effect,
+                        SecondaryUse: SupplementalClericDomains.Embodiment, SecondaryLimit: Math.Max(1, ReviewRules.Modifier(Stats, Ability.Wisdom)));
+            if (outside && spell.Level > 0 && castTime.Contains("(ritual)", StringComparison.OrdinalIgnoreCase) &&
+                RitualCastingRules.CanCast(Sheet, State, spell, domainSpells, customSpells))
+                yield return new($"{spell.Name} · ritual", "spell", SpellLevel: spell.Level, Effect: effect,
+                    CastingTime: $"{castTime["Casting Time:".Length..].Trim()} + {(ReviewRules.Feature(Sheet, "Scholarly Excellence") == "Ritual Efficiency" ? 1 : 10)} minutes · no slot");
+            if ((outside || timing == Bonus) && spell.Level == 0 &&
+                ReviewRules.Feature(Sheet, "Scholarly Excellence") == "Rote Memorization" &&
+                ReviewRules.Feature(Sheet, "Rote Memorization cantrip") == spell.Name)
+                yield return new($"{spell.Name} · Rote Memorization", "spell", "Rote Memorization", ReviewRules.Proficiency(Sheet), 0,
+                    Effect: effect, CastingTime: "1 bonus action");
+            if (outside || spellTiming == timing)
+                foreach (var grant in featSpells.Where(grant => grant.Spell.Name == spell.Name))
+                    yield return new($"{spell.Name} · {grant.Feat}", "spell", $"feat-spell:{grant.Feat}:{spell.Name}", 1, spell.Level,
+                        Effect: effect, MeleeAttack: meleeSpell, CastingTime: outside ? castTime["Casting Time:".Length..].Trim() : null);
+            if (!castable.Any(candidate => candidate.Name == spell.Name))
+                continue;
+            var canIntensifySignature = !outside && timing == Bonus && spellTiming == Action && Sheet.Advanced && Wizard is { Level: >= 19 } a5eWizard &&
+                ElfBladesingerRules.WizardChoices(true, a5eWizard.Level).Any(choice => ReviewRules.Feature(Sheet, choice) == spell.Name);
+            if (canIntensifySignature)
+                yield return new($"{spell.Name} · Signature Spell", "spell", $"Wizard signature:{spell.Name}", 1, spell.Level,
+                    Effect: effect, MeleeAttack: meleeSpell);
+            if (!outside && spellTiming != timing)
+                continue;
+            var casting = outside ? castTime["Casting Time:".Length..].Trim() : null;
+            if (Wizard is { } wizard && spell.Level > 0)
+            {
+                var features = ElfBladesingerRules.WizardChoices(Sheet.Advanced, wizard.Level)
+                    .Where(choice => ReviewRules.Feature(Sheet, choice) == spell.Name).ToArray();
+                if (features.Any(choice => choice.StartsWith("Signature Spell", StringComparison.Ordinal)))
+                    yield return new($"{spell.Name} · Signature Spell", "spell", $"Wizard signature:{spell.Name}", 1, spell.Level,
+                        Effect: effect, MeleeAttack: meleeSpell, CastingTime: casting);
+                if ((features.Any(choice => choice.StartsWith("Spell Mastery", StringComparison.Ordinal)) || Sheet.Advanced && wizard.Level >= 20 && spell.Level == 1) &&
+                    (Sheet.Magic.Prepared.Any(prepared => prepared.Name == spell.Name) || Sheet.Magic.AlwaysPrepared.Contains(spell.Name)) && Sheet.Magic.Spellbook.Any(known => known.Name == spell.Name))
+                    yield return new($"{spell.Name} · {(Sheet.Advanced ? "True Magician" : "Spell Mastery")}", "spell",
+                        SpellLevel: spell.Level, Effect: effect, MeleeAttack: meleeSpell, CastingTime: casting);
+            }
+            if (spell.Level > 0 && ArtificerSorcererRules.Sorcerer(Sheet, State) is { Archetype: "Aberrant Mind", Level: >= 6 } psion &&
+                ArtificerSorcererRules.GrantedSpells(psion.Archetype, psion.Level, Sheet.Advanced).Any(grant => grant.Name == spell.Name))
+                yield return new($"{spell.Name} · Psionic Sorcery", "spell", SorceryKey, SorceryMaximum, spell.Level,
+                    Cost: spell.Level, Effect: effect, MeleeAttack: meleeSpell, CastingTime: casting);
+            if (spell.Level > 0 && spell.Name == "Darkness" &&
+                ArtificerSorcererRules.Sorcerer(Sheet, State) is { Archetype: "Shadow Magic", Level: >= 3 })
+                yield return new("Darkness · Eyes of the Dark", "spell", SorceryKey, SorceryMaximum, spell.Level, Cost: 2, Effect: effect,
+                    Instruction: "You can see through this darkness.", CastingTime: casting);
+            if (!Sheet.Advanced && spell.Level is >= 6 and <= 9 && ClassLevel("Warlock") >= spell.Level * 2 - 1 &&
+                (ReviewRules.Feature(Sheet, $"Mystic Arcanum {spell.Level}") == spell.Name ||
+                 ReviewRules.Feature(Sheet, $"Mystic Arcanum {spell.Level}") is null && State.Classes.Length == 1))
+            {
+                yield return new($"{spell.Name} · Mystic Arcanum", "spell", $"arcanum:{spell.Level}", 1, spell.Level,
+                    Effect: effect, MeleeAttack: meleeSpell, CastingTime: casting);
+                continue;
+            }
+            if (spell.Level == 0)
+            {
+                yield return new(spell.Name, "spell", SpellLevel: 0, Effect: effect, MeleeAttack: meleeSpell, CastingTime: casting);
+                if (timing == Action && SubclassFeatureRules.For(Sheet, State)
+                    .Any(grant => grant.Feature.Name == "Extra Attack" && !grant.SwordCoast))
+                    yield return new($"{spell.Name} · replace one attack", "attack-cantrip", SpellLevel: 0, Effect: effect);
+            }
+            else
+            {
+                foreach (var (level, count, key) in Slots().Where(slot => slot.Level >= spell.Level))
+                    yield return new($"{spell.Name} · {(key.StartsWith("pact:") ? "Pact" : "slot")} {level}",
+                        "spell", key, count, spell.Level, Effect: effect, MeleeAttack: meleeSpell, CastingTime: casting);
+                var warlock = ClassLevel("Warlock");
+                if (Sheet.Advanced && warlock > 0)
+                    for (var level = spell.Level; level <= Math.Min(5, (warlock + 1) / 2); level++)
+                        yield return new($"{spell.Name} · level {level} ({PactCosts[level]} pact points)",
+                            "spell", "pact-points", PlayRules.AdvancedPactPoints[warlock], spell.Level, PactCosts[level], effect, CastingTime: casting);
+            }
+        }
+    }
+
+
+    private bool CanUse(string timing, Move move)
+    {
+        if (move.RacialSpell && (inDirectSunlight && Sheet.Origin == RaceSpellRules.Duergar || State.HitPoints <= 0))
+            return false;
+        if (CurrentForm is { } form)
+        {
+            if (!TransformationRules.CanUseEquipment(State) && (move.Item is not null || move.Kind == "item-activation" || move.Label == "Use a non-consumable item"))
+                return false;
+            if (TransformationRules.ReplacesFeatures(form) && (move.FeatureActivation || move.SpellLevel >= 0))
+                return false;
+            if (form.Name == TransformationRules.WildShape && form.AdvancedVersion != true && DruidLevel < 18 && move.SpellLevel >= 0)
+                return false;
+        }
+        if (PlayRules.HasSelfEffect(State, TransformationRules.GaseousForm) &&
+            (move.SpellLevel >= 0 || move.MeleeAttack || Category(move) is "Attack" or "Items" || move.FeatureActivation))
+            return false;
+        var outsideCast = timing == ExplorationCasting;
+        if (outsideCast)
+            return !State.InCombat && State.HitPoints > 0 && !PlayRules.IsLethargic(State) &&
+                !State.Effects.Any(effect => effect.Name == "Rage") &&
+                (move.Key.Length == 0 || Uses(move.Key) + move.Cost <= move.Limit);
+
+        if (PlayRules.IsLethargic(State) || (timing is not (Reaction or PhbDomainRules.Trigger) && !State.TurnActive && (State.InCombat || !move.FeatureActivation)) ||
+            (move.FeatureActivation && State.HitPoints <= 0))
+            return false;
+        if (timing == Reaction && PlayRules.HasSelfEffect(State, "Shocking Grasp"))
+            return false;
+        if (State.InCombat && PlayRules.IsSlowed(State) &&
+            (timing == Reaction || timing == Action && State.BonusUsed || timing == Bonus && (State.ActionUsed || State.HasteActionUsed) ||
+            move.Kind is "attack" or "form-attack" or "attack-cantrip" && State.AttacksMade > 0))
+            return false;
+        if (move.Effect?.Name == SubclassFeatureRules.Bladesong &&
+            (!SubclassFeatureRules.AllowsBladesong(Character) || PlayRules.HasSelfEffect(State, SubclassFeatureRules.Bladesong)))
+            return false;
+        if (move.SpellLevel >= 0 && State.Effects.Any(effect => effect.Name == "Rage"))
+            return false;
+        if (move.Kind == "intervention" && State.Intervention is { } intervention &&
+            (intervention.NeedsLongRest || intervention.DaysRemaining > 0))
+            return false;
+        if (move.SecondaryUse is { } secondary && Uses(secondary) >= move.SecondaryLimit)
+            return false;
+        if (move.Key.Length > 0 && Uses(move.Key) + move.Cost > move.Limit)
+            return false;
+        if (move.Key == "Action Surge")
+            return State.ActionUsed && State.AttacksRemaining == 0 && Uses($"surge-turn:{State.Round}") == 0;
+        if (move.Kind == "form-attack")
+            return !State.ActionUsed;
+        if (move.Kind == "attack")
+            return !State.ActionUsed || State.AttacksRemaining > 0;
+        if (move.Kind == "attack-cantrip")
+            return (!State.ActionUsed || State.AttacksRemaining > 0) && !State.AttackCantripUsed;
+        if (move.Label == "Channel Divinity: Blessed Proficiency" && !AdvancedClericArchetypes.BlessedWeapons.Contains(blessedWeapon))
+            return false;
+        if (move.Key == SupplementalClericDomains.Keeper && keeperDice < 1)
+            return false;
+        if (move.Label == "Protective Bond" && (!CanInterceptDamage || PlayRules.HasSelfEffect(State, "Protective Bond transfer")))
+            return false;
+        if (move.Key == PhbDomainRules.WarPriest && !(State.AttacksMade > 0 || State.AttackCantripUsed))
+            return false;
+        if (move.Effect?.Name == "Knowledge of the Ages" && string.IsNullOrEmpty(knowledgeProficiency))
+            return false;
+        if (move.Label == "Master of Nature" && !State.Effects.Any(effect => effect.Name == "Charm Animals and Plants"))
+            return false;
+        if (move.Effect?.Name == "Corona of Light" && PlayRules.HasSelfEffect(State, "Corona of Light"))
+            return false;
+        if (timing != PhbDomainRules.Trigger && (State.InCombat || !move.FeatureActivation) && Used(timing))
+            return false;
+        if (move.Kind != "spell" || !State.TurnActive)
+            return true;
+        return timing == Bonus ? !State.OtherLeveledSpellCast : !State.BonusSpellCast || (timing == Action && move.SpellLevel == 0);
+    }
+
+    private Task<bool> Use(string timing, Move move)
+    {
+        if (!CanUse(timing, move))
+            return Task.FromResult(false);
+        if (move.Item is { } item)
+        {
+            var (updated, message) = GearRules.Consume(Character, item);
+            if (updated?.Play is { } play)
+                return Commit(play, message, updated.Sheet, updated);
+            status = message;
+            return Task.FromResult(false);
+        }
+        var state = State;
+        var appliedEffect = move.Effect;
+        ConcentrationRules.Option? pair = null;
+        if (appliedEffect is { } castEffect && move.SpellLevel >= 0)
+        {
+            var slot = CastRank(move);
+            appliedEffect = castEffect with
+            {
+                ConcentrationSpellLevel = castEffect.Concentration ? slot : null,
+                CastSlot = slot,
+                AffectsSelf = castEffect.AffectsSelf || castEffect.Name is TransformationRules.Shapechange or TransformationRules.AlterSelf
+            };
+            if (castEffect.Concentration && concentrationMethod.Length > 0 && ConcentrationRules.Active(State).Length == 1)
+            {
+                pair = ConcentrationRules.Options(Sheet, State).FirstOrDefault(option => option.Key == concentrationMethod);
+                var issue = pair is null ? "That concentration benefit is no longer available." :
+                    ConcentrationRules.CheckPair(Sheet, State, appliedEffect, pair);
+                if (issue is not null)
+                {
+                    status = issue;
+                    return Task.FromResult(false);
+                }
+            }
+        }
+        if (move.TwoHandedAttack && PlayRules.HasSelfEffect(state, SubclassFeatureRules.Bladesong))
+            state = state with { Effects = state.Effects.Where(effect => effect.Name != SubclassFeatureRules.Bladesong).ToArray() };
+        if (move.Key.Length > 0)
+            state = state with { Uses = new(state.Uses) { [move.Key] = Uses(move.Key) + move.Cost } };
+        if (move.SecondaryUse is { } secondary)
+            state.Uses[secondary] = Uses(secondary) + 1;
+        if (move.Label == "Channel Divinity: Blessed Proficiency")
+            state = state with { BlessedWeapon = blessedWeapon };
+        if (move.Key == "Action Surge")
+        {
+            state.Uses[$"surge-turn:{state.Round}"] = 1;
+            return Commit(state with { ActionUsed = false, AttackCantripUsed = false }, "Action Surge granted another action.");
+        }
+
+        if (State.InCombat && timing != PhbDomainRules.Trigger)
+            state = timing switch
+            {
+                Action => state with { ActionUsed = true },
+                Bonus => state with { BonusUsed = true },
+                _ => state with { ReactionUsed = true }
+            };
+        if (move.Kind == "elf-future-roll")
+        {
+            var future = Random.Shared.Next(1, 21);
+            return Commit(state with { ElfPrescientRoll = future }, $"Glance the Future recorded {future}.");
+        }
+        if (move.Kind == "elf-future-use" && state.ElfPrescientRoll is { } stored)
+            return Commit(state with { ElfPrescientRoll = null }, $"Replace the eligible roll with {stored}.");
+        if (move.Kind == "intervention")
+        {
+            var previous = State.Intervention ?? new();
+            var threshold = Math.Min(100, ClericLevel + (Sheet.Advanced ? previous.ConsecutiveFailures : 0));
+            var roll = ClericLevel >= 20 ? 0 : Random.Shared.Next(1, 101);
+            var succeeded = roll <= threshold;
+            var next = succeeded ? new DivineInterventionState(DaysRemaining: 7) :
+                new DivineInterventionState(Sheet.Advanced ? previous.ConsecutiveFailures + 1 : 0, NeedsLongRest: true);
+            var summary = roll == 0 ? "Divine Intervention succeeded automatically." : $"Divine Intervention rolled {roll} against {threshold}.";
+            return Commit(state with { Intervention = next }, succeeded
+                ? $"{summary} The GM determines the effect. Recharge in seven in-game days."
+                : $"{summary} The appeal failed. Try again after a long rest.");
+        }
+        if (move.Kind == "form-attack")
+            state = state with { AttacksRemaining = 0, AttacksMade = State.AttacksMade + 1 };
+        if (move.Kind is "attack" or "attack-cantrip")
+        {
+            var remaining = PlayRules.IsSlowed(State) ? 1 : State.ActionUsed ? State.AttacksRemaining : PlayRules.AttackCount(State, Sheet.Advanced);
+            state = state with { AttacksRemaining = remaining - 1, AttacksMade = State.AttacksMade + (move.Kind == "attack" ? 1 : 0),
+                AttackCantripUsed = State.AttackCantripUsed || move.Kind == "attack-cantrip" };
+        }
+        if (move.Kind == "spell" && state.InCombat && state.TurnActive)
+            state = state with { BonusSpellCast = state.BonusSpellCast || timing == Bonus,
+                OtherLeveledSpellCast = state.OtherLeveledSpellCast || timing != Bonus && move.SpellLevel > 0 };
+        if (move.Kind == "keeper-self")
+        {
+            var hp = PlayRules.CanRegainHp(state) ? Math.Min(MaxHp, state.HitPoints + keeperDice) : state.HitPoints;
+            return Commit(state with { HitPoints = hp }, $"Keeper of Souls restored {hp - state.HitPoints} HP.");
+        }
+        if (move.Kind == "keeper-ally")
+            return Commit(state, $"Keeper of Souls restores {keeperDice} HP to an eligible creature.");
+        var precision = move.MeleeAttack && state.ClericalPrecision;
+        if (precision)
+            state = state with { ClericalPrecision = false };
+        if (move.EndEffect is { } ended)
+            state = state with { Effects = state.Effects.Where(effect => effect.Name != ended).ToArray() };
+        if (move.Kind is "attack" or "form-attack" or "attack-cantrip" or "spell" || move.Key == PhbDomainRules.WarPriest || move.EndEffect == "Read Thoughts")
+            state = EndAttackInvisibility(state);
+        if (appliedEffect is { } effect)
+        {
+            if (pair is not null)
+            {
+                effect = effect with { ConcentrationMethod = pair.Method };
+                if (pair.Uses > 0)
+                    state = state with { Uses = new(state.Uses) { [pair.Key] = state.Uses.GetValueOrDefault(pair.Key) + 1 } };
+            }
+            state = TrackCombatEffect(state, effect, pair is not null);
+            if (effect.Concentration)
+                concentrationMethod = "";
+        }
+        if (move.Key == "Rage")
+            state = TrackCombatEffect(state, new("Rage", 10, AffectsSelf: true));
+        if (move.Key == "Second Wind")
+        {
+            if (!PlayRules.CanRegainHp(state))
+                return Commit(state, "Second Wind was used. Chill Touch prevented healing.");
+            var healing = Random.Shared.Next(1, 11) + ClassLevel("Fighter");
+            return Commit(TransformationRules.Heal(state, healing, MaxHp), $"Second Wind restored up to {healing} HP.");
+        }
+        var featureMessage = move.Label switch
+        {
+            "Channel Positive Energy" => "Divide 200 points of healing among visible creatures. Apply the listed condition and fatigue relief to those healed.",
+            "Channel Negative Energy" => $"Chosen visible creatures make a DC {ClericRules.SaveDc(Stats)} Charisma save against 5d10 force and 5d10 necrotic damage. Select a condition for failures and choose visible Evil creatures to regain 5d10 HP.",
+            "Soothing Words" => "Reduce one ally’s strife by one level.",
+            "Sense traps (Righteous Path)" => "The Narrator tells you whether there are nearby traps. You learn neither their location nor their nature.",
+            _ => move.Instruction is { } instruction ? $"{move.Label} used. {instruction}" : $"{move.Label} used."
+        };
+        if (SupplementalDomain.Name == SupplementalClericDomains.Order && move.Kind == "spell" && move.SpellLevel > 0 && !move.RacialSpell && move.Key != "pact-points")
+            featureMessage += " If you targeted an ally, Voice of Authority can grant one targeted ally a reaction weapon attack.";
+        if (NativeArchetype is (AdvancedClericArchetypes.SunPriest, >= 8) && move.SpellLevel == 0 && State.HarnessFlameType is { } flame &&
+            (move.Label == ReviewRules.Feature(Sheet, "Favored Illumination") ||
+                SpellCatalog.For("Cleric", Sheet.Advanced, PlayRules.Books(Sheet)).Any(spell => spell.Level == 0 && spell.Name == move.Label)))
+            featureMessage += $" If the cantrip dealt damage, apply Harness the Flame: {ReviewRules.Signed(ReviewRules.Modifier(Stats, Ability.Wisdom))} {flame.ToLowerInvariant()}.";
+        if (precision) featureMessage += " Clerical Precision granted advantage on the attack.";
+        if (move.Key == AdvancedClericArchetypes.Fury) featureMessage += $" Add {Random.Shared.Next(1, 9)} radiant damage.";
+        if (move.Label == "Channel Divinity: Blessed Proficiency") featureMessage += $" Proficiency gained: {blessedWeapon}.";
+        return Commit(state, featureMessage);
+    }
+
+    private static PlayState EndAttackInvisibility(PlayState state) =>
+        PlayRules.HasSelfEffect(state, PhbDomainRules.Cloak) || PlayRules.HasSelfEffect(state, RaceSpellRules.InvisibilityEffect)
+            ? state with { Effects = state.Effects.Where(effect => !effect.AffectsSelf ||
+                effect.Name is not (PhbDomainRules.Cloak or RaceSpellRules.InvisibilityEffect)).ToArray() } : state;
+
+    private static PlayState TrackCombatEffect(PlayState state, ActiveEffect added, bool keepConcentration = false)
+    {
+        var dropsConcentration = added.Name == "Rage" || (added.Concentration && !keepConcentration);
+        var effects = state.Effects.Where(existing =>
+            !existing.Name.Equals(added.Name, StringComparison.OrdinalIgnoreCase) && !(dropsConcentration && existing.Concentration)).ToList();
+        effects.Add(added);
+        if (PlayRules.IsHasted(state) && !PlayRules.IsHasted(state with { Effects = effects.ToArray() }))
+            effects.Add(new(PlayRules.HasteLethargy, state.TurnActive ? 2 : 1, AffectsSelf: true));
+        return state with { Effects = effects.ToArray() };
+    }
+
+    private async Task ApplyLevel((CharacterReviewData Sheet, PlayState State) change)
+    {
+        var message = $"Advanced to character level {change.Sheet.CharacterLevel}.";
+        if (change.Sheet.RefreshOnLevelUp)
+            message += " HP and spent resources restored.";
+        if (await Commit(change.State, message, change.Sheet))
+            showLevel = false;
+    }
+}

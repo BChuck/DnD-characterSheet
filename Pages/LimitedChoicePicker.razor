@@ -1,0 +1,85 @@
+<fieldset class="rounded border p-3 mb-3">
+    <legend class="float-none w-auto px-2 fs-5">@Title</legend>
+    @if (Help is not null)
+    {
+        <p class="text-body-secondary">@Help</p>
+    }
+    <p class="fw-semibold mb-2" role="status">@Selected.Count of @Limit selected</p>
+    @if (SpellLevels.Length > 1)
+    {
+        <label for="@($"{Id}-spell-level")" class="form-label">Spell level</label>
+        <select id="@($"{Id}-spell-level")" class="form-select mb-2" @bind="spellLevel">
+            <option value="">All spell levels</option>
+            @foreach (var level in SpellLevels)
+            {
+                <option value="@level">@(level == 0 ? "Cantrip" : $"Level {level}")</option>
+            }
+        </select>
+    }
+    @if (Options.Length > 15)
+    {
+        <label for="@($"{Id}-filter")" class="form-label">Find an option</label>
+        <input id="@($"{Id}-filter")" type="search" class="form-control mb-2" @bind="query" @bind:event="oninput" />
+    }
+    @if (VisibleOptions.Length == 0)
+    {
+        <p class="mb-0 text-body-secondary">@EmptyMessage</p>
+    }
+    else
+    {
+        <div class="overflow-auto" style="max-height: 16rem">
+            @foreach (var option in VisibleOptions)
+            {
+                <div class="d-flex align-items-start gap-2 py-1" @key="option.Name">
+                    <label class="d-flex align-items-start gap-2">
+                        <input class="form-check-input" type="checkbox" checked="@Selected.Contains(option.Name)"
+                               disabled="@(!Selected.Contains(option.Name) && (Selected.Count >= Limit || !CanAdd(option.Name)))"
+                               @onchange="args => OnToggle.InvokeAsync((option.Name, args.Value is true))" />
+                        @if (SpellInfo is null)
+                        {
+                            <span>@option.Name <small class="text-body-secondary">@option.Detail</small></span>
+                        }
+                        else
+                        {
+                            <span class="visually-hidden">Select @option.Name</span>
+                        }
+                    </label>
+                    @if (SpellInfo is not null)
+                    {
+                        <span>
+                            <SpellInfoLink Name="@option.Name" Id="@($"{Id}-{option.Name}")" Read="SpellInfo" />
+                            <small class="text-body-secondary">@option.Detail</small>
+                        </span>
+                    }
+                </div>
+            }
+        </div>
+    }
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public Func<string, ChoiceInfo>? SpellInfo { get; set; }
+    [Parameter] public string? Help { get; set; }
+    [Parameter] public string EmptyMessage { get; set; } = "No options match.";
+    [Parameter, EditorRequired] public PickerOption[] Options { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlySet<string> Selected { get; set; } = new HashSet<string>();
+    [Parameter] public int Limit { get; set; }
+    [Parameter] public Func<string, bool> CanAdd { get; set; } = _ => true;
+    [Parameter] public EventCallback<(string Name, bool Checked)> OnToggle { get; set; }
+
+    private string query = "";
+    private int? spellLevel;
+    private int[] SpellLevels => Options.Select(option => option.SpellLevel).OfType<int>().Distinct().Order().ToArray();
+
+    protected override void OnParametersSet()
+    {
+        if (spellLevel is int level && !SpellLevels.Contains(level))
+            spellLevel = null;
+    }
+
+    private PickerOption[] VisibleOptions => Options.Where(option =>
+        (spellLevel is null || option.SpellLevel == spellLevel) &&
+        (Selected.Contains(option.Name) || option.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase))).ToArray();
+}

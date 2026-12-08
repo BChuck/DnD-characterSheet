@@ -1,0 +1,60 @@
+@{
+        var versions = Info.Versions;
+        var showAdvanced = spellVersionOverride ?? versions?.DefaultToAdvanced ?? false;
+        var info = versions is null ? Info : showAdvanced ? versions.Advanced : versions.Legacy;
+}
+        <aside id="@Id" tabindex="-1" @ref="panel" class="wizard-info border rounded bg-light p-3" aria-labelledby="@($"{Id}-title")">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <h2 id="@($"{Id}-title")" class="h5">@info.Title</h2>
+                <button type="button" class="btn-close" aria-label="Close option information" @onclick="OnClose"></button>
+            </div>
+            @if (versions is not null)
+            {
+                <div class="btn-group btn-group-sm mb-3" role="group" aria-label="Spell rules version">
+                    <button type="button" class="btn @(showAdvanced ? "btn-outline-primary" : "btn-primary")"
+                            aria-pressed="@((!showAdvanced).ToString().ToLowerInvariant())"
+                            @onclick="() => spellVersionOverride = false">2014</button>
+                    <button type="button" class="btn @(showAdvanced ? "btn-primary" : "btn-outline-primary")"
+                            aria-pressed="@(showAdvanced.ToString().ToLowerInvariant())"
+                            @onclick="() => spellVersionOverride = true">Advanced 5e</button>
+                </div>
+            }
+            @if (info.Benefits.Length > 0)
+            {
+                <h3 class="h6">At a glance</h3>
+                <ul class="ps-3">
+                    @foreach (var benefit in info.Benefits)
+                    {
+                        <li>@benefit</li>
+                    }
+                </ul>
+            }
+            @if (!string.IsNullOrEmpty(info.Description))
+            {
+                <p class="mb-2 wizard-info-description" aria-live="polite">@info.Description</p>
+            }
+            @if (info.Url is not null)
+            {
+                <a href="@info.Url" target="_blank" rel="noopener noreferrer">@info.Source</a>
+            }
+            else if (info.Source is not null)
+            {
+                <small class="text-body-secondary">@info.Source</small>
+            }
+        </aside>
+
+@code {
+    [Parameter, EditorRequired] public ChoiceInfo Info { get; set; } = default!;
+    [Parameter] public string Id { get; set; } = "wizard-choice-info";
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    [Parameter] public bool FocusOnOpen { get; set; }
+    private ElementReference panel;
+    private bool? spellVersionOverride;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && FocusOnOpen)
+            await panel.FocusAsync();
+    }
+}

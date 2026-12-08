@@ -1,0 +1,77 @@
+@foreach (var choice in Choices)
+{
+    var options = ClericRules.Available(Sheet, choice, Values);
+    var pick = options.FirstOrDefault(option => option.Name == Values.GetValueOrDefault(choice.Key));
+    var id = $"cleric-{choice.Label.Replace(' ', '-')}-{choice.Level}";
+    <fieldset class="border rounded p-3 mb-3" @key="choice.Key">
+        <legend class="float-none w-auto px-2 fs-6">@choice.Label · Cleric @choice.Level</legend>
+        <label class="visually-hidden" for="@id">@choice.Label</label>
+        <select id="@id" class="form-select" value="@pick?.Name" @onchange="e => Set(choice.Key, e)">
+            <option value="">Choose @choice.Label</option>
+            @foreach (var option in options)
+            {
+                <option>@option.Name</option>
+            }
+        </select>
+        @if (pick is not null)
+        {
+            <p class="form-text">@pick.Description</p>
+            var details = ClericRules.Details(Sheet, choice, pick, Values);
+            @if (details.Length > 0 && pick.SpecialtyCount == 0)
+            {
+                <label class="form-label" for="@($"{id}-detail")">@(pick.Name is "Turn Ideology" or "Cosmic Idealist" ? "Alignment trait" : "Creature type")</label>
+                <select id="@($"{id}-detail")" class="form-select" value="@Values.GetValueOrDefault(choice.DetailKey)" @onchange="e => Set(choice.DetailKey, e)">
+                    <option value="">Choose an option</option>
+                    @foreach (var detail in details)
+                    {
+                        <option>@detail</option>
+                    }
+                </select>
+            }
+            @for (var index = 1; index <= pick.SpecialtyCount; index++)
+            {
+                var skillKey = $"{choice.Key} skill {index}";
+                var nameKey = $"{choice.Key} focus {index}";
+                var skill = Values.GetValueOrDefault(skillKey, "");
+                var skillId = $"{id}-skill-{index}";
+                var focusId = $"{id}-focus-{index}";
+                <label class="form-label mt-2" for="@skillId">Specialty @index skill</label>
+                <select id="@skillId" class="form-select" value="@skill" @onchange="e => Set(skillKey, e)">
+                    <option value="">Choose a skill</option>
+                    @foreach (var detail in details)
+                    {
+                        <option>@detail</option>
+                    }
+                </select>
+                <label class="form-label mt-2" for="@focusId">Specialty @index name</label>
+                <input id="@focusId" class="form-control" maxlength="60" list="@($"{focusId}-suggestions")"
+                       value="@Values.GetValueOrDefault(nameKey)" @onchange="e => Set(nameKey, e)" />
+                <datalist id="@($"{focusId}-suggestions")">
+                    @foreach (var suggestion in SpecialtySuggestions.For(skill))
+                    {
+                        <option value="@suggestion"></option>
+                    }
+                </datalist>
+            }
+        }
+    </fieldset>
+}
+
+@code {
+    [Parameter, EditorRequired] public CharacterReviewData Sheet { get; set; } = default!;
+    [Parameter, EditorRequired] public int ClericLevel { get; set; }
+    [Parameter, EditorRequired] public Dictionary<string, string> Values { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private IEnumerable<ClericRules.Choice> Choices => ClericRules.Pending(Sheet, ClericLevel);
+
+    private async Task Set(string key, ChangeEventArgs args)
+    {
+        var value = args.Value?.ToString()?.Trim() ?? "";
+        if (Choices.Any(choice => choice.Key == key) && Values.GetValueOrDefault(key) != value)
+            foreach (var dependent in Values.Keys.Where(entry => entry.StartsWith($"{key} ", StringComparison.Ordinal)).ToArray())
+                Values.Remove(dependent);
+        Values[key] = value;
+        await OnChanged.InvokeAsync();
+    }
+}

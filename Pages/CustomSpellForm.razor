@@ -1,0 +1,141 @@
+@inject CharacterStore Store
+
+<form class="border rounded p-3 mb-3" @onsubmit="Save" @onsubmit:preventDefault>
+    <h3 class="h6">New Custom Spell</h3>
+    <p class="form-text">Saved spells can be used for other characters in this browser.</p>
+    <div class="row g-3">
+        <div class="col-12">
+            <label class="form-label" for="custom-spell-name">Spell name</label>
+            <input class="form-control" id="custom-spell-name" required maxlength="100" @bind="name" />
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label" for="custom-spell-level">Level</label>
+            <select class="form-select" id="custom-spell-level" @bind="level">
+                <option value="0">Cantrip</option>
+                @for (var spellLevel = 1; spellLevel <= 9; spellLevel++)
+                {
+                    <option value="@spellLevel">Level @spellLevel</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label" for="custom-spell-school">School</label>
+            <select class="form-select" id="custom-spell-school" @bind="school">
+                <option value="">Unspecified</option>
+                @foreach (var option in Schools)
+                {
+                    <option>@option</option>
+                }
+            </select>
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label" for="custom-spell-time">Casting time</label>
+            <input class="form-control" id="custom-spell-time" required maxlength="150" @bind="castingTime" />
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label" for="custom-spell-range">Range</label>
+            <input class="form-control" id="custom-spell-range" required maxlength="150" @bind="range" />
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label" for="custom-spell-components">Components</label>
+            <input class="form-control" id="custom-spell-components" required maxlength="300" placeholder="V, S, M (material and cost), or None" @bind="components" />
+        </div>
+        <div class="col-sm-6">
+            <label class="form-label" for="custom-spell-duration">Duration</label>
+            <input class="form-control" id="custom-spell-duration" required maxlength="150" @bind="duration" />
+        </div>
+        <div class="col-12">
+            <label class="form-label" for="custom-spell-effect">Effect at a glance</label>
+            <textarea class="form-control" id="custom-spell-effect" required maxlength="750" rows="2"
+                      placeholder="Summarize damage, area, saves, or other effects." @bind="effect"></textarea>
+        </div>
+        <div class="col-12">
+            <label class="form-label" for="custom-spell-description">Description</label>
+            <textarea class="form-control" id="custom-spell-description" required maxlength="6000" rows="4" @bind="description"></textarea>
+        </div>
+        <fieldset class="col-12">
+            <legend class="float-none fs-6">Classes</legend>
+            <div class="d-flex flex-wrap gap-3">
+                @foreach (var option in CharacterOptions.Classes.OrderBy(option => option.DisplayName(Advanced)))
+                {
+                    <label class="form-check">
+                        <input type="checkbox" class="form-check-input" checked="@classes.Contains(option.Name)"
+                               @onchange="@(args => SetClass(option.Name, args.Value is true))" />
+                        @CharacterOptions.ClassLabel(option.DisplayName(Advanced), Advanced)
+                    </label>
+                }
+            </div>
+        </fieldset>
+    </div>
+    @if (error.Length > 0)
+    {
+        <p class="text-danger mt-3 mb-0" role="alert">@error</p>
+    }
+    <div class="d-flex gap-2 justify-content-end mt-3">
+        <button class="btn btn-outline-secondary" type="button" disabled="@saving" @onclick="OnCancel">Cancel</button>
+        <button class="btn btn-primary" type="submit" disabled="@saving">Save Custom Spell</button>
+    </div>
+</form>
+
+@code {
+    [Parameter] public bool Advanced { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback<CustomSpell> OnSaved { get; set; }
+
+    private static readonly string[] Schools =
+        ["Abjuration", "Conjuration", "Divination", "Enchantment", "Evocation", "Illusion", "Necromancy", "Transmutation"];
+    private readonly HashSet<string> classes = [];
+    private string name = "", school = "", castingTime = "", range = "", components = "", duration = "", effect = "", description = "";
+    private string error = "";
+    private int level;
+    private bool saving;
+
+    private void SetClass(string className, bool selected)
+    {
+        if (selected)
+            classes.Add(className);
+        else
+            classes.Remove(className);
+    }
+
+    private async Task Save()
+    {
+        if (saving)
+            return;
+
+        if (new[] { name, castingTime, range, components, duration, effect, description }.Any(string.IsNullOrWhiteSpace) || classes.Count == 0)
+        {
+            error = "Fill in the spell details and select at least one class.";
+            return;
+        }
+
+        if (SpellDetails.HasName(name.Trim()))
+        {
+            error = "That name is already used by a sourcebook spell. Give the custom spell a distinct name.";
+            return;
+        }
+
+        var spell = new CustomSpell(name.Trim(), level, school, castingTime.Trim(), range.Trim(),
+            components.Trim(), duration.Trim(), effect.Trim(), description.Trim(), classes.Order().ToArray());
+        saving = true;
+        error = "";
+        try
+        {
+            if (!await Store.AddCustomSpellAsync(spell))
+            {
+                error = "A custom spell with that name already exists.";
+                return;
+            }
+        }
+        catch (Microsoft.JSInterop.JSException)
+        {
+            error = "The browser could not save the custom spell. Check that local storage is available and try again.";
+            return;
+        }
+        finally
+        {
+            saving = false;
+        }
+        await OnSaved.InvokeAsync(spell);
+    }
+}

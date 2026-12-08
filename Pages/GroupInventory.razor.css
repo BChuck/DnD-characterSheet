@@ -1,0 +1,21 @@
+.group-inventory {
+    background: #fffcf6;
+    color: #27231e;
+    border: 1px solid #d8ccba;
+    border-top: 4px solid #78312a;
+    border-radius: 0.5rem;
+    padding: clamp(0.85rem, 2.2vw, 1.8rem);
+}
+
+.group-inventory h2, .group-inventory h3 {
+    color: #78312a;
+    font-family: Georgia, serif;
+}
+
+.group-quantity { max-width: 8rem; }
+
+.list-group-item {
+    background: #fffefa;
+    border-color: #d8ccba;
+    overflow-wrap: anywhere;
+}

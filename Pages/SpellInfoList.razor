@@ -1,0 +1,15 @@
+@for (var index = 0; index < Names.Length; index++)
+{
+    if (index > 0)
+    {
+        <text>, </text>
+    }
+    var name = Names[index];
+    <SpellInfoLink @key="name" Name="@name" Id="@($"{Id}-{name}")" Read="Read" />
+}
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string[] Names { get; set; } = [];
+    [Parameter, EditorRequired] public Func<string, ChoiceInfo> Read { get; set; } = default!;
+}

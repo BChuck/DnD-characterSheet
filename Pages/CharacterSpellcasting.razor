@@ -1,0 +1,341 @@
+@inject CharacterStore Store
+
+<h2 class="h5">Step 9 of 11 · Spells and maneuvers</h2>
+
+<div class="mb-3">
+    <button type="button" class="btn btn-outline-primary" aria-expanded="@(showCustomSpellForm.ToString().ToLowerInvariant())"
+            @onclick="() => { showCustomSpellForm = !showCustomSpellForm; customSpellStatus = string.Empty; }">New Custom Spell</button>
+</div>
+@if (showCustomSpellForm)
+{
+    <CustomSpellForm Advanced="Advanced" OnSaved="CustomSpellSaved" OnCancel="() => showCustomSpellForm = false" />
+}
+@if (customSpellStatus.Length > 0)
+{
+    <p class="form-text" role="status">@customSpellStatus</p>
+}
+
+@if (GrantedCantrips.Length > 0)
+{
+    <p><strong>Granted cantrips</strong> · <SpellInfoList Id="GrantedCantrips" Names="GrantedCantrips" Read="DescribeSpell" /></p>
+}
+
+@if (Casting is { } casting)
+{
+    var modifier = SpellcastingRules.Modifier(Scores[(int)casting.Ability]);
+    var proficiency = 2 + (CharacterLevel - 1) / 4;
+    <h3 class="h5">Spellcasting</h3>
+    <p>@casting.Ability @FormatModifier(modifier) · Spell save DC @(8 + proficiency + modifier) · Spell attack @FormatModifier(proficiency + modifier)</p>
+    @if (casting.SpellSlots is { } slots)
+    {
+        <p><strong>Class spell slots</strong> · @string.Join(" · ", slots.Select((count, index) => $"Level {index + 1}: {count}"))</p>
+    }
+    @if (GrantedKnown.Length > 0)
+    {
+        <p><strong>Granted spells</strong> · <SpellInfoList Id="GrantedKnown" Names="GrantedKnown" Read="DescribeSpell" /></p>
+    }
+    @if (casting.Cantrips > 0)
+    {
+        <LimitedChoicePicker Id="cantrips" SpellInfo="DescribeSpell" Title="Cantrips" Limit="casting.Cantrips" Options="CantripOptions"
+                             Selected="cantrips" OnToggle="choice => Toggle(cantrips, choice, CantripOptions, casting.Cantrips)" />
+    }
+
+    @if (casting.Selection == SpellcastingRules.SpellSelection.Spellbook)
+    {
+        <LimitedChoicePicker Id="spellbook" SpellInfo="DescribeSpell" Title="Spellbook" Limit="casting.SpellCount" Options="LeveledOptions"
+                             Selected="spellbook" CanAdd="CanAddToBook" OnToggle="UpdateSpellbook"
+                             Help="Choose six 1st-level spells at level 1, plus two more for each Wizard level. Each addition must be a level you could cast when you learned it." />
+    }
+    @if (casting.RestrictedSchools is { } schools)
+    {
+        var restrictedLimit = casting.SpellCount - casting.UnrestrictedSpells;
+        <LimitedChoicePicker Id="known-school-spells" SpellInfo="DescribeSpell" Title="Known spells from your subclass schools"
+                             Help="@($"Choose Wizard spells from {string.Join(" or ", schools)}.")"
+                             Limit="restrictedLimit" Options="SchoolOptions" Selected="known"
+                             CanAdd="name => !unrestrictedKnown.Contains(name)"
+                             OnToggle="choice => ToggleKnown(known, unrestrictedKnown, choice, SchoolOptions, restrictedLimit)" />
+        <LimitedChoicePicker Id="known-any-school-spells" SpellInfo="DescribeSpell" Title="Known spells from any Wizard school"
+                             Limit="casting.UnrestrictedSpells" Options="LeveledOptions" Selected="unrestrictedKnown"
+                             CanAdd="name => !known.Contains(name)"
+                             OnToggle="choice => ToggleKnown(unrestrictedKnown, known, choice, LeveledOptions, casting.UnrestrictedSpells)" />
+    }
+    else if (casting.Selection == SpellcastingRules.SpellSelection.Known)
+    {
+        <LimitedChoicePicker Id="known-spells" SpellInfo="DescribeSpell" Title="Known spells" Limit="casting.SpellCount" Options="LeveledOptions"
+                             Selected="known" OnToggle="choice => Toggle(known, choice, LeveledOptions, casting.SpellCount)" />
+    }
+    else
+    {
+        @if (AlwaysPrepared.Length > 0)
+        {
+            <p><strong>Always prepared from @Archetype</strong> · <SpellInfoList Id="AlwaysPrepared" Names="AlwaysPrepared" Read="DescribeSpell" /></p>
+        }
+        <LimitedChoicePicker Id="prepared-spells" SpellInfo="DescribeSpell" Title="Prepared spells" Limit="PreparedLimit" Options="PreparationOptions"
+                             Selected="prepared" OnToggle="choice => Toggle(prepared, choice, PreparationOptions, PreparedLimit)"
+                             Help="@PreparationHelp" EmptyMessage="@PreparationEmpty" />
+    }
+
+    @if (!Advanced && ClassName == "Warlock")
+    {
+        @foreach (var spellLevel in Enumerable.Range(6, 4).Where(value => Level >= 2 * value - 1))
+        {
+            var options = ToPicker(Spells.Where(spell => spell.Level == spellLevel));
+            <LimitedChoicePicker Id="@($"arcanum-{spellLevel}")" SpellInfo="DescribeSpell" Title="@($"Mystic Arcanum · level {spellLevel}")"
+                                 Limit="1" Options="options" Selected="arcanum[spellLevel - 6]"
+                                 OnToggle="choice => Toggle(arcanum[spellLevel - 6], choice, options, 1)" />
+        }
+    }
+}
+
+@if (Maneuvers.Known > 0)
+{
+    <h3 class="h5 mt-4">Combat maneuvers</h3>
+    @if (Advanced)
+    {
+        <p>Maximum maneuver degree @Maneuvers.Degree. @(Maneuvers.ExertionPool > 0
+            ? $"Exertion pool {Maneuvers.ExertionPool}."
+            : "Heralds can expend spell slots to gain exertion.")</p>
+        <LimitedChoicePicker Id="traditions" Title="Combat traditions" Limit="2" Options="TraditionOptions"
+                             Selected="traditions" OnToggle="UpdateTraditions" />
+    }
+    else if (SuperiorTechnique)
+    {
+        <p>Superior Technique grants one maneuver and a d6 superiority die.</p>
+    }
+    <LimitedChoicePicker Id="maneuvers" Title="Maneuvers known" Limit="Maneuvers.Known" Options="ManeuverOptions"
+                         Selected="knownManeuvers" EmptyMessage="Choose a combat tradition to see its maneuvers."
+                         SpellInfo="name => CharacterFeatureInfo.Maneuver(Advanced, Books, name)"
+                         OnToggle="choice => Toggle(knownManeuvers, choice, ManeuverOptions, Maneuvers.Known)" />
+}
+else if (Casting is null && GrantedCantrips.Length == 0)
+{
+    <p class="text-body-secondary">Your current selections grant no spell or combat maneuver choices in this step.</p>
+}
+
+@code {
+    [Parameter] public bool Advanced { get; set; }
+    [Parameter] public string ClassName { get; set; } = "";
+    [Parameter] public string Archetype { get; set; } = "";
+    [Parameter] public int Level { get; set; } = 1;
+    [Parameter] public int CharacterLevel { get; set; } = 1;
+    [Parameter, EditorRequired] public int[] Scores { get; set; } = [];
+    [Parameter, EditorRequired] public HashSet<string> Books { get; set; } = [];
+    [Parameter] public string[] Feats { get; set; } = [];
+    [Parameter] public Dictionary<string, string> LevelOneChoices { get; set; } = [];
+
+    private CustomSpell[] customSpells = [];
+    private bool showCustomSpellForm;
+    private string customSpellStatus = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            customSpells = await Store.ListCustomSpellsAsync();
+            RefreshSpellChoices();
+        }
+        catch (Microsoft.JSInterop.JSException)
+        {
+            customSpellStatus = "The browser could not load custom spells.";
+        }
+    }
+
+    private void CustomSpellSaved(CustomSpell spell)
+    {
+        customSpells = [.. customSpells, spell];
+        showCustomSpellForm = false;
+        RefreshSpellChoices();
+        customSpellStatus = Spells.Any(option => option.Name == spell.Name) && spell.Level <= Casting?.MaxSpellLevel
+            ? $"{spell.Name} saved. Check your spell choices for it."
+            : $"{spell.Name} saved for characters whose class and spell level qualify.";
+    }
+
+    private readonly HashSet<string> cantrips = [];
+    private readonly HashSet<string> spellbook = [];
+    private readonly HashSet<string> prepared = [];
+    private readonly HashSet<string> known = [];
+    private readonly HashSet<string> unrestrictedKnown = [];
+    private readonly HashSet<string>[] arcanum = [[], [], [], []];
+    private readonly HashSet<string> traditions = [];
+    private readonly HashSet<string> knownManeuvers = [];
+    private SpellcastingRules.Profile? Casting { get; set; }
+    private SpellCatalog.Spell[] Spells { get; set; } = [];
+    private ManeuverRules.Profile Maneuvers { get; set; } = new([], 0, 0, 0);
+    private string[] AlwaysPrepared { get; set; } = [];
+    private string[] GrantedCantrips { get; set; } = [];
+    private string[] GrantedKnown { get; set; } = [];
+    private bool SuperiorTechnique => LevelOneChoices.GetValueOrDefault("fighting-style") == "Superior Technique";
+
+    private int PreparedLimit => Casting is null ? 0 : Math.Max(1, Casting.PreparationLevel +
+        SpellcastingRules.Modifier(Scores[(int)Casting.Ability]));
+    private bool UsesSpellbook => Casting?.Selection == SpellcastingRules.SpellSelection.Spellbook;
+    private string PreparationHelp => UsesSpellbook
+        ? "Choose prepared spells from your spellbook. Your limit is Wizard level plus Intelligence modifier, with a minimum of one."
+        : $"Choose from your class spell list. Your limit is {((ClassName is "Paladin" or "Herald" or "Artificer") ? "half your class level (rounded down)" : "your class level")} plus your {Casting?.Ability} modifier, with a minimum of one.";
+    private string PreparationEmpty => UsesSpellbook ? "Add spells to your spellbook first." : "No spells match.";
+    private PickerOption[] CantripOptions => ToPicker(Spells.Where(spell => spell.Level == 0 && !GrantedCantrips.Contains(spell.Name)));
+    private IEnumerable<SpellCatalog.Spell> LeveledSpells =>
+        Spells.Where(spell => spell.Level > 0 && spell.Level <= Casting?.MaxSpellLevel && !GrantedKnown.Contains(spell.Name));
+    private PickerOption[] LeveledOptions => ToPicker(LeveledSpells);
+    private PickerOption[] SchoolOptions => ToPicker(LeveledSpells.Where(spell =>
+        (customSpells.FirstOrDefault(option => option.Name == spell.Name)?.School ?? WizardSpellSchools.For(spell.Name)) is { } school && Casting?.RestrictedSchools?.Contains(school) == true));
+    private PickerOption[] PreparationOptions => ToPicker(LeveledSpells.Where(spell =>
+        (!UsesSpellbook || spellbook.Contains(spell.Name)) &&
+        !AlwaysPrepared.Contains(spell.Name, StringComparer.OrdinalIgnoreCase)));
+    private PickerOption[] TraditionOptions => Maneuvers.Traditions.Select(name => new PickerOption(name)).ToArray();
+    private PickerOption[] ManeuverOptions => ManeuverRules.Options(Advanced, Books)
+        .Where(option => !Advanced || (option.Degree <= Maneuvers.Degree && traditions.Contains(option.Tradition)))
+        .Select(option => new PickerOption(option.Name, Advanced
+            ? $"· {option.Tradition} · degree {option.Degree} · {option.Exertion} exertion" : "")).ToArray();
+
+    protected override void OnParametersSet() => RefreshSpellChoices();
+
+    private void RefreshSpellChoices()
+    {
+        Casting = SpellcastingRules.For(Advanced, ClassName, Archetype, Level);
+        Spells = Casting is null ? [] : SpellsFor(Casting.SpellList);
+        if (ClassName == "Sorcerer" && Archetype == "Divine Soul")
+            Spells = Spells.Concat(SpellsFor("Cleric"))
+                .DistinctBy(spell => spell.Name, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(spell => spell.Level).ThenBy(spell => spell.Name).ToArray();
+        if (ClassName == "Warlock")
+            Spells = Spells.Concat(PatronSpellRules.For(Archetype, Advanced, Books,
+                    LevelOneChoices.GetValueOrDefault("patron-list"), LevelOneChoices.GetValueOrDefault("genie-kind")))
+                .DistinctBy(spell => spell.Name, StringComparer.OrdinalIgnoreCase).OrderBy(spell => spell.Level).ThenBy(spell => spell.Name).ToArray();
+        AlwaysPrepared = Casting is null ? [] : SpellcastingRules.AlwaysPrepared(Archetype, Level, Casting.MaxSpellLevel, Advanced);
+        if (LevelOneChoices.GetValueOrDefault("defensive-blessing") == "Armor of Conviction")
+            AlwaysPrepared = AlwaysPrepared.Append("Shield of Faith").Distinct().ToArray();
+        GrantedCantrips = LevelOneChoices.Where(choice => choice.Key.StartsWith("cantrip-"))
+            .Select(choice => choice.Value).Concat(Archetype switch
+            {
+                "The Celestial" => ["Light", "Sacred Flame"],
+                "Grave Domain" or AdvancedClericArchetypes.Healer => ["Spare the Dying"],
+                "Light Domain" => ["Light"],
+                "Aberrant Mind" => ["Mind Sliver"],
+                _ => Array.Empty<string>()
+            }).Concat(Casting?.BonusCantrip is { } cantrip ? [cantrip] : Array.Empty<string>())
+            .Distinct().Order().ToArray();
+        GrantedKnown = Archetype switch
+        {
+            "Divine Soul" => LevelOneChoices.GetValueOrDefault("divine-affinity") switch
+            {
+                "Good" => ["Cure Wounds"],
+                "Evil" => ["Inflict Wounds"],
+                "Law" => ["Bless"],
+                "Chaos" => ["Bane"],
+                "Neutrality" => ["Protection from Evil and Good"],
+                _ => []
+            },
+             
+            _ => []
+        };
+        GrantedKnown = GrantedKnown.Concat(ArtificerSorcererRules.GrantedSpells(Archetype, Level, Advanced).Select(spell => spell.Name))
+            .Concat(LevelOneChoices.TryGetValue("sorcerer-archetype-spell", out var archetypeSpell) ? [archetypeSpell] : [])
+            .Distinct().ToArray();
+        Maneuvers = ManeuverRules.For(Advanced, ClassName, Archetype, Level, Feats, SuperiorTechnique);
+        Reconcile(cantrips, CantripOptions, Casting?.Cantrips ?? 0);
+        Reconcile(spellbook, LeveledOptions, UsesSpellbook ? Casting!.SpellCount : 0);
+        while (!BookMeetsLevelLimits(spellbook))
+        {
+            var highest = LeveledSpells.Last(spell => spellbook.Contains(spell.Name));
+            spellbook.Remove(highest.Name);
+        }
+        Reconcile(prepared, PreparationOptions, PreparedLimit);
+        Reconcile(known, Casting?.RestrictedSchools is null ? LeveledOptions : SchoolOptions,
+            Casting is null ? 0 : Casting.SpellCount - Casting.UnrestrictedSpells);
+        Reconcile(unrestrictedKnown, LeveledOptions, Casting?.UnrestrictedSpells ?? 0);
+        unrestrictedKnown.ExceptWith(known);
+        for (var degree = 6; degree <= 9; degree++)
+            Reconcile(arcanum[degree - 6], ToPicker(Spells.Where(spell => spell.Level == degree)),
+                !Advanced && ClassName == "Warlock" && Level >= 2 * degree - 1 ? 1 : 0);
+        Reconcile(traditions, TraditionOptions, 2);
+        Reconcile(knownManeuvers, ManeuverOptions, Maneuvers.Known);
+    }
+
+    private SpellCatalog.Spell[] SpellsFor(string className)
+    {
+        var canonicalName = CharacterOptions.Classes.FirstOrDefault(option => option.DisplayName(Advanced) == className)?.Name ?? className;
+        return SpellCatalog.For(className, Advanced, Books)
+            .Concat(customSpells.Where(spell => spell.Classes.Contains(canonicalName))
+                .Select(spell => new SpellCatalog.Spell(spell.Name, spell.Level, "Custom setting")))
+            .DistinctBy(spell => spell.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(spell => spell.Level).ThenBy(spell => spell.Name).ToArray();
+    }
+
+    private ChoiceInfo DescribeSpell(string name) =>
+        customSpells.FirstOrDefault(spell => spell.Name == name)?.ToInfo() ??
+        SpellDetails.For(name, Spells.FirstOrDefault(spell => spell.Name == name), Advanced, Books);
+
+    private static PickerOption[] ToPicker(IEnumerable<SpellCatalog.Spell> spells) => spells
+        .Select(spell => new PickerOption(spell.Name, spell.Level == 0 ? $"· {spell.Source}" : $"· level {spell.Level} · {spell.Source}", spell.Level)).ToArray();
+
+    private bool CanAddToBook(string name) => BookMeetsLevelLimits(spellbook.Append(name));
+
+    private bool BookMeetsLevelLimits(IEnumerable<string> names)
+    {
+        var spells = LeveledSpells.Where(spell => names.Contains(spell.Name)).ToArray();
+        return Enumerable.Range(2, 8).All(level =>
+            spells.Count(spell => spell.Level >= level) <= 2 * Math.Max(0, Level - (2 * level - 1) + 1));
+    }
+
+    private void UpdateSpellbook((string Name, bool Checked) choice)
+    {
+        if (!choice.Checked || CanAddToBook(choice.Name))
+            Toggle(spellbook, choice, LeveledOptions, Casting?.SpellCount ?? 0);
+        Reconcile(prepared, PreparationOptions, PreparedLimit);
+    }
+
+    private void UpdateTraditions((string Name, bool Checked) choice)
+    {
+        Toggle(traditions, choice, TraditionOptions, 2);
+        Reconcile(knownManeuvers, ManeuverOptions, Maneuvers.Known);
+    }
+
+    private static void Toggle(HashSet<string> selection, (string Name, bool Checked) choice, PickerOption[] options, int limit)
+    {
+        if (!choice.Checked)
+            selection.Remove(choice.Name);
+        else if (selection.Count < limit && options.Any(option => option.Name == choice.Name))
+            selection.Add(choice.Name);
+    }
+
+    private static void ToggleKnown(HashSet<string> selection, HashSet<string> other,
+        (string Name, bool Checked) choice, PickerOption[] options, int limit)
+    {
+        if (!choice.Checked || !other.Contains(choice.Name))
+            Toggle(selection, choice, options, limit);
+    }
+
+    private static void Reconcile(HashSet<string> selection, PickerOption[] options, int limit)
+    {
+        selection.RemoveWhere(name => !options.Any(option => option.Name == name));
+        foreach (var name in selection.Skip(limit).ToArray())
+            selection.Remove(name);
+    }
+
+    private static string FormatModifier(int value) => value.ToString("+0;-0;0");
+
+    internal bool HasUnusedChoices() =>
+        (Casting is { } casting && (cantrips.Count < casting.Cantrips ||
+            (UsesSpellbook && spellbook.Count < casting.SpellCount) ||
+            (casting.Selection == SpellcastingRules.SpellSelection.Known && known.Count + unrestrictedKnown.Count < casting.SpellCount) ||
+            (casting.Selection != SpellcastingRules.SpellSelection.Known && prepared.Count < PreparedLimit))) ||
+        (Maneuvers.Known > 0 && (knownManeuvers.Count < Maneuvers.Known || (Advanced && traditions.Count < 2)));
+
+    internal ReviewMagic ToReview()
+    {
+        ReviewSpell[] List(IEnumerable<string> names) => names.Distinct().Select(name =>
+            new ReviewSpell(name, Spells.FirstOrDefault(spell => spell.Name == name)?.Level ?? 0))
+            .OrderBy(spell => spell.Level).ThenBy(spell => spell.Name).ToArray();
+
+        int? modifier = Casting is { } casting ? SpellcastingRules.Modifier(Scores[(int)casting.Ability]) : null;
+        var proficiency = 2 + (CharacterLevel - 1) / 4;
+        var slots = Casting is null ? "" : ClassName == "Warlock"
+            ? Advanced ? "2 spell points" : "1 first-level Pact Magic slot"
+            : "2 first-level spell slots";
+        return new(Casting?.Ability.ToString(), 8 + proficiency + modifier, proficiency + modifier, slots,
+            List(cantrips.Concat(GrantedCantrips)), List(spellbook), List(prepared),
+            List(known.Concat(unrestrictedKnown).Concat(arcanum.SelectMany(entries => entries))),
+            AlwaysPrepared, GrantedKnown, traditions.Order().ToArray(), knownManeuvers.Order().ToArray(), Maneuvers.ExertionPool);
+    }
+}

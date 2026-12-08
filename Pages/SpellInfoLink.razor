@@ -1,0 +1,17 @@
+<a href="@($"#{PanelId}")" @onclick="Show" @onclick:preventDefault
+   aria-controls="@(OpenId == Id ? PanelId : null)" aria-expanded="@((OpenId == Id).ToString().ToLowerInvariant())">@Name</a>
+
+@code {
+    [CascadingParameter(Name = "ChoiceInfoPanelId")] public string? LocalPanelId { get; set; }
+    [CascadingParameter] public Func<string, Func<ChoiceInfo>, Task>? OpenLocalInfo { get; set; }
+    [CascadingParameter] public Home? Wizard { get; set; }
+    [CascadingParameter(Name = "OpenChoiceInfo")] public string? OpenId { get; set; }
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public Func<string, ChoiceInfo> Read { get; set; } = default!;
+
+    private string PanelId => LocalPanelId ?? "wizard-choice-info";
+
+    private Task Show() => OpenLocalInfo?.Invoke(Id, () => Read(Name))
+        ?? Wizard?.ToggleInfo(Id, () => Read(Name)) ?? Task.CompletedTask;
+}

@@ -1,0 +1,310 @@
+<h2 class="h5">Step 10 of 11 · Starting equipment</h2>
+
+@if (!UsesAdvancedKit)
+{
+    <fieldset class="rounded border p-3 mb-3">
+        <legend class="float-none w-auto px-2 fs-6">Equipment method</legend>
+        <InputRadioGroup @bind-Value="method">
+            <div class="form-check">
+                <InputRadio id="equipment-kit" class="form-check-input" Value="EquipmentMethod.Kit" />
+                <label for="equipment-kit" class="form-check-label">Class and background equipment</label>
+            </div>
+            <div class="form-check">
+                <InputRadio id="equipment-gold" class="form-check-input" Value="EquipmentMethod.Gold" />
+                <label for="equipment-gold" class="form-check-label">Starting gold</label>
+            </div>
+        </InputRadioGroup>
+    </fieldset>
+}
+
+@if (!UsesAdvancedKit && method == EquipmentMethod.Kit)
+{
+    <h3 class="h6">Class equipment choices</h3>
+    <div class="row g-3 mb-3">
+        @for (var index = 0; index < classChoices.Length; index++)
+        {
+            var slot = index;
+            var choice = classChoices[slot];
+            <div class="col-sm-6">
+                <label for="@($"gear-class-{slot}")" class="form-label">@choice.Label</label>
+                <select id="@($"gear-class-{slot}")" class="form-select"
+                        @bind:get="KitChoice(slot)" @bind:set="value => SetKitChoice(slot, value)">
+                    <option value="">Choose equipment</option>
+                    @foreach (var option in choice.Options)
+                    {
+                        <option value="@option">@Describe(option)</option>
+                    }
+                </select>
+                @if (kitChoices.TryGetValue(slot, out var selected))
+                {
+                    var details = StartingEquipmentRules.Split(selected);
+                    @for (var item = 0; item < details.Length; item++)
+                    {
+                        var part = item;
+                        var token = details[part];
+                        @if (token.StartsWith('@'))
+                        {
+                            <div class="mt-2">
+                                <CharacterDropdown Id="@($"gear-part-{slot}-{part}")"
+                                                   Label="@($"{choice.Label} · {Describe(token)} {part + 1}")"
+                                                   Placeholder="Choose an item" Options="StartingEquipmentRules.OptionsFor(token)"
+                                                   Value="@kitItems.GetValueOrDefault((slot, part), string.Empty)"
+                                                   ValueChanged="value => SetKitItem(slot, part, token, value)" />
+                            </div>
+                        }
+                    }
+                }
+            </div>
+        }
+    </div>
+    @if (IncompleteKitChoices > 0)
+    {
+        <p class="form-text" role="status">@IncompleteKitChoices class equipment choices remaining</p>
+    }
+    @if (backgroundItems.Length > 0)
+    {
+        <p><strong>@Background equipment</strong> · @string.Join(", ", backgroundItems)</p>
+    }
+}
+else
+{
+    @if (UsesAdvancedKit)
+    {
+        <p><strong>@ClassName starting budget</strong> · @Price(advancedGold)</p>
+        <label for="equipment-package" class="form-label">Class equipment set</label>
+        <select id="equipment-package" class="form-select mb-3" @bind="packageName">
+            <option value="">Build your own set</option>
+            @foreach (var package in packages)
+            {
+                <option value="@package.Name" disabled="@(package.Cost + CartCost + BackgroundCost > advancedGold && package.Name != packageName)">
+                    @package.Name · @Price(package.Cost)
+                </option>
+            }
+        </select>
+        @if (SelectedPackage is { } set)
+        {
+            <p>@string.Join(", ", set.Items)</p>
+        }
+        @if (backgroundPackage is { } background)
+        {
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="include-background-gear" @bind="includeBackground"
+                       disabled="@(!includeBackground && background.Cost > RemainingGold)" />
+                <label class="form-check-label" for="include-background-gear">Add @background.Name equipment · @Price(background.Cost)</label>
+                <div class="form-text">@string.Join(", ", background.Items)</div>
+            </div>
+        }
+    }
+    else
+    {
+        <p>Starting gold replaces both class and background equipment.</p>
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+            <button type="button" class="btn btn-outline-primary" @onclick="RollGold" disabled="@(goldRoll is not null || useDmGold)">
+                Roll @wealth.Dice d4 @(wealth.Multiplier > 1 ? $"× {wealth.Multiplier}" : "")
+            </button>
+            @if (goldRoll is not null)
+            {
+                <span>Rolled @string.Join(", ", goldRoll) · @Price(RolledGold)</span>
+            }
+        </div>
+        <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" id="use-dm-gold" @bind="useDmGold" />
+            <label class="form-check-label" for="use-dm-gold">Use a DM-approved gold amount</label>
+        </div>
+        @if (useDmGold)
+        {
+            <label for="dm-gold" class="form-label">Starting gold (gp)</label>
+            <input id="dm-gold" class="form-control mb-3" type="number" min="0" step="0.01"
+                   @bind="dmGold" @bind:event="oninput" />
+        }
+    }
+
+    <fieldset class="rounded border p-3 mb-3">
+        <legend class="float-none w-auto px-2 fs-6">Buy equipment</legend>
+        <div class="d-flex align-items-end gap-2">
+            <div class="flex-grow-1">
+                <label for="equipment-shop" class="form-label">Item</label>
+                <select id="equipment-shop" class="form-select" @bind="shopItem" @bind:after="RefreshShopPreview">
+                    <option value="">Choose an item</option>
+                    @foreach (var item in shop)
+                    {
+                        <option value="@item.Name">
+                            @item.Name · @Price(item.Cost)
+                        </option>
+                    }
+                </select>
+            </div>
+            <ChoiceInfoButton Id="@ShopInfoId" Label="shop item" Read="DescribeShopItem" />
+            <button type="button" class="btn btn-primary" @onclick="BuyItem" disabled="@(!CanBuy)">Add item</button>
+        </div>
+        @if (SelectedShopItem is { } selected && !CanBuy)
+        {
+            <p class="form-text mb-0">@(BudgetReady ? $"{selected.Name} costs more than your remaining gold." : "Set your starting gold before buying.")</p>
+        }
+        @if (cart.Count > 0)
+        {
+            <ul class="list-unstyled mt-3 mb-0">
+                @foreach (var (name, count) in cart.OrderBy(line => line.Key))
+                {
+                    <li class="d-flex align-items-center justify-content-between gap-2 mb-2" @key="name">
+                        <span>@count × @name</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => RemoveItem(name)"
+                                aria-label="@($"Remove one {name}")">Remove one</button>
+                    </li>
+                }
+            </ul>
+        }
+    </fieldset>
+}
+
+<section class="rounded bg-light p-3">
+    <h3 class="h6">Starting inventory</h3>
+    @if (Inventory.Length == 0)
+    {
+        <p class="mb-2">No starting items selected.</p>
+    }
+    else
+    {
+        <ul class="mb-2">
+            @foreach (var group in Inventory.GroupBy(item => item).OrderBy(group => group.Key))
+            {
+                <li>@(group.Count() > 1 ? $"{group.Count()} × " : "")@group.Key</li>
+            }
+        </ul>
+    }
+    <p class="mb-0" role="status">@(RemainingGold < 0
+        ? $"Over budget by {Price(-RemainingGold)}."
+        : $"Gold remaining: {Price(RemainingGold)}")</p>
+</section>
+
+<WizardNavigation BackLabel="Back to spells and maneuvers" OnBack="OnBack"
+                  NextLabel="Next: Review character" OnNext="OnContinue" />
+
+@code {
+    private const string ShopInfoId = "equipment-shop-item";
+    [CascadingParameter] public Home? Wizard { get; set; }
+
+    private ChoiceInfo DescribeShopItem() => EquipmentItems.Describe(Advanced, shopItem, price: SelectedShopItem?.Cost);
+    private Task RefreshShopPreview() => Wizard?.IsInfoOpen(ShopInfoId) == true ? Wizard.RefreshInfo() : Task.CompletedTask;
+
+    [Parameter] public bool Advanced { get; set; }
+    [Parameter] public string ClassName { get; set; } = "";
+    [Parameter] public CustomBackground? CustomBackgroundKit { get; set; }
+    [Parameter] public string Background { get; set; } = "";
+    [Parameter] public bool HeavyArmor { get; set; }
+    [Parameter] public bool Warhammer { get; set; }
+    [Parameter] public EventCallback OnBack { get; set; }
+    [Parameter] public EventCallback OnContinue { get; set; }
+
+    private enum EquipmentMethod { Kit, Gold }
+    private EquipmentMethod method;
+    private readonly Dictionary<int, string> kitChoices = [];
+    private readonly Dictionary<(int Slot, int Part), string> kitItems = [];
+    private readonly Dictionary<string, int> cart = [];
+    private string[] fixedClassItems = [];
+    private StartingEquipmentRules.Choice[] classChoices = [];
+    private string[] backgroundItems = [];
+    private decimal backgroundGold;
+    private StartingEquipmentRules.Package[] packages = [];
+    private StartingEquipmentRules.Package? backgroundPackage;
+    private StartingEquipmentRules.Item[] shop = [];
+    private int advancedGold;
+    private (int Dice, int Multiplier) wealth;
+    private int[]? goldRoll;
+    private bool useDmGold;
+    private decimal? dmGold;
+    private string packageName = "";
+    private bool includeBackground;
+    private string shopItem = "";
+
+    private bool UsesAdvancedKit => Advanced && ClassName != "Artificer";
+    private bool UsesShopping => UsesAdvancedKit || method == EquipmentMethod.Gold;
+    private int RolledGold => (goldRoll?.Sum() ?? 0) * wealth.Multiplier;
+    private bool BudgetReady => UsesAdvancedKit || (useDmGold ? dmGold is >= 0 : goldRoll is not null);
+    private decimal Budget => UsesAdvancedKit ? advancedGold : useDmGold ? Math.Max(0, dmGold ?? 0) : RolledGold;
+    private StartingEquipmentRules.Package? SelectedPackage => packages.FirstOrDefault(item => item.Name == packageName);
+    private decimal BackgroundCost => includeBackground ? backgroundPackage?.Cost ?? 0 : 0;
+    private decimal CartCost => shop.Sum(item => item.Cost * cart.GetValueOrDefault(item.Name));
+    private decimal RemainingGold => UsesShopping ? Budget - CartCost - (SelectedPackage?.Cost ?? 0) - BackgroundCost : backgroundGold;
+    private StartingEquipmentRules.Item? SelectedShopItem => shop.FirstOrDefault(item => item.Name == shopItem);
+    private bool CanBuy => BudgetReady && SelectedShopItem is { } item && item.Cost <= RemainingGold;
+    private int IncompleteKitChoices => classChoices.Length - kitChoices.Count + kitChoices.Sum(entry =>
+        StartingEquipmentRules.Split(entry.Value).Where((part, index) => part.StartsWith('@') && !kitItems.ContainsKey((entry.Key, index))).Count());
+
+    private string[] Inventory => UsesShopping
+        ? [.. SelectedPackage?.Items ?? [], .. (includeBackground ? backgroundPackage?.Items ?? [] : []),
+            .. cart.SelectMany(entry => Enumerable.Repeat(entry.Key, entry.Value))]
+        : [.. fixedClassItems, .. backgroundItems, .. kitChoices.SelectMany(entry => StartingEquipmentRules.Split(entry.Value)
+            .Select((part, index) => part.StartsWith('@') ? kitItems.GetValueOrDefault((entry.Key, index), "") : part))
+            .Where(item => item.Length > 0)];
+
+    internal ReviewEquipment ToReview() => new(Inventory, RemainingGold, UsesShopping
+        ? !BudgetReady ? "Set your starting gold." : RemainingGold < 0 ? "Reduce equipment spending to fit your starting gold." : null
+        : IncompleteKitChoices > 0 ? "Finish choosing your starting equipment." : null);
+
+    protected override void OnParametersSet()
+    {
+        (fixedClassItems, classChoices) = StartingEquipmentRules.ClassKit(ClassName, HeavyArmor, Warhammer);
+        (backgroundGold, backgroundItems) = CustomBackgroundKit is { } custom
+            ? (custom.Gold, custom.Items) : StartingEquipmentRules.BackgroundKit(Background);
+        (advancedGold, packages) = StartingEquipmentRules.AdvancedKit(ClassName);
+        backgroundPackage = UsesAdvancedKit ? StartingEquipmentRules.BackgroundPackage(Background) : null;
+        shop = StartingEquipmentRules.Shop(UsesAdvancedKit);
+        wealth = StartingEquipmentRules.WealthDice(ClassName);
+        foreach (var (slot, value) in kitChoices.ToArray())
+            if (slot >= classChoices.Length || !classChoices[slot].Options.Contains(value))
+                SetKitChoice(slot, null);
+    }
+
+    private string KitChoice(int slot) => kitChoices.GetValueOrDefault(slot, "");
+
+    private void SetKitChoice(int slot, string? value)
+    {
+        foreach (var key in kitItems.Keys.Where(key => key.Slot == slot).ToArray())
+            kitItems.Remove(key);
+        if (slot < classChoices.Length && value is not null && classChoices[slot].Options.Contains(value))
+            kitChoices[slot] = value;
+        else
+            kitChoices.Remove(slot);
+    }
+
+    private void SetKitItem(int slot, int part, string token, string value)
+    {
+        if (StartingEquipmentRules.OptionsFor(token).Contains(value))
+            kitItems[(slot, part)] = value;
+        else
+            kitItems.Remove((slot, part));
+    }
+
+    private void RollGold()
+    {
+        if (goldRoll is null && !useDmGold)
+            goldRoll = Enumerable.Range(0, wealth.Dice).Select(_ => Random.Shared.Next(1, 5)).ToArray();
+    }
+
+    private void BuyItem()
+    {
+        if (CanBuy)
+            cart[shopItem] = cart.GetValueOrDefault(shopItem) + 1;
+    }
+
+    private void RemoveItem(string name)
+    {
+        if (cart[name] == 1)
+            cart.Remove(name);
+        else
+            cart[name]--;
+    }
+
+    private static string Price(decimal gold) => $"{gold:0.##} gp";
+    private static string Describe(string option) => string.Join(" + ", StartingEquipmentRules.Split(option).Select(part => part switch
+    {
+        "@simple" => "Any simple weapon",
+        "@simple-melee" => "Any simple melee weapon",
+        "@martial" => "Any martial weapon",
+        "@martial-melee" => "Any martial melee weapon",
+        "@instrument" => "Any musical instrument",
+        "@artisan" => "Any artisan’s tools",
+        _ => part
+    }));
+}

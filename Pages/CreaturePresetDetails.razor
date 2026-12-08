@@ -1,0 +1,43 @@
+<details class="my-2">
+    <summary>@Preset.Name stat block</summary>
+    <p class="mb-1">@Preset.Size @Preset.Type · CR @Preset.Challenge · AC @Preset.ArmorClass · @Preset.HitPoints HP</p>
+    <p class="mb-1">Speed @Preset.Speed ft.@(Preset.OtherMovement.Length > 0 ? $", {Preset.OtherMovement}" : "")</p>
+    <p class="mb-1">
+        @string.Join(" · ", AbilityNames.Zip(Preset.Scores, (ability, score) => $"{ability} {score}"))
+    </p>
+    @if (Preset.Saves is { } saves) { <p class="mb-1">Saves · @saves</p> }
+    @if (Preset.Skills is { } skills) { <p class="mb-1">Skills · @skills</p> }
+    @if (Preset.Senses is { } senses) { <p class="mb-1">Senses · @senses</p> }
+    @if (Preset.Languages is { } languages) { <p class="mb-1">Languages · @languages</p> }
+    @if (Preset.Resistances.Length > 0) { <p class="mb-1">Resistances · @string.Join(", ", Preset.Resistances)</p> }
+    @if (Preset.ResistsNonmagical) { <p class="mb-1">Resists nonmagical bludgeoning, piercing, and slashing attacks.</p> }
+    @if (Preset.Immunities.Length > 0) { <p class="mb-1">Damage immunities · @string.Join(", ", Preset.Immunities)</p> }
+    @if (Preset.Vulnerabilities.Length > 0) { <p class="mb-1">Vulnerabilities · @string.Join(", ", Preset.Vulnerabilities)</p> }
+    @if (Preset.Conditions is { } conditions) { <p class="mb-1">Condition immunities · @conditions</p> }
+    <ul class="mb-1">
+        @foreach (var attack in Preset.Attacks)
+        {
+            <li>@attack.Name · @ReviewRules.Signed(attack.Bonus) to hit · @attack.Reach · @attack.Damage</li>
+        }
+    </ul>
+    <p class="mb-1">@Preset.Notes</p>
+    <small>
+        @if (Transformation == TransformationRules.Shapechange)
+        {
+            <span>Use your own INT, WIS, and CHA. Legendary and lair actions are unavailable. </span>
+        }
+        else if (Transformation is TransformationRules.WildShape or "Animal Shapes")
+        {
+            <span>Use your own INT, WIS, and CHA. </span>
+        }
+        Stat block adapted from Wizards of the Coast’s <a href="@(CreatureFormCatalog.SourceUrl + $"#page={Preset.Page}")" target="_blank" rel="noopener noreferrer">SRD 5.1 (2014 rules)</a>
+        under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.
+    </small>
+</details>
+
+@code {
+    private static readonly string[] AbilityNames = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+    [Parameter, EditorRequired] public CreaturePreset Preset { get; set; } = default!;
+    [Parameter, EditorRequired] public string Transformation { get; set; } = "";
+}
+

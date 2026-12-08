@@ -1,0 +1,114 @@
+.character-sheet {
+    --ink: #27231e;
+    --rule: #d8ccba;
+    --paper: #fffcf6;
+    --accent: #78312a;
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid var(--rule);
+    border-top: 4px solid var(--accent);
+    border-radius: 0.5rem;
+    padding: clamp(0.85rem, 2.2vw, 1.8rem);
+}
+
+.review-heading { margin-bottom: 1rem; }
+.sheet-header, .section-heading, .section-actions {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    flex-wrap: wrap;
+}
+.sheet-header h3, .section-heading h4, .ability-box h5 {
+    font-family: Georgia, serif;
+    color: var(--accent);
+}
+.sheet-header h3 { font-size: clamp(1.8rem, 4vw, 2.8rem); margin: 0.1rem 0; }
+.sheet-rules { margin: 0; color: #615449; font-size: 0.85rem; }
+.sheet-edit {
+    background: none;
+    border: 0;
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+    padding: 0.15rem 0;
+    font-size: 0.85rem;
+    text-align: left;
+}
+.identity, .combat-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+    gap: 0.65rem;
+    margin: 1rem 0;
+}
+.identity div, .combat-stats div { min-width: 0; }
+.identity dt, .combat-stats dt {
+    font-size: 0.73rem;
+    text-transform: uppercase;
+    letter-spacing: 0.035em;
+    color: #615449;
+}
+.identity dd, .combat-stats dd { margin: 0; overflow-wrap: anywhere; }
+.combat-stats div {
+    text-align: center;
+    background: #f2e8da;
+    border: 1px solid var(--rule);
+    border-radius: 0.3rem;
+    padding: 0.55rem;
+}
+.combat-stats dd { font-size: 1.25rem; font-weight: 700; }
+.sheet-checks { padding: 0.85rem; border: 1px solid #d1a15d; background: #fff4de; border-radius: 0.3rem; }
+.sheet-checks h4, .sheet-section h5 { font-size: 1rem; }
+.sheet-sources, .sheet-note { color: #615449; font-size: 0.85rem; }
+.sheet-section { border-top: 1px solid var(--rule); padding-top: 0.8rem; margin-top: 1rem; min-width: 0; }
+.section-heading { margin-bottom: 0.6rem; }
+.section-heading h4 { margin: 0; font-size: 1.2rem; }
+.ability-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+    gap: 0.7rem;
+}
+.ability-box {
+    border: 1px solid var(--rule);
+    border-radius: 0.3rem;
+    padding: 0.65rem;
+    background: #fffefa;
+}
+.ability-box h5 { margin-bottom: 0.25rem; }
+.ability-score { display: flex; align-items: baseline; gap: 0.6rem; }
+.ability-score strong { font-size: 1.65rem; }
+.ability-score small { color: #615449; }
+.ability-skills { margin: 0.3rem 0 0; }
+.ability-skills div { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.15rem 0; font-size: 0.85rem; }
+.ability-skills dt { font-weight: 500; }
+.ability-skills dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ability-skills span { color: var(--accent); font-size: 0.65rem; }
+.ability-skills .saving-throw { border-bottom: 1px solid var(--rule); }
+.sheet-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 0 1.2rem; }
+.equipment-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.8rem; }
+.sheet-attacks { width: 100%; margin-bottom: 0.9rem; font-size: 0.85rem; }
+.sheet-attacks th, .sheet-attacks td { border-bottom: 1px solid var(--rule); padding: 0.35rem 0.2rem; vertical-align: top; }
+.inventory { padding-inline-start: 1.2rem; columns: 2 10rem; }
+.inventory li { break-inside: avoid; }
+.summary-list div { margin-bottom: 0.45rem; }
+.summary-list dt { font-size: 0.85rem; }
+.summary-list dd { margin: 0; overflow-wrap: anywhere; }
+.magic-stats { margin-top: 0; }
+
+.sheet-explain {
+    border: 0;
+    padding: 0.1rem 0.3rem 0.1rem 0;
+    background: transparent;
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 0.14em;
+    text-align: left;
+}
+
+.sheet-explain span { font-size: 0.8em; }
+.sheet-explanation-panel { margin-block: 0.3rem 0.65rem; }
+
+@media (max-width: 420px) {
+    .character-sheet { padding-inline: .75rem; }
+    .equipment-controls { grid-template-columns: minmax(0, 1fr); }
+}

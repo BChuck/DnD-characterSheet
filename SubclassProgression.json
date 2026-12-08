@@ -1,0 +1,3651 @@
+[
+  {
+    "Class": "Barbarian",
+    "Archetype": "Path of the Berserker",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Frenzy"
+      },
+      {
+        "Level": 6,
+        "Name": "Mindless Rage"
+      },
+      {
+        "Level": 10,
+        "Name": "Intimidating Presence"
+      },
+      {
+        "Level": 14,
+        "Name": "Retaliation"
+      }
+    ]
+  },
+  {
+    "Class": "Barbarian",
+    "Archetype": "Path of the Totem Warrior",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Spirit Seeker"
+      },
+      {
+        "Level": 3,
+        "Name": "Totem Spirit"
+      },
+      {
+        "Level": 6,
+        "Name": "Aspect of the Beast"
+      },
+      {
+        "Level": 10,
+        "Name": "Spirit Walker"
+      },
+      {
+        "Level": 14,
+        "Name": "Totemic Attunement"
+      }
+    ]
+  },
+  {
+    "Class": "Barbarian",
+    "Archetype": "Path of the Beast",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Form of the Beast"
+      },
+      {
+        "Level": 6,
+        "Name": "Bestial Soul"
+      },
+      {
+        "Level": 10,
+        "Name": "Infectious Fury"
+      },
+      {
+        "Level": 14,
+        "Name": "Call the Hunt"
+      }
+    ]
+  },
+  {
+    "Class": "Barbarian",
+    "Archetype": "Path of Wild Magic",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Magic Awareness"
+      },
+      {
+        "Level": 3,
+        "Name": "Wild Surge"
+      },
+      {
+        "Level": 6,
+        "Name": "Bolstering Magic"
+      },
+      {
+        "Level": 10,
+        "Name": "Unstable Backlash"
+      },
+      {
+        "Level": 14,
+        "Name": "Controlled Surge"
+      }
+    ]
+  },
+  {
+    "Class": "Barbarian",
+    "Archetype": "Path of the Ancestral Guardian",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Ancestral Protectors"
+      },
+      {
+        "Level": 6,
+        "Name": "Spirit Shield"
+      },
+      {
+        "Level": 10,
+        "Name": "Consult the Spirits"
+      },
+      {
+        "Level": 14,
+        "Name": "Vengeful Ancestors"
+      }
+    ]
+  },
+  {
+    "Class": "Barbarian",
+    "Archetype": "Path of the Storm Herald",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Storm Aura"
+      },
+      {
+        "Level": 6,
+        "Name": "Storm Soul"
+      },
+      {
+        "Level": 10,
+        "Name": "Shielding Storm"
+      },
+      {
+        "Level": 14,
+        "Name": "Raging Storm"
+      }
+    ]
+  },
+  {
+    "Class": "Barbarian",
+    "Archetype": "Path of the Zealot",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Divine Fury"
+      },
+      {
+        "Level": 3,
+        "Name": "Warrior of the Gods"
+      },
+      {
+        "Level": 6,
+        "Name": "Fanatical Focus"
+      },
+      {
+        "Level": 10,
+        "Name": "Zealous Presence"
+      },
+      {
+        "Level": 14,
+        "Name": "Rage Beyond Death"
+      }
+    ]
+  },
+  {
+    "Class": "Bard",
+    "Archetype": "College of Lore",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Proficiencies"
+      },
+      {
+        "Level": 3,
+        "Name": "Cutting Words"
+      },
+      {
+        "Level": 6,
+        "Name": "Additional Magical Secrets"
+      },
+      {
+        "Level": 14,
+        "Name": "Peerless Skill"
+      }
+    ]
+  },
+  {
+    "Class": "Bard",
+    "Archetype": "College of Valor",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Proficiencies"
+      },
+      {
+        "Level": 3,
+        "Name": "Combat Inspiration"
+      },
+      {
+        "Level": 6,
+        "Name": "Extra Attack"
+      },
+      {
+        "Level": 14,
+        "Name": "Battle Magic"
+      }
+    ]
+  },
+  {
+    "Class": "Bard",
+    "Archetype": "College of Creation",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Mote of Potential",
+        "Description": "When you give Bardic Inspiration, create a mote that adds a different benefit depending on whether the die is used for an ability check, attack roll, or saving throw."
+      },
+      {
+        "Level": 3,
+        "Name": "Performance of Creation"
+      },
+      {
+        "Level": 6,
+        "Name": "Animating Performance"
+      },
+      {
+        "Level": 14,
+        "Name": "Creative Crescendo"
+      }
+    ]
+  },
+  {
+    "Class": "Bard",
+    "Archetype": "College of Eloquence",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Silver Tongue"
+      },
+      {
+        "Level": 3,
+        "Name": "Unsettling Words"
+      },
+      {
+        "Level": 6,
+        "Name": "Unfailing Inspiration"
+      },
+      {
+        "Level": 6,
+        "Name": "Universal Speech"
+      },
+      {
+        "Level": 14,
+        "Name": "Infectious Inspiration"
+      }
+    ]
+  },
+  {
+    "Class": "Bard",
+    "Archetype": "College of Glamour",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Mantle of Inspiration"
+      },
+      {
+        "Level": 3,
+        "Name": "Enthralling Performance"
+      },
+      {
+        "Level": 6,
+        "Name": "Mantle of Majesty"
+      },
+      {
+        "Level": 14,
+        "Name": "Unbreakable Majesty"
+      }
+    ]
+  },
+  {
+    "Class": "Bard",
+    "Archetype": "College of Swords",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Proficiencies"
+      },
+      {
+        "Level": 3,
+        "Name": "Fighting Style"
+      },
+      {
+        "Level": 3,
+        "Name": "Blade Flourish"
+      },
+      {
+        "Level": 6,
+        "Name": "Extra Attack"
+      },
+      {
+        "Level": 14,
+        "Name": "Master’s Flourish"
+      }
+    ]
+  },
+  {
+    "Class": "Bard",
+    "Archetype": "College of Whispers",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Psychic Blades"
+      },
+      {
+        "Level": 3,
+        "Name": "Words of Terror"
+      },
+      {
+        "Level": 6,
+        "Name": "Mantle of Whispers"
+      },
+      {
+        "Level": 14,
+        "Name": "Shadow Lore"
+      }
+    ]
+  },
+  {
+    "Class": "Druid",
+    "Archetype": "Circle of the Land",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Bonus Cantrip"
+      },
+      {
+        "Level": 2,
+        "Name": "Natural Recovery"
+      },
+      {
+        "Level": 3,
+        "Name": "Circle Spells"
+      },
+      {
+        "Level": 6,
+        "Name": "Land’s Stride"
+      },
+      {
+        "Level": 10,
+        "Name": "Nature’s Ward"
+      },
+      {
+        "Level": 14,
+        "Name": "Nature’s Sanctuary"
+      }
+    ]
+  },
+  {
+    "Class": "Druid",
+    "Archetype": "Circle of the Moon",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Combat Wild Shape",
+        "Description": "Use Wild Shape as a bonus action. While transformed, you can spend a spell slot as a bonus action to heal 1d8 per spell level."
+      },
+      {
+        "Level": 2,
+        "Name": "Circle Forms",
+        "Description": "At level 2 you can assume beast forms up to CR 1. Starting at level 6, the cap is your Druid level divided by three, rounded down. Normal movement restrictions still apply."
+      },
+      {
+        "Level": 6,
+        "Name": "Primal Strike"
+      },
+      {
+        "Level": 10,
+        "Name": "Elemental Wild Shape",
+        "Description": "Spend two Wild Shape uses at once to assume an air, earth, fire, or water elemental form."
+      },
+      {
+        "Level": 14,
+        "Name": "Thousand Forms",
+        "Description": "You can cast Alter Self at will."
+      }
+    ]
+  },
+  {
+    "Class": "Druid",
+    "Archetype": "Circle of Spores",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Circle Spells"
+      },
+      {
+        "Level": 2,
+        "Name": "Halo of Spores"
+      },
+      {
+        "Level": 2,
+        "Name": "Symbiotic Entity",
+        "Description": "Spend a Wild Shape use to gain temporary HP and enhance your melee weapon attacks and Halo of Spores while the symbiosis lasts."
+      },
+      {
+        "Level": 6,
+        "Name": "Fungal Infestation"
+      },
+      {
+        "Level": 10,
+        "Name": "Spreading Spores"
+      },
+      {
+        "Level": 14,
+        "Name": "Fungal Body"
+      }
+    ]
+  },
+  {
+    "Class": "Druid",
+    "Archetype": "Circle of Stars",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Star Map"
+      },
+      {
+        "Level": 2,
+        "Name": "Starry Form",
+        "Description": "Spend a Wild Shape use as a bonus action to assume Archer, Chalice, or Dragon for 10 minutes. The form adds an attack, extra healing, or help with certain checks and concentration saves."
+      },
+      {
+        "Level": 6,
+        "Name": "Cosmic Omen"
+      },
+      {
+        "Level": 10,
+        "Name": "Twinkling Constellations"
+      },
+      {
+        "Level": 14,
+        "Name": "Full of Stars"
+      }
+    ]
+  },
+  {
+    "Class": "Druid",
+    "Archetype": "Circle of Wildfire",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Circle Spells"
+      },
+      {
+        "Level": 2,
+        "Name": "Summon Wildfire Spirit",
+        "Description": "Spend a Wild Shape use as an action to summon a Wildfire Spirit that you can command with a bonus action."
+      },
+      {
+        "Level": 6,
+        "Name": "Enhanced Bond"
+      },
+      {
+        "Level": 10,
+        "Name": "Cauterizing Flames"
+      },
+      {
+        "Level": 14,
+        "Name": "Blazing Revival"
+      }
+    ]
+  },
+  {
+    "Class": "Druid",
+    "Archetype": "Circle of Dreams",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Balm of the Summer Court"
+      },
+      {
+        "Level": 6,
+        "Name": "Hearth of Moonlight and Shadow"
+      },
+      {
+        "Level": 10,
+        "Name": "Hidden Paths"
+      },
+      {
+        "Level": 14,
+        "Name": "Walker in Dreams"
+      }
+    ]
+  },
+  {
+    "Class": "Druid",
+    "Archetype": "Circle of the Shepherd",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Speech of the Woods",
+        "Description": "Learn Sylvan. Beasts understand your speech, and you can interpret their sounds and motions."
+      },
+      {
+        "Level": 2,
+        "Name": "Spirit Totem",
+        "Description": "Summon a spirit as a bonus action. Bear grants temporary HP and Strength benefits, Hawk helps attacks and Perception, and Unicorn helps with locating creatures and healing."
+      },
+      {
+        "Level": 6,
+        "Name": "Mighty Summoner"
+      },
+      {
+        "Level": 10,
+        "Name": "Guardian Spirit"
+      },
+      {
+        "Level": 14,
+        "Name": "Faithful Summons"
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Battle Master",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Combat Superiority"
+      },
+      {
+        "Level": 3,
+        "Name": "Student of War"
+      },
+      {
+        "Level": 7,
+        "Name": "Know Your Enemy"
+      },
+      {
+        "Level": 7,
+        "Name": "Combat Superiority Improvement"
+      },
+      {
+        "Level": 10,
+        "Name": "Improved Combat Superiority"
+      },
+      {
+        "Level": 15,
+        "Name": "Relentless"
+      },
+      {
+        "Level": 15,
+        "Name": "Combat Superiority Improvement"
+      },
+      {
+        "Level": 18,
+        "Name": "Improved Combat Superiority (d12)"
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Champion",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Improved Critical",
+        "Description": "Your weapon attacks score a critical hit on a roll of 19 or 20."
+      },
+      {
+        "Level": 7,
+        "Name": "Remarkable Athlete"
+      },
+      {
+        "Level": 10,
+        "Name": "Additional Fighting Style"
+      },
+      {
+        "Level": 15,
+        "Name": "Superior Critical",
+        "Description": "Your weapon attacks score a critical hit on a roll of 18, 19, or 20."
+      },
+      {
+        "Level": 18,
+        "Name": "Survivor"
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Eldritch Knight",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Spellcasting"
+      },
+      {
+        "Level": 3,
+        "Name": "Weapon Bond"
+      },
+      {
+        "Level": 7,
+        "Name": "War Magic"
+      },
+      {
+        "Level": 10,
+        "Name": "Eldritch Strike"
+      },
+      {
+        "Level": 15,
+        "Name": "Arcane Charge"
+      },
+      {
+        "Level": 18,
+        "Name": "Improved War Magic"
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Psi Warrior",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Psionic Power"
+      },
+      {
+        "Level": 7,
+        "Name": "Telekinetic Adept"
+      },
+      {
+        "Level": 10,
+        "Name": "Guarded Mind"
+      },
+      {
+        "Level": 15,
+        "Name": "Bulwark of Force"
+      },
+      {
+        "Level": 18,
+        "Name": "Telekinetic Master"
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Rune Knight",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Proficiencies"
+      },
+      {
+        "Level": 3,
+        "Name": "Rune Carver"
+      },
+      {
+        "Level": 3,
+        "Name": "Giant’s Might"
+      },
+      {
+        "Level": 7,
+        "Name": "Runic Shield"
+      },
+      {
+        "Level": 10,
+        "Name": "Great Stature"
+      },
+      {
+        "Level": 15,
+        "Name": "Master of Runes"
+      },
+      {
+        "Level": 18,
+        "Name": "Runic Juggernaut"
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Arcane Archer",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Arcane Archer Lore"
+      },
+      {
+        "Level": 3,
+        "Name": "Arcane Shot"
+      },
+      {
+        "Level": 7,
+        "Name": "Magic Arrow"
+      },
+      {
+        "Level": 7,
+        "Name": "Curving Shot"
+      },
+      {
+        "Level": 15,
+        "Name": "Ever-Ready Shot"
+      },
+      {
+        "Level": 18,
+        "Name": "Arcane Shot Improvement"
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Cavalier",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Proficiency"
+      },
+      {
+        "Level": 3,
+        "Name": "Born to the Saddle"
+      },
+      {
+        "Level": 3,
+        "Name": "Unwavering Mark"
+      },
+      {
+        "Level": 7,
+        "Name": "Warding Maneuver"
+      },
+      {
+        "Level": 10,
+        "Name": "Hold the Line"
+      },
+      {
+        "Level": 15,
+        "Name": "Ferocious Charger"
+      },
+      {
+        "Level": 18,
+        "Name": "Vigilant Defender"
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Samurai",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Proficiency"
+      },
+      {
+        "Level": 3,
+        "Name": "Fighting Spirit"
+      },
+      {
+        "Level": 7,
+        "Name": "Elegant Courtier",
+        "Description": "Add your Wisdom modifier to Persuasion checks and gain Wisdom saving throw proficiency. If you already have it, choose Intelligence or Charisma instead."
+      },
+      {
+        "Level": 10,
+        "Name": "Tireless Spirit"
+      },
+      {
+        "Level": 15,
+        "Name": "Rapid Strike"
+      },
+      {
+        "Level": 18,
+        "Name": "Strength Before Death"
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Purple Dragon Knight",
+    "Source": "Sword Coast Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Rallying Cry"
+      },
+      {
+        "Level": 7,
+        "Name": "Royal Envoy"
+      },
+      {
+        "Level": 10,
+        "Name": "Inspiring Surge"
+      },
+      {
+        "Level": 15,
+        "Name": "Bulwark"
+      },
+      {
+        "Level": 18,
+        "Name": "Inspiring Surge Improvement"
+      }
+    ]
+  },
+  {
+    "Class": "Monk",
+    "Archetype": "Way of the Open Hand",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Open Hand Technique"
+      },
+      {
+        "Level": 6,
+        "Name": "Wholeness of Body"
+      },
+      {
+        "Level": 11,
+        "Name": "Tranquility",
+        "Description": "After a long rest, gain a sanctuary effect lasting until the start of your next long rest unless it ends early."
+      },
+      {
+        "Level": 17,
+        "Name": "Quivering Palm"
+      }
+    ]
+  },
+  {
+    "Class": "Monk",
+    "Archetype": "Way of Shadow",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Shadow Arts"
+      },
+      {
+        "Level": 6,
+        "Name": "Shadow Step"
+      },
+      {
+        "Level": 11,
+        "Name": "Cloak of Shadows"
+      },
+      {
+        "Level": 17,
+        "Name": "Opportunist"
+      }
+    ]
+  },
+  {
+    "Class": "Monk",
+    "Archetype": "Way of the Four Elements",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Disciple of the Elements"
+      },
+      {
+        "Level": 6,
+        "Name": "Elemental Discipline"
+      },
+      {
+        "Level": 11,
+        "Name": "Elemental Discipline (11th level)"
+      },
+      {
+        "Level": 17,
+        "Name": "Elemental Discipline (17th level)"
+      }
+    ]
+  },
+  {
+    "Class": "Monk",
+    "Archetype": "Way of Mercy",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Implements of Mercy"
+      },
+      {
+        "Level": 3,
+        "Name": "Hand of Healing"
+      },
+      {
+        "Level": 3,
+        "Name": "Hand of Harm"
+      },
+      {
+        "Level": 6,
+        "Name": "Physician’s Touch"
+      },
+      {
+        "Level": 11,
+        "Name": "Flurry of Healing and Harm"
+      },
+      {
+        "Level": 17,
+        "Name": "Hand of Ultimate Mercy"
+      }
+    ]
+  },
+  {
+    "Class": "Monk",
+    "Archetype": "Way of the Astral Self",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Arms of the Astral Self"
+      },
+      {
+        "Level": 6,
+        "Name": "Visage of the Astral Self"
+      },
+      {
+        "Level": 11,
+        "Name": "Body of the Astral Self"
+      },
+      {
+        "Level": 17,
+        "Name": "Awakened Astral Self"
+      }
+    ]
+  },
+  {
+    "Class": "Monk",
+    "Archetype": "Way of the Drunken Master",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Proficiencies"
+      },
+      {
+        "Level": 3,
+        "Name": "Drunken Technique"
+      },
+      {
+        "Level": 6,
+        "Name": "Tipsy Sway"
+      },
+      {
+        "Level": 11,
+        "Name": "Drunkard’s Luck"
+      },
+      {
+        "Level": 17,
+        "Name": "Intoxicated Frenzy"
+      }
+    ]
+  },
+  {
+    "Class": "Monk",
+    "Archetype": "Way of the Kensei",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Path of the Kensei"
+      },
+      {
+        "Level": 6,
+        "Name": "One with the Blade"
+      },
+      {
+        "Level": 11,
+        "Name": "Sharpen the Blade"
+      },
+      {
+        "Level": 17,
+        "Name": "Unerring Accuracy"
+      }
+    ]
+  },
+  {
+    "Class": "Monk",
+    "Archetype": "Way of the Sun Soul",
+    "Source": "Xanathar’s Guide to Everything / Sword Coast Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Radiant Sun Bolt"
+      },
+      {
+        "Level": 6,
+        "Name": "Searing Arc Strike"
+      },
+      {
+        "Level": 11,
+        "Name": "Searing Sunburst"
+      },
+      {
+        "Level": 17,
+        "Name": "Sun Shield"
+      }
+    ]
+  },
+  {
+    "Class": "Monk",
+    "Archetype": "Way of the Long Death",
+    "Source": "Sword Coast Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Touch of Death"
+      },
+      {
+        "Level": 6,
+        "Name": "Hour of Reaping"
+      },
+      {
+        "Level": 11,
+        "Name": "Mastery of Death"
+      },
+      {
+        "Level": 17,
+        "Name": "Touch of the Long Death"
+      }
+    ]
+  },
+  {
+    "Class": "Paladin",
+    "Archetype": "Oath of Devotion",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Oath Spells"
+      },
+      {
+        "Level": 3,
+        "Name": "Sacred Weapon"
+      },
+      {
+        "Level": 3,
+        "Name": "Turn the Unholy"
+      },
+      {
+        "Level": 7,
+        "Name": "Aura of Devotion"
+      },
+      {
+        "Level": 15,
+        "Name": "Purity of Spirit"
+      },
+      {
+        "Level": 20,
+        "Name": "Holy Nimbus"
+      }
+    ]
+  },
+  {
+    "Class": "Paladin",
+    "Archetype": "Oath of the Ancients",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Oath Spells"
+      },
+      {
+        "Level": 3,
+        "Name": "Nature’s Wrath"
+      },
+      {
+        "Level": 3,
+        "Name": "Turn the Faithless"
+      },
+      {
+        "Level": 7,
+        "Name": "Aura of Warding",
+        "Description": "You and friendly creatures within your aura gain resistance to damage from spells."
+      },
+      {
+        "Level": 15,
+        "Name": "Undying Sentinel"
+      },
+      {
+        "Level": 20,
+        "Name": "Elder Champion"
+      }
+    ]
+  },
+  {
+    "Class": "Paladin",
+    "Archetype": "Oath of Vengeance",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Oath Spells"
+      },
+      {
+        "Level": 3,
+        "Name": "Abjure Enemy"
+      },
+      {
+        "Level": 3,
+        "Name": "Vow of Enmity"
+      },
+      {
+        "Level": 7,
+        "Name": "Relentless Avenger",
+        "Description": "When you hit a creature with an opportunity attack, you can move up to half your speed as part of the same reaction without provoking opportunity attacks."
+      },
+      {
+        "Level": 15,
+        "Name": "Soul of Vengeance"
+      },
+      {
+        "Level": 20,
+        "Name": "Avenging Angel"
+      }
+    ]
+  },
+  {
+    "Class": "Paladin",
+    "Archetype": "Oath of Glory",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Oath Spells"
+      },
+      {
+        "Level": 3,
+        "Name": "Peerless Athlete"
+      },
+      {
+        "Level": 3,
+        "Name": "Inspiring Smite"
+      },
+      {
+        "Level": 7,
+        "Name": "Aura of Alacrity"
+      },
+      {
+        "Level": 15,
+        "Name": "Glorious Defense"
+      },
+      {
+        "Level": 20,
+        "Name": "Living Legend"
+      }
+    ]
+  },
+  {
+    "Class": "Paladin",
+    "Archetype": "Oath of the Watchers",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Oath Spells"
+      },
+      {
+        "Level": 3,
+        "Name": "Watcher’s Will"
+      },
+      {
+        "Level": 3,
+        "Name": "Abjure the Extraplanar"
+      },
+      {
+        "Level": 7,
+        "Name": "Aura of the Sentinel"
+      },
+      {
+        "Level": 15,
+        "Name": "Vigilant Rebuke"
+      },
+      {
+        "Level": 20,
+        "Name": "Mortal Bulwark"
+      }
+    ]
+  },
+  {
+    "Class": "Paladin",
+    "Archetype": "Oath of Conquest",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Oath Spells"
+      },
+      {
+        "Level": 3,
+        "Name": "Conquering Presence"
+      },
+      {
+        "Level": 3,
+        "Name": "Guided Strike"
+      },
+      {
+        "Level": 7,
+        "Name": "Aura of Conquest"
+      },
+      {
+        "Level": 15,
+        "Name": "Scornful Rebuke"
+      },
+      {
+        "Level": 20,
+        "Name": "Invincible Conqueror"
+      }
+    ]
+  },
+  {
+    "Class": "Paladin",
+    "Archetype": "Oath of Redemption",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Oath Spells"
+      },
+      {
+        "Level": 3,
+        "Name": "Emissary of Peace"
+      },
+      {
+        "Level": 3,
+        "Name": "Rebuke the Violent"
+      },
+      {
+        "Level": 7,
+        "Name": "Aura of the Guardian"
+      },
+      {
+        "Level": 15,
+        "Name": "Protective Spirit"
+      },
+      {
+        "Level": 20,
+        "Name": "Emissary of Redemption"
+      }
+    ]
+  },
+  {
+    "Class": "Paladin",
+    "Archetype": "Oath of the Crown",
+    "Source": "Sword Coast Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Oath Spells"
+      },
+      {
+        "Level": 3,
+        "Name": "Champion Challenge"
+      },
+      {
+        "Level": 3,
+        "Name": "Turn the Tide"
+      },
+      {
+        "Level": 7,
+        "Name": "Divine Allegiance"
+      },
+      {
+        "Level": 15,
+        "Name": "Unyielding Spirit"
+      },
+      {
+        "Level": 20,
+        "Name": "Exalted Champion"
+      }
+    ]
+  },
+  {
+    "Class": "Ranger",
+    "Archetype": "Beast Master",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Ranger’s Companion"
+      },
+      {
+        "Level": 7,
+        "Name": "Exceptional Training"
+      },
+      {
+        "Level": 11,
+        "Name": "Bestial Fury"
+      },
+      {
+        "Level": 15,
+        "Name": "Share Spells"
+      }
+    ]
+  },
+  {
+    "Class": "Ranger",
+    "Archetype": "Hunter",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Hunter’s Prey",
+        "Description": "Choose Colossus Slayer for extra damage against a wounded target, Giant Killer to retaliate against a large nearby attacker, or Horde Breaker to attack a second nearby creature."
+      },
+      {
+        "Level": 7,
+        "Name": "Defensive Tactics"
+      },
+      {
+        "Level": 11,
+        "Name": "Multiattack",
+        "Description": "Choose Volley to shoot at nearby creatures in a clustered area or Whirlwind Attack to strike creatures within 5 feet of you."
+      },
+      {
+        "Level": 15,
+        "Name": "Superior Hunter’s Defense"
+      }
+    ]
+  },
+  {
+    "Class": "Ranger",
+    "Archetype": "Fey Wanderer",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Dreadful Strikes"
+      },
+      {
+        "Level": 3,
+        "Name": "Fey Wanderer Magic"
+      },
+      {
+        "Level": 3,
+        "Name": "Otherworldly Glamour"
+      },
+      {
+        "Level": 7,
+        "Name": "Beguiling Twist"
+      },
+      {
+        "Level": 11,
+        "Name": "Fey Reinforcements"
+      },
+      {
+        "Level": 15,
+        "Name": "Misty Wanderer"
+      }
+    ]
+  },
+  {
+    "Class": "Ranger",
+    "Archetype": "Swarmkeeper",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Gathered Swarm"
+      },
+      {
+        "Level": 3,
+        "Name": "Swarmkeeper Magic"
+      },
+      {
+        "Level": 7,
+        "Name": "Writhing Tide"
+      },
+      {
+        "Level": 11,
+        "Name": "Mighty Swarm"
+      },
+      {
+        "Level": 15,
+        "Name": "Swarming Dispersal"
+      }
+    ]
+  },
+  {
+    "Class": "Ranger",
+    "Archetype": "Gloom Stalker",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Gloom Stalker Magic"
+      },
+      {
+        "Level": 3,
+        "Name": "Dread Ambusher",
+        "Description": "Add your Wisdom modifier to initiative. On your first turn, gain 10 feet of walking speed and one extra weapon attack when you take the Attack action. That attack deals an extra 1d8 damage on a hit."
+      },
+      {
+        "Level": 3,
+        "Name": "Umbral Sight",
+        "Description": "Gain darkvision, or increase existing darkvision by 30 feet. In darkness, you are invisible to creatures relying on darkvision to see you."
+      },
+      {
+        "Level": 7,
+        "Name": "Iron Mind",
+        "Description": "Gain Wisdom saving throw proficiency. If you already have it, choose Intelligence or Charisma saving throw proficiency instead."
+      },
+      {
+        "Level": 11,
+        "Name": "Stalker’s Flurry"
+      },
+      {
+        "Level": 15,
+        "Name": "Shadowy Dodge"
+      }
+    ]
+  },
+  {
+    "Class": "Ranger",
+    "Archetype": "Horizon Walker",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Horizon Walker Magic"
+      },
+      {
+        "Level": 3,
+        "Name": "Detect Portal"
+      },
+      {
+        "Level": 3,
+        "Name": "Planar Warrior"
+      },
+      {
+        "Level": 7,
+        "Name": "Ethereal Step"
+      },
+      {
+        "Level": 11,
+        "Name": "Distant Strike"
+      },
+      {
+        "Level": 15,
+        "Name": "Spectral Defense"
+      }
+    ]
+  },
+  {
+    "Class": "Ranger",
+    "Archetype": "Monster Slayer",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Monster Slayer Magic"
+      },
+      {
+        "Level": 3,
+        "Name": "Hunter’s Sense"
+      },
+      {
+        "Level": 3,
+        "Name": "Slayer’s Prey"
+      },
+      {
+        "Level": 7,
+        "Name": "Supernatural Defense"
+      },
+      {
+        "Level": 11,
+        "Name": "Magic-User’s Nemesis"
+      },
+      {
+        "Level": 15,
+        "Name": "Slayer’s Counter"
+      }
+    ]
+  },
+  {
+    "Class": "Rogue",
+    "Archetype": "Thief",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Fast Hands",
+        "Description": "You can use Cunning Action to make a Sleight of Hand check, use thieves’ tools to disarm a trap or open a lock, or take the Use an Object action."
+      },
+      {
+        "Level": 3,
+        "Name": "Second-Story Work"
+      },
+      {
+        "Level": 9,
+        "Name": "Supreme Sneak"
+      },
+      {
+        "Level": 13,
+        "Name": "Use Magic Device"
+      },
+      {
+        "Level": 17,
+        "Name": "Thief’s Reflexes"
+      }
+    ]
+  },
+  {
+    "Class": "Rogue",
+    "Archetype": "Assassin",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Proficiencies"
+      },
+      {
+        "Level": 3,
+        "Name": "Assassinate",
+        "Description": "Gain advantage on attack rolls against creatures that have yet to take a turn in combat. A hit against a surprised creature is a critical hit."
+      },
+      {
+        "Level": 9,
+        "Name": "Infiltration Expertise"
+      },
+      {
+        "Level": 13,
+        "Name": "Impostor"
+      },
+      {
+        "Level": 17,
+        "Name": "Death Strike"
+      }
+    ]
+  },
+  {
+    "Class": "Rogue",
+    "Archetype": "Arcane Trickster",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Spellcasting"
+      },
+      {
+        "Level": 3,
+        "Name": "Mage Hand Legerdemain"
+      },
+      {
+        "Level": 9,
+        "Name": "Magical Ambush"
+      },
+      {
+        "Level": 13,
+        "Name": "Versatile Trickster"
+      },
+      {
+        "Level": 17,
+        "Name": "Spell Thief",
+        "Description": "When a spell targets you or includes you in its area, use your reaction to try to negate the spell’s effects on you and temporarily steal the ability to cast it."
+      }
+    ]
+  },
+  {
+    "Class": "Rogue",
+    "Archetype": "Phantom",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Whispers of the Dead"
+      },
+      {
+        "Level": 3,
+        "Name": "Wails from the Grave"
+      },
+      {
+        "Level": 9,
+        "Name": "Tokens of the Departed"
+      },
+      {
+        "Level": 13,
+        "Name": "Ghost Walk"
+      },
+      {
+        "Level": 17,
+        "Name": "Death’s Friend"
+      }
+    ]
+  },
+  {
+    "Class": "Rogue",
+    "Archetype": "Soulknife",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Psionic Power"
+      },
+      {
+        "Level": 3,
+        "Name": "Psychic Blades"
+      },
+      {
+        "Level": 9,
+        "Name": "Soul Blades"
+      },
+      {
+        "Level": 13,
+        "Name": "Psychic Veil"
+      },
+      {
+        "Level": 17,
+        "Name": "Rend Mind"
+      }
+    ]
+  },
+  {
+    "Class": "Rogue",
+    "Archetype": "Inquisitive",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Ear for Deceit"
+      },
+      {
+        "Level": 3,
+        "Name": "Eye for Detail"
+      },
+      {
+        "Level": 3,
+        "Name": "Insightful Fighting"
+      },
+      {
+        "Level": 9,
+        "Name": "Steady Eye"
+      },
+      {
+        "Level": 13,
+        "Name": "Unerring Eye"
+      },
+      {
+        "Level": 17,
+        "Name": "Eye for Weakness"
+      }
+    ]
+  },
+  {
+    "Class": "Rogue",
+    "Archetype": "Mastermind",
+    "Source": "Xanathar’s Guide to Everything / Sword Coast Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Master of Intrigue"
+      },
+      {
+        "Level": 3,
+        "Name": "Master of Tactics"
+      },
+      {
+        "Level": 9,
+        "Name": "Insightful Manipulator"
+      },
+      {
+        "Level": 13,
+        "Name": "Misdirection"
+      },
+      {
+        "Level": 17,
+        "Name": "Soul of Deceit"
+      }
+    ]
+  },
+  {
+    "Class": "Rogue",
+    "Archetype": "Scout",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Skirmisher"
+      },
+      {
+        "Level": 3,
+        "Name": "Survivalist",
+        "Description": "Gain proficiency in Nature and Survival, and double your proficiency bonus on checks with either skill."
+      },
+      {
+        "Level": 9,
+        "Name": "Superior Mobility"
+      },
+      {
+        "Level": 13,
+        "Name": "Ambush Master"
+      },
+      {
+        "Level": 17,
+        "Name": "Sudden Strike"
+      }
+    ]
+  },
+  {
+    "Class": "Rogue",
+    "Archetype": "Swashbuckler",
+    "Source": "Xanathar’s Guide to Everything / Sword Coast Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Fancy Footwork"
+      },
+      {
+        "Level": 3,
+        "Name": "Rakish Audacity"
+      },
+      {
+        "Level": 9,
+        "Name": "Panache"
+      },
+      {
+        "Level": 13,
+        "Name": "Elegant Maneuver"
+      },
+      {
+        "Level": 17,
+        "Name": "Master Duelist"
+      }
+    ]
+  },
+  {
+    "Class": "Warlock",
+    "Archetype": "The Archfey",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 1,
+        "Name": "Expanded Spell List"
+      },
+      {
+        "Level": 1,
+        "Name": "Fey Presence"
+      },
+      {
+        "Level": 6,
+        "Name": "Misty Escape"
+      },
+      {
+        "Level": 10,
+        "Name": "Beguiling Defenses"
+      },
+      {
+        "Level": 14,
+        "Name": "Dark Delirium"
+      }
+    ]
+  },
+  {
+    "Class": "Warlock",
+    "Archetype": "The Fiend",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 1,
+        "Name": "Expanded Spell List"
+      },
+      {
+        "Level": 1,
+        "Name": "Dark One’s Blessing"
+      },
+      {
+        "Level": 6,
+        "Name": "Dark One’s Own Luck"
+      },
+      {
+        "Level": 10,
+        "Name": "Fiendish Resilience"
+      },
+      {
+        "Level": 14,
+        "Name": "Hurl Through Hell"
+      }
+    ]
+  },
+  {
+    "Class": "Warlock",
+    "Archetype": "The Great Old One",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 1,
+        "Name": "Expanded Spell List"
+      },
+      {
+        "Level": 1,
+        "Name": "Awakened Mind"
+      },
+      {
+        "Level": 6,
+        "Name": "Entropic Ward"
+      },
+      {
+        "Level": 10,
+        "Name": "Thought Shield"
+      },
+      {
+        "Level": 14,
+        "Name": "Create Thrall"
+      }
+    ]
+  },
+  {
+    "Class": "Warlock",
+    "Archetype": "The Fathomless",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 1,
+        "Name": "Expanded Spell List"
+      },
+      {
+        "Level": 1,
+        "Name": "Tentacle of the Deeps"
+      },
+      {
+        "Level": 1,
+        "Name": "Gift of the Sea"
+      },
+      {
+        "Level": 6,
+        "Name": "Oceanic Soul"
+      },
+      {
+        "Level": 6,
+        "Name": "Guardian Coil"
+      },
+      {
+        "Level": 10,
+        "Name": "Grasping Tentacles"
+      },
+      {
+        "Level": 14,
+        "Name": "Fathomless Plunge"
+      }
+    ]
+  },
+  {
+    "Class": "Warlock",
+    "Archetype": "The Genie",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 1,
+        "Name": "Expanded Spell List"
+      },
+      {
+        "Level": 1,
+        "Name": "Genie’s Vessel",
+        "Description": "Your patron gives you a magical vessel. You can enter its extradimensional space and add damage of your patron’s type when you hit with an attack."
+      },
+      {
+        "Level": 6,
+        "Name": "Elemental Gift"
+      },
+      {
+        "Level": 10,
+        "Name": "Sanctuary Vessel"
+      },
+      {
+        "Level": 14,
+        "Name": "Limited Wish"
+      }
+    ]
+  },
+  {
+    "Class": "Warlock",
+    "Archetype": "The Celestial",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 1,
+        "Name": "Expanded Spell List"
+      },
+      {
+        "Level": 1,
+        "Name": "Bonus Cantrips"
+      },
+      {
+        "Level": 1,
+        "Name": "Healing Light"
+      },
+      {
+        "Level": 6,
+        "Name": "Radiant Soul"
+      },
+      {
+        "Level": 10,
+        "Name": "Celestial Resistance"
+      },
+      {
+        "Level": 14,
+        "Name": "Searing Vengeance"
+      }
+    ]
+  },
+  {
+    "Class": "Warlock",
+    "Archetype": "The Hexblade",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 1,
+        "Name": "Expanded Spell List"
+      },
+      {
+        "Level": 1,
+        "Name": "Hexblade’s Curse"
+      },
+      {
+        "Level": 1,
+        "Name": "Hex Warrior",
+        "Description": "Gain proficiency with medium armor, shields, and martial weapons. After a long rest, choose an eligible weapon to attack with Charisma. The benefit can extend to your pact weapons."
+      },
+      {
+        "Level": 6,
+        "Name": "Accursed Specter"
+      },
+      {
+        "Level": 10,
+        "Name": "Armor of Hexes"
+      },
+      {
+        "Level": 14,
+        "Name": "Master of Hexes"
+      }
+    ]
+  },
+  {
+    "Class": "Warlock",
+    "Archetype": "The Undying",
+    "Source": "Sword Coast Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 1,
+        "Name": "Expanded Spell List"
+      },
+      {
+        "Level": 1,
+        "Name": "Among the Dead"
+      },
+      {
+        "Level": 6,
+        "Name": "Defy Death"
+      },
+      {
+        "Level": 10,
+        "Name": "Undying Nature"
+      },
+      {
+        "Level": 14,
+        "Name": "Indestructible Life"
+      }
+    ]
+  },
+  {
+    "Class": "Wizard",
+    "Archetype": "School of Abjuration",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Abjuration Savant"
+      },
+      {
+        "Level": 2,
+        "Name": "Arcane Ward",
+        "Description": "An abjuration spell of 1st level or higher can create a ward with HP equal to twice your Wizard level plus your Intelligence modifier. The ward takes damage before you do. Later abjuration spells restore twice their level in ward HP."
+      },
+      {
+        "Level": 6,
+        "Name": "Projected Ward",
+        "Description": "When a creature you can see within 30 feet takes damage, use your reaction to redirect damage to your Arcane Ward. Any damage beyond the ward’s remaining HP carries through."
+      },
+      {
+        "Level": 10,
+        "Name": "Improved Abjuration"
+      },
+      {
+        "Level": 14,
+        "Name": "Spell Resistance"
+      }
+    ]
+  },
+  {
+    "Class": "Wizard",
+    "Archetype": "School of Conjuration",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Conjuration Savant"
+      },
+      {
+        "Level": 2,
+        "Name": "Minor Conjuration"
+      },
+      {
+        "Level": 6,
+        "Name": "Benign Transposition"
+      },
+      {
+        "Level": 10,
+        "Name": "Focused Conjuration"
+      },
+      {
+        "Level": 14,
+        "Name": "Durable Summons"
+      }
+    ]
+  },
+  {
+    "Class": "Wizard",
+    "Archetype": "School of Divination",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Divination Savant"
+      },
+      {
+        "Level": 2,
+        "Name": "Portent",
+        "Description": "After a long rest, roll and record two d20s. Before a qualifying roll you can see is made, replace it with one of your recorded dice. Each die can be used once, and you can replace at most one roll per turn."
+      },
+      {
+        "Level": 6,
+        "Name": "Expert Divination"
+      },
+      {
+        "Level": 10,
+        "Name": "The Third Eye"
+      },
+      {
+        "Level": 14,
+        "Name": "Greater Portent",
+        "Description": "Roll three Portent dice after a long rest."
+      }
+    ]
+  },
+  {
+    "Class": "Wizard",
+    "Archetype": "School of Enchantment",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Enchantment Savant"
+      },
+      {
+        "Level": 2,
+        "Name": "Hypnotic Gaze"
+      },
+      {
+        "Level": 6,
+        "Name": "Instinctive Charm"
+      },
+      {
+        "Level": 10,
+        "Name": "Split Enchantment"
+      },
+      {
+        "Level": 14,
+        "Name": "Alter Memories"
+      }
+    ]
+  },
+  {
+    "Class": "Wizard",
+    "Archetype": "School of Evocation",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Evocation Savant"
+      },
+      {
+        "Level": 2,
+        "Name": "Sculpt Spells"
+      },
+      {
+        "Level": 6,
+        "Name": "Potent Cantrip"
+      },
+      {
+        "Level": 10,
+        "Name": "Empowered Evocation"
+      },
+      {
+        "Level": 14,
+        "Name": "Overchannel"
+      }
+    ]
+  },
+  {
+    "Class": "Wizard",
+    "Archetype": "School of Illusion",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Illusion Savant"
+      },
+      {
+        "Level": 2,
+        "Name": "Improved Minor Illusion"
+      },
+      {
+        "Level": 6,
+        "Name": "Malleable Illusions"
+      },
+      {
+        "Level": 10,
+        "Name": "Illusory Self"
+      },
+      {
+        "Level": 14,
+        "Name": "Illusory Reality"
+      }
+    ]
+  },
+  {
+    "Class": "Wizard",
+    "Archetype": "School of Necromancy",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Necromancy Savant"
+      },
+      {
+        "Level": 2,
+        "Name": "Grim Harvest"
+      },
+      {
+        "Level": 6,
+        "Name": "Undead Thralls"
+      },
+      {
+        "Level": 10,
+        "Name": "Inured to Undeath"
+      },
+      {
+        "Level": 14,
+        "Name": "Command Undead"
+      }
+    ]
+  },
+  {
+    "Class": "Wizard",
+    "Archetype": "School of Transmutation",
+    "Source": "Player’s Handbook (2014)",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Transmutation Savant"
+      },
+      {
+        "Level": 2,
+        "Name": "Minor Alchemy"
+      },
+      {
+        "Level": 6,
+        "Name": "Transmuter’s Stone"
+      },
+      {
+        "Level": 10,
+        "Name": "Shapechanger"
+      },
+      {
+        "Level": 14,
+        "Name": "Master Transmuter"
+      }
+    ]
+  },
+  {
+    "Class": "Wizard",
+    "Archetype": "Order of Scribes",
+    "Source": "Tasha’s Cauldron of Everything",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Wizardly Quill"
+      },
+      {
+        "Level": 2,
+        "Name": "Awakened Spellbook"
+      },
+      {
+        "Level": 6,
+        "Name": "Manifest Mind"
+      },
+      {
+        "Level": 10,
+        "Name": "Master Scrivener"
+      },
+      {
+        "Level": 14,
+        "Name": "One with the Word"
+      }
+    ]
+  },
+  {
+    "Class": "Wizard",
+    "Archetype": "War Magic",
+    "Source": "Xanathar’s Guide to Everything",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Arcane Deflection",
+        "Description": "When an attack hits you or you fail a saving throw, use your reaction to gain +2 AC against that attack or +4 to that save. Until the end of your next turn, you can cast only cantrips."
+      },
+      {
+        "Level": 2,
+        "Name": "Tactical Wit",
+        "Description": "Add your Intelligence modifier to initiative."
+      },
+      {
+        "Level": 6,
+        "Name": "Power Surge"
+      },
+      {
+        "Level": 10,
+        "Name": "Durable Magic",
+        "Description": "While concentrating on a spell, gain +2 to AC and saving throws."
+      },
+      {
+        "Level": 14,
+        "Name": "Deflecting Shroud"
+      }
+    ]
+  },
+  {
+    "Class": "Adept",
+    "Archetype": "Brawler",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Unorthodox Arsenal",
+        "Page": 117,
+        "Description": "Starting at 3rd level, everything can be a weapon in your hands. You are proficient with improvised weapons."
+      },
+      {
+        "Level": 6,
+        "Name": "No Sell",
+        "Page": 117,
+        "Description": "Starting at 6th level, when you are hit by a melee attack, you can use your reaction to spend 1 exertion and reduce the impact. After resistance is applied and damage is determined, roll your martial arts die."
+      },
+      {
+        "Level": 11,
+        "Name": "Unpredictable Style",
+        "Page": 117,
+        "Description": "Starting at 11th level, the unpredictability of your combat style bleeds over to all aspects of your life. You can approach problems from unforeseen angles, using somewhat brutal solutions that get the job done swifty (if messily)."
+      },
+      {
+        "Level": 17,
+        "Name": "Unrelenting",
+        "Page": 117,
+        "Description": "At 17th level, nothing can stop you. When you are dropped to 0 hit points, roll your martial arts die."
+      }
+    ]
+  },
+  {
+    "Class": "Adept",
+    "Archetype": "Exalted Athlete",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Blessed Prowess",
+        "Page": 117,
+        "Description": "Starting at 3rd level, when you make a Strength, Dexterity or Constitution check, you can add your martial arts die. When you fail a Strength, Dexterity or Constitution saving throw you can use your reaction to spend 2 exertion and reroll."
+      },
+      {
+        "Level": 6,
+        "Name": "Master Athlete",
+        "Page": 117,
+        "Description": "Starting at 6th level, you move through the world with a fluid grace few can match. Your jump distances double, you gain advantage on checks made to jump, a climb speed equal to your Speed, and a swim speed equal to your Speed."
+      },
+      {
+        "Level": 11,
+        "Name": "Sacred Boon",
+        "Page": 118,
+        "Description": "Starting at 11th level, when you perform specific acts of physical and martial prowess, you attract the attention of powerful otherworldly beings— entities that you can call upon for power. Choose three of the following benefits: Boon of Death."
+      },
+      {
+        "Level": 17,
+        "Name": "Eternal Favor",
+        "Page": 118,
+        "Description": "At 17th level, the gods that watch over you grant you a token of their appreciation. This commonly takes the place of a gold medal, but it can be any other trinket of similar size."
+      }
+    ]
+  },
+  {
+    "Class": "Adept",
+    "Archetype": "Warrior Monk",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Lost Tradition",
+        "Page": 118,
+        "Description": "Starting at 3rd level, your training unlocks lost knowledge. Choose a combat tradition you are not proficient in."
+      },
+      {
+        "Level": 6,
+        "Name": "Way of the Fist",
+        "Page": 118
+      },
+      {
+        "Level": 11,
+        "Name": "Ancestral Guidance",
+        "Page": 119,
+        "Description": "Starting at 11th level, you can meditate during a long rest to commune with the spirits of ancient warrior monks and borrow their techniques. Choose a combat tradition."
+      },
+      {
+        "Level": 17,
+        "Name": "Perfect Fist",
+        "Page": 119,
+        "Description": "Starting at 17th level, you reach mastery of the way of the fist. When you make an unarmed strike, you score critical hits on a roll of 19–20."
+      }
+    ]
+  },
+  {
+    "Class": "Bard",
+    "Archetype": "Loremaster",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Proficiencies and Specialties",
+        "Page": 130,
+        "Description": "When you select this archetype at 3rd level, choose 3 of the following skills: Arcana, Culture, Engineering, History, Medicine, Nature, Religion. You gain proficiency with the chosen skills."
+      },
+      {
+        "Level": 3,
+        "Name": "Cunning Words",
+        "Page": 130,
+        "Description": "Also at 3rd level, you can use your cunning to detect, discourage, and distract others. When a creature that you can see within 60 feet makes an ability check, attack roll, or damage roll, you can use your reaction to expend a use of Bardic Inspiration, rolling a Bardic Inspiration die and subtracting the number rolled from the creature’s roll."
+      },
+      {
+        "Level": 6,
+        "Name": "School Knowledge",
+        "Page": 130,
+        "Description": "At 6th level, you gain access to more fantastical magical knowledge. Choose one school of magic that is not a classical school of magic, the arcane school of magic, or the divine school of magic."
+      },
+      {
+        "Level": 14,
+        "Name": "Skillful Knowledge",
+        "Page": 130,
+        "Description": "Starting at 14th level, you can use your Bardic Inspiration on yourself. When you do so and roll the minimum or maximum result for your Bardic Inspiration die, you also gain an expertise die."
+      }
+    ]
+  },
+  {
+    "Class": "Bard",
+    "Archetype": "Minstrel",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Proficiency and Specialties",
+        "Page": 131,
+        "Description": "When you select this archetype at 3rd level, you gain proficiency with Culture and Performance. If you are already proficient with either skill, you instead gain an expertise die."
+      },
+      {
+        "Level": 3,
+        "Name": "Better Bardic Inspiration",
+        "Page": 131,
+        "Description": "Also at 3rd level, your ability to inspire can help an ally overcome deleterious effects. When you have granted a creature Bardic Inspiration, if the creature would make a saving throw at the end of its turn to end an effect on it, it can use the Bardic Inspiration to attempt a saving throw at the start of its turn instead."
+      },
+      {
+        "Level": 6,
+        "Name": "Endless Legends",
+        "Page": 131,
+        "Description": "Beginning at 6th level, your archive of heroic exploits and legendary tales reaches a new threshold. You can use your Bardic Inspiration an additional number of times equal to your Wisdom modifier."
+      },
+      {
+        "Level": 14,
+        "Name": "Act of Unison",
+        "Page": 131,
+        "Description": "At 14th level, your ability to motivate others actually spurs them into action. On your turn, you can use your action and bonus action to expend a use of Bardic Inspiration and choose a creature you can see within 60 feet."
+      }
+    ]
+  },
+  {
+    "Class": "Bard",
+    "Archetype": "Mountebank",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Proficiency and Specialties",
+        "Page": 131,
+        "Description": "When you select this archetype at 3rd level, you gain proficiency with Deception and Persuasion. If you are already proficient with either skill, you instead gain an expertise die."
+      },
+      {
+        "Level": 3,
+        "Name": "Rapid Response",
+        "Page": 131,
+        "Description": "Also at 3rd level, you are always ready to wield your magic at the drop of a hat. When initiative is rolled, as long as you are not surprised you can choose to cast a spell with a vocalized component and casting time of 1 action."
+      },
+      {
+        "Level": 6,
+        "Name": "Honeyed Words",
+        "Page": 131,
+        "Description": "Starting at 6th level, you learn to weave magic directly into your very words and gesticulations. When you cast a bard spell, you can replace any vocalized components with speech and any seen components with gestures."
+      },
+      {
+        "Level": 14,
+        "Name": "Kill Me Last",
+        "Page": 131,
+        "Description": "At 14th level, you are exceptionally good at convincing your foes to attack someone other than yourself. When a creature you can see targets you with an attack or spell, you can use your reaction to 132 focus its attention on a creature you choose within its reach or within range of it."
+      }
+    ]
+  },
+  {
+    "Class": "Bard",
+    "Archetype": "Warchanter",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Proficiency and Specialties",
+        "Page": 132,
+        "Description": "When you select this archetype at 3rd level, you gain proficiency with History. If you are already proficient with History, you instead gain an expertise die."
+      },
+      {
+        "Level": 3,
+        "Name": "Victorious Hymn",
+        "Page": 132,
+        "Description": "Also at 3rd level, your battle hymns take a different tone, now specially prepared for bloody fights and hard fought victories. You learn an additional battle hymn chosen from Table: Battle Hymns, counting your bard level as double for the purposes of which battle hymns you meet the prerequisites for."
+      },
+      {
+        "Level": 6,
+        "Name": "Second Chorus",
+        "Page": 132,
+        "Description": "Starting at 6th level, you can turn your inspiring talents to the multiplication of magic. When you see a spell cast on an ally within 30 feet, you can use your reaction and expend a use of Bardic Inspiration to twin it."
+      },
+      {
+        "Level": 14,
+        "Name": "Slaying Momentum",
+        "Page": 132,
+        "Description": "At 14th level, your thirst for battle can be overwhelming. When an ally under the effects of one of your battle hymns reduces a creature to 0 hit points, they regain hit points equal to your Bardic Inspiration die + your Charisma modifier."
+      }
+    ]
+  },
+  {
+    "Class": "Berserker",
+    "Archetype": "Dreadnought",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Leveling Charge",
+        "Page": 146,
+        "Description": "Starting at 3rd level, if you make a successful attack after moving at least 20 feet you can attempt to knock that creature to the ground. The target must make a Strength saving throw against your Furious Critical DC or fall prone."
+      },
+      {
+        "Level": 3,
+        "Name": "Standing Firm",
+        "Page": 146,
+        "Description": "Also at 3rd level, you gain advantage on checks made to avoid being knocked prone. In addition, when a creature you can see attacks a target other than you that is within 5 feet of you, you can use your reaction to impose disadvantage on the attack roll if you are wearing heavy armor."
+      },
+      {
+        "Level": 6,
+        "Name": "Ever Onwards",
+        "Page": 146,
+        "Description": "Starting at 6th level, very little can keep you from your foes. While you are raging you ignore all movement penalties caused by difficult terrain."
+      },
+      {
+        "Level": 10,
+        "Name": "Terrifying Inevitability",
+        "Page": 147,
+        "Description": "Beginning at 10th level, your rage exudes such an intense feeling of determination that it fills nearby foes with dread. This aura extends 10 feet from you in every direction, but not through total cover."
+      },
+      {
+        "Level": 14,
+        "Name": "Rebounding Blow",
+        "Page": 147,
+        "Description": "Starting at 14th level, you master your armor to the extent that you can turn a foe’s momentum back upon them. While you are wearing heavy armor and a creature within 5 feet of you misses you with a weapon attack, you can use your reaction to take half of the potential damage and inflict half of the potential damage to your attacker."
+      }
+    ]
+  },
+  {
+    "Class": "Berserker",
+    "Archetype": "Rager",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Hard to Kill",
+        "Page": 147,
+        "Description": "Starting at 3rd level, you tap into a ferocious sort of vitality. When you are reduced to 0 hit points or less you can immediately make a death saving throw."
+      },
+      {
+        "Level": 3,
+        "Name": "Enraged Focus",
+        "Page": 147,
+        "Description": "Also at 3rd level, your fury brings your enemies into sharp clarity. While you are raging, you gain an expertise die on your first attack each round."
+      },
+      {
+        "Level": 6,
+        "Name": "Thirst for the Kill",
+        "Page": 147,
+        "Description": "Starting at 6th level, you find that you revel in the destruction you wreak. When you reduce a hostile creature to 0 hit points, you gain a damage bonus equal to that creature’s hit die to apply on your next successful weapon attack made in the next minute."
+      },
+      {
+        "Level": 10,
+        "Name": "Relentless",
+        "Page": 147,
+        "Description": "Starting at 10th level, if a creature uses the Disengage action to leave your reach while you are raging, you can use your reaction to follow them a number of feet equal to double your Speed. You can use this feature a number of times equal to your proficiency bonus and regain all expended uses when you finish a long rest."
+      },
+      {
+        "Level": 14,
+        "Name": "Pitiless Gaze",
+        "Page": 147,
+        "Description": "Starting at 14th level, when a creature within 5 feet of you hits you with a melee attack while you are raging, the attacker takes 1d6 psychic damage as they quail before your raw fury."
+      }
+    ]
+  },
+  {
+    "Class": "Berserker",
+    "Archetype": "Tempest",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Touched by Thunder",
+        "Page": 147,
+        "Description": "Beginning at 3rd level when you choose this archetype, you can empower a melee weapon you touch while raging. For the duration of your rage, as long as you are holding it the weapon deals an extra 1d6 lightning or thunder damage (your choice when you 148 begin raging)."
+      },
+      {
+        "Level": 6,
+        "Name": "Whirling Winds",
+        "Page": 148,
+        "Description": "Starting at 6th level, a gale whips up around you as you rage, kicking up grit and debris that make you difficult to see. These winds act as an aura extending 10 feet from you in every direction, but not through total cover."
+      },
+      {
+        "Level": 10,
+        "Name": "Forceful Gale",
+        "Page": 148,
+        "Description": "Starting at 10th level, the winds of your aura make it difficult for creatures to keep their feet. Once per turn while raging, when you damage a creature with a melee attack you can force the target to make a Strength saving throw (DC 8 + your proficiency bonus + your Strength modifier)."
+      },
+      {
+        "Level": 14,
+        "Name": "Perfect Storm",
+        "Page": 148,
+        "Description": "Hostile creatures starting their turns inside your Whirling Winds aura make a Constitution save. They take thunder or lightning damage equal to your Berserker level on a failure, or half on a success."
+      }
+    ]
+  },
+  {
+    "Class": "Druid",
+    "Archetype": "Guardian",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Advanced Druidcraft",
+        "Page": 177,
+        "Description": "At 2nd level you learn to delve deep into druidic magic and your mastery of druidcraft is unparalleled. When you cast the druidcraft cantrip you can choose from the following effects: • You can magically convey a simple concept to a beast or plant. • You can alter the weather within a 10 foot range of yourself by one degree of precipitation, temperature, or wind as per the spell control weather."
+      },
+      {
+        "Level": 2,
+        "Name": "Headology",
+        "Page": 177,
+        "Description": "At 2nd level you’ve picked up the subtle art of tricking people with common sense. You gain proficiency with Persuasion (if you already have proficiency with Persuasion you instead gain an expertise die) and you may always use Wisdom when making Persuasion checks."
+      },
+      {
+        "Level": 2,
+        "Name": "Hedge Herbalism",
+        "Page": 177,
+        "Description": "Also at 2nd level you gain extensive herbal knowledge and training. You gain an expertise die on checks made with an herbalism kit and you may harvest in areas with even scant flora that are otherwise barren."
+      },
+      {
+        "Level": 6,
+        "Name": "Druidic Tradition",
+        "Page": 177
+      },
+      {
+        "Level": 10,
+        "Name": "Community Symbol",
+        "Page": 178,
+        "Description": "At 10th level your favored form has become a bolstering symbol for those around you. When you first gain this feature select a wild shape you know."
+      },
+      {
+        "Level": 14,
+        "Name": "Take Root",
+        "Page": 178,
+        "Description": "At 14th level you’ve learned how to ingratiate yourself into a community or tie yourself to the magic of the land. As a series of rituals requiring 24 hours of uninterrupted work, you can take root in a specific community such as a village, city, or commune, or a place of magical importance such as a temple, revered grove, or convergence of leylines."
+      }
+    ]
+  },
+  {
+    "Class": "Druid",
+    "Archetype": "Skinchanger",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Dire Shape",
+        "Page": 178,
+        "Description": "At 2nd level you learn to not merely adopt a creature’s form, but to empower it with your own will. When you would gain temporary hit points from assuming a wild shape, you gain twice as many temporary hit points instead."
+      },
+      {
+        "Level": 2,
+        "Name": "Nature’s Champion",
+        "Page": 178,
+        "Description": "At 2nd level you are capable of taking on more strenuous forms than druids of other circles and find the change much easier. You may select wild shapes with a CR of 1 at 2nd level, and wild shapes with a CR no higher than 1⁄3 your druid level at later levels."
+      },
+      {
+        "Level": 6,
+        "Name": "Nature’s Wrath",
+        "Page": 178,
+        "Description": "At 6th level you learn to let the power of the elements flow through your wild shapes. When you first gain this feature, choose one of the following damage types: acid, cold, fire, or lightning."
+      },
+      {
+        "Level": 10,
+        "Name": "Rediscovered Self",
+        "Page": 178,
+        "Description": "At 10th level you discover an animal form that resonates with you. When you first gain this feature select a wild shape you know."
+      },
+      {
+        "Level": 14,
+        "Name": "Shifting Form",
+        "Page": 178,
+        "Description": "At 14th level you find shifting between forms as natural as breathing. While in a wild shape, you may choose to assume a different wild shape without expending a use of your wild shape feature."
+      }
+    ]
+  },
+  {
+    "Class": "Druid",
+    "Archetype": "Treespeaker",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Treespeak",
+        "Page": 179,
+        "Description": "At 2nd level plants understand anything you verbally communicate in Druidic, and you can comprehend them in return."
+      },
+      {
+        "Level": 2,
+        "Name": "Vine Whip",
+        "Page": 179,
+        "Description": "At 2nd level you can magically summon a spiritual vine that can strike and grab your foes. As a bonus action, you create a 10-foot long vine at a point you can see within 60 feet."
+      },
+      {
+        "Level": 6,
+        "Name": "Primal Vitality",
+        "Page": 179
+      },
+      {
+        "Level": 10,
+        "Name": "Ingrained Vitality",
+        "Page": 180,
+        "Description": "At 10th level your own life force strengthens. Choose one of the following or gain an additional Primal Vitality feature you haven’t previously selected."
+      },
+      {
+        "Level": 14,
+        "Name": "Embodied Vitality",
+        "Page": 180,
+        "Description": "At 14th level your lifeforce becomes a locus of natural power. Choose one of the following: • You gain an additional Primal Vitality and an additional Ingrained Vitality feature you haven’t previously selected. • You gain an additional Primal Vitaly or Ingrained Vitality feature you haven’t previously selected, and your choice of one of the following."
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Brute",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Brute Strength",
+        "Page": 191,
+        "Description": "At 3rd level, you gain the ability to exert extra force into your swings. Whenever you hit a creature with a melee weapon attack, you can expend exertion points to deal an extra 1d8 bludgeoning damage per exertion point spent."
+      },
+      {
+        "Level": 3,
+        "Name": "Brutish Traditions",
+        "Page": 191,
+        "Description": "Also at 3rd level, you gain proficiency in one of the following combat traditions of your choice: Adamant Mountain, Tempered Iron, Tooth and Claw. When you gain this feature you can choose 192 one of the maneuvers you know and replace it with another maneuver of the same degree or lower from your newly chosen combat tradition."
+      },
+      {
+        "Level": 7,
+        "Name": "Tough as Nails",
+        "Page": 192,
+        "Description": "At 7th level, your overbearing strength allows you to shrug off blows. Whenever you finish a short or long rest, you gain a number of temporary hit points equal to twice your Strength modifier."
+      },
+      {
+        "Level": 10,
+        "Name": "Overpowering Strike",
+        "Page": 192,
+        "Description": "At 10th level, your attacks literally blow your opponents away. Once per turn when you make a melee weapon attack, you may choose to have the target make a Strength saving throw (DC 8 + your proficiency bonus + your Strength modifier)."
+      },
+      {
+        "Level": 15,
+        "Name": "Unstoppable",
+        "Page": 192,
+        "Description": "At 15th level, you gain advantage on saving throws made to resist being paralyzed, petrified, knocked prone, restrained, or any spell or effect of the compulsion school."
+      },
+      {
+        "Level": 18,
+        "Name": "Overwhelming Onslaught",
+        "Page": 192,
+        "Description": "At 18th level, when you successfully hit the same target with two or more melee attacks in a single turn, you may spend 2 exertion points to deal extra bludgeoning damage equal to 2d8 + your Strength modifier. In addition, the target makes a Constitution saving throw (DC 8 + your proficiency bonus + your Strength modifier) or becomes stunned until the end of your next turn."
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Duelist",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Dueling Traditions",
+        "Page": 192,
+        "Description": "At 3rd level, you gain proficiency in one of the following combat traditions of your choice: Mirror’s Glint, Mist and Shade, Rapid Current. When you gain this feature you can choose one of the maneuvers you know and replace it with another maneuver of the same degree or lower from your newly chosen combat tradition."
+      },
+      {
+        "Level": 3,
+        "Name": "Panache",
+        "Page": 192,
+        "Description": "Also at 3rd level, you’ve learned to use just the right words and mannerisms instead of exerting yourself to turn the tide of battle. Whenever you would spend exertion points on a duelist feature or a maneuver from the Mirror’s Glint, Mist and Shade, or Rapid Current combat traditions, you may reduce the exertion point cost of that maneuver or feature by 1 (minimum 0)."
+      },
+      {
+        "Level": 3,
+        "Name": "Quick-Witted Defense",
+        "Page": 192,
+        "Description": "Also at 3rd level, while you are not wearing armor or wielding a shield your AC equals 10 + your Dexterity modifier + your Charisma modifier. In addition, when you are wielding at least one weapon with the Defensive, Finesse, or Parrying quality, your Armor Class increases by 1."
+      },
+      {
+        "Level": 7,
+        "Name": "Parry and Thrust",
+        "Page": 192,
+        "Description": "At 7th level, you master the art of turning your opponent’s strikes against them. You treat any weapon with the Finesse property as if it also had the Parrying property."
+      },
+      {
+        "Level": 10,
+        "Name": "Duelist’s Challenge",
+        "Page": 193,
+        "Description": "At 10th level, you’re confident enough to challenge even the most monstrous threats. You can use a bonus action to expend a use of Panache to challenge a creature within 30 feet to an honorable duel."
+      },
+      {
+        "Level": 15,
+        "Name": "Elusive",
+        "Page": 193,
+        "Description": "At 15th level, you can move effortlessly and untouched through any battlefield. Your movement out of a creature’s threatened area does not provoke opportunity attacks."
+      },
+      {
+        "Level": 18,
+        "Name": "Master Duelist",
+        "Page": 193,
+        "Description": "At 18th level, you’ve truly mastered the art of the duel. You have advantage on melee weapon attacks against creatures currently challenged using your Duelist’s Challenge feature."
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Gladiator",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Arena Training",
+        "Page": 193,
+        "Description": "At 3rd level, you gain proficiency with one of the following skills: Acrobatics, Athletics, Intimidation, or Performance."
+      },
+      {
+        "Level": 3,
+        "Name": "Gladiatorial Traditions",
+        "Page": 193,
+        "Description": "Also at 3rd level, you gain proficiency in one of the following combat traditions of your choice: Mist and Shade, Razor’s Edge, Tooth and Claw. When you gain this feature you can choose one of the maneuvers you know and replace it with another maneuver of the same degree or lower from your newly chosen combat tradition."
+      },
+      {
+        "Level": 3,
+        "Name": "Bloodsport Flourishes",
+        "Page": 193,
+        "Description": "Also at 3rd level, you’ve integrated your ability to please the crowd into ways to impress and intimidate your enemies. You treat any weapon you wield 194 and any armor you wear as if it had the Flamboyant property."
+      },
+      {
+        "Level": 7,
+        "Name": "Champion of the Arena",
+        "Page": 194,
+        "Description": "At 7th level, you’ve improved your techniques and methods for landing a crowd-pleasing blow. Your weapon attacks score a critical hit on a roll of 19–20."
+      },
+      {
+        "Level": 10,
+        "Name": "Gladiatorial Reputation",
+        "Page": 194,
+        "Description": "At 10th level, you’ve gained the well-known reputation of a gladiator, one that can be at once inspiring, intimidating, and legendary. When you gain this feature at 10th level, you gain every feature from Reputation instead of only selecting one."
+      },
+      {
+        "Level": 15,
+        "Name": "Unmistakable Presence",
+        "Page": 194,
+        "Description": "At 15th level, your presence on the battlefield becomes impossible to ignore. The range of your Bloodsport Flourishes increases from 20 feet to 60 feet."
+      },
+      {
+        "Level": 18,
+        "Name": "Effortless Flourishes",
+        "Page": 194,
+        "Description": "At 18th level, your reputation precedes you to the point that the mere fact that you’re there is impressive. You can use a bonus action to perform a Bloodsport Flourish (without requiring an attack or critical hit)."
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Knight",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Armory Training",
+        "Page": 194,
+        "Description": "At 3rd level, you learn some of the finer minutiae that let you feel comfortable in even the heaviest armors."
+      },
+      {
+        "Level": 3,
+        "Name": "Chivalrous Traditions",
+        "Page": 194,
+        "Description": "Also at 3rd level, you gain proficiency in one of the following combat traditions of your choice: Adamant Mountain, Sanguine Knot, Spirited Steed. When you gain this feature you can choose one of the maneuvers you know and replace it with another maneuver of the same degree or lower from your newly chosen combat tradition."
+      },
+      {
+        "Level": 3,
+        "Name": "Honor Bound",
+        "Page": 194,
+        "Description": "Also at 3rd level, you swear yourself either to a code of conduct or to a lord or nation. Choose one of the following. 195 Loyal to the Crown."
+      },
+      {
+        "Level": 7,
+        "Name": "Inspiring Charge",
+        "Page": 195,
+        "Description": "At 7th level, you embrace the role of the knightly vanguard and learn to lead others into the fray. You can use an action and spend 1 exertion point to perform an Inspiring Charge."
+      },
+      {
+        "Level": 10,
+        "Name": "Additional Fighting Style",
+        "Page": 195,
+        "Description": "At 10th level, you’ve mastered multiple styles that constitute a knight’s martial prowess. You gain an additional Fighting Style from the following list: Battle Ready, Defense, Dueling, Great Weapon Fighting, Mounted Combatant, Protection, Tireless Fighting."
+      },
+      {
+        "Level": 15,
+        "Name": "Ever-Ready",
+        "Page": 195,
+        "Description": "At 15th level, you embody the belief that a knight’s duty is never over. Whenever you roll for initiative and have no exertion points remaining, you gain a number of exertion points equal to your proficiency bonus."
+      },
+      {
+        "Level": 18,
+        "Name": "Knight of Renown",
+        "Page": 195,
+        "Description": "At 18th level, you have become a legendary knight, an almost mythical thing that is inspiring to see fighting alongside. The range of your Inspiring Charge is increased to 60 feet from 10 feet, and any of your allies that enter that area for the first time on their turn or begin their turn there gain inspiration."
+      }
+    ]
+  },
+  {
+    "Class": "Fighter",
+    "Archetype": "Sharpshooter",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Crack Shot",
+        "Page": 195,
+        "Description": "At 3rd level, your training with ranged weapons grants the following benefits: • You do not have disadvantage on ranged attack rolls due to being within 5 feet of a hostile creature or attacking at long range. • Your ranged weapon attack rolls ignore half cover and three-quarters cover."
+      },
+      {
+        "Level": 3,
+        "Name": "Sharpshooting Traditions",
+        "Page": 195,
+        "Description": "Also at 3rd level, you gain proficiency in one of the following combat traditions of your choice: Biting Zephyr, Razor’s Edge, Unending Wheel. When you gain this feature you may choose one of the 196 maneuvers you know and replace it with another maneuver of the same degree or lower from your newly chosen combat tradition."
+      },
+      {
+        "Level": 7,
+        "Name": "Focus Shot",
+        "Page": 196,
+        "Description": "At 7th level, you’ve become precise enough that when given enough time to focus you can not only strike your target, but hit specific parts of your target to great effect. Once per turn, whenever you take the Attack action and are able to make multiple ranged attacks you may forgo one of those ranged attacks to turn one of your remaining attacks into a Focus Shot."
+      },
+      {
+        "Level": 10,
+        "Name": "Hawkeye",
+        "Page": 196,
+        "Description": "At 10th level, you have become incredibly observant and alert. You gain an expertise die on Investigation and Perception checks, and when rolling initiative."
+      },
+      {
+        "Level": 15,
+        "Name": "Reflexive Shot",
+        "Page": 196,
+        "Description": "At 15th level, your accurate reflexes allow you to threaten shots at a moment’s notice. You may make opportunity attacks using ranged weapons, and your threatened area is equal to the normal range of any ranged weapon you wield."
+      },
+      {
+        "Level": 18,
+        "Name": "Critical Shot",
+        "Page": 196,
+        "Description": "At 18th level, you can hit miniscule targets at ludicrous ranges with seemingly impossible accuracy. Whenever you take the Attack action and are able to make multiple ranged attacks, you may forgo all of those ranged attacks except for one to turn that remaining attack into a Critical Shot, making a ranged weapon attack with advantage."
+      }
+    ]
+  },
+  {
+    "Class": "Herald",
+    "Archetype": "Green Knight",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Archetype School",
+        "Page": 206,
+        "Description": "Add the nature school of magic to your list of herald spells."
+      },
+      {
+        "Level": 3,
+        "Name": "Channel Divinity",
+        "Page": 206,
+        "Description": "At 3rd level when you choose this archetype, you gain the following two Channel Divinity options. Blessing of Nature."
+      },
+      {
+        "Level": 3,
+        "Name": "Empowered Bond",
+        "Page": 206,
+        "Description": "Also at 3rd level, you learn the find familiar spell and can cast it as a ritual. When you cast the spell, you can choose one of the normal forms for your familiar or one of the following special forms: awakened shrub, shrieker, sprite, or violet fungus."
+      },
+      {
+        "Level": 7,
+        "Name": "Nature’s Sanctuary",
+        "Page": 206,
+        "Description": "At 7th level, creatures of the natural world sense your connection to nature and become hesitant to attack you. When a beast or plant attacks you, it must make a Wisdom saving throw against your herald spell save DC."
+      },
+      {
+        "Level": 15,
+        "Name": "Armaments of Nature",
+        "Page": 207,
+        "Description": "Starting at 15th level, you are able to call upon the wilderness to supply you with armor and weaponry. You can use an action and expend one use of Channel Divinity to cover yourself in bark, rock, soil, and vines for 1 hour."
+      },
+      {
+        "Level": 15,
+        "Name": "Timeless Body",
+        "Page": 207,
+        "Description": "Also at 15th level, the primal magic that you wield causes you to age more slowly. For every 10 years that pass, your body ages only 1 year."
+      },
+      {
+        "Level": 20,
+        "Name": "Nature’s Servant",
+        "Page": 207,
+        "Description": "At 20th level, nature sustains you and mends your wounds. At the start of each of your turns while you are bloodied, you regain hit points equal to 5 + your Constitution modifier."
+      }
+    ]
+  },
+  {
+    "Class": "Herald",
+    "Archetype": "Holy Champion",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Archetype School",
+        "Page": 207,
+        "Description": "Add the good school of magic to your list of herald spells (or if you are an unholy champion, the evil school of magic)."
+      },
+      {
+        "Level": 3,
+        "Name": "Channel Divinity",
+        "Page": 207,
+        "Description": "At 3rd level when you choose this archetype, you learn how to reach into the river of divine power that cycles between the Lower Planes and the Upper Planes, able to employ it to astounding effect. You gain the following two Channel Divinity options."
+      },
+      {
+        "Level": 7,
+        "Name": "Aura of the Champion",
+        "Page": 208,
+        "Description": "Beginning at 7th level, you gain a third aura that is active alongside your Sacred Aura and has the same range. Choose one of the following options."
+      },
+      {
+        "Level": 15,
+        "Name": "Divine Protection",
+        "Page": 208,
+        "Description": "Starting at 15th level, you have performed enough deeds in service of your deity that they’ve found you worthy of their divine protection. When you are bloodied at the end of your turn, you regain hit points equal to half your herald level + your Charisma modifier."
+      },
+      {
+        "Level": 20,
+        "Name": "Champion of Legend",
+        "Page": 208,
+        "Description": "At 20th level, the legends of your deeds have achieved great renown for both you and the deity you serve. Whether out of awe or intimidation, people hang on your every word and action, granting you one of the following benefits."
+      }
+    ]
+  },
+  {
+    "Class": "Herald",
+    "Archetype": "Inquisitor",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Archetype School",
+        "Page": 208,
+        "Description": "Add the communication school of magic to your list of herald spells."
+      },
+      {
+        "Level": 3,
+        "Name": "Channel Divinity",
+        "Page": 208,
+        "Description": "At 3rd level when you choose this archetype, you gain the following two Channel Divinity options. Compelling Inquiry."
+      },
+      {
+        "Level": 7,
+        "Name": "Mark of the Heretic",
+        "Page": 209,
+        "Description": "Beginning at 7th level, you gain the ability to mark your foes for judgment by speaking aloud their name and the crime they must answer for. As a bonus action, choose one creature you can see within 30 feet of you."
+      },
+      {
+        "Level": 15,
+        "Name": "Divine Justice",
+        "Page": 209,
+        "Description": "Starting at 15th level, your power is so great that you no longer need to know a heretic’s name or wrongdoing in order to bestow punishment—it’s as if you can read their soul. When you use Mark of the Heretic, you need only point at a creature to mark it."
+      },
+      {
+        "Level": 20,
+        "Name": "Ear for Deceit",
+        "Page": 209,
+        "Description": "At 20th level, you no longer question the motives of those around you as your refined instincts easily sniff out dishonesty. When listening to a creature speak, provided you share at least one language, you are immediately aware if it is being dishonest— though you have no special ability to obtain the truth without using your Channel Divinity."
+      }
+    ]
+  },
+  {
+    "Class": "Marshal",
+    "Archetype": "Gambling General",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Daring Commander",
+        "Page": 219,
+        "Description": "At 3rd level when you select this archetype, choose one of the following."
+      },
+      {
+        "Level": 7,
+        "Name": "Defensive Measures",
+        "Page": 219,
+        "Description": "At 7th level, choose one of the following."
+      },
+      {
+        "Level": 11,
+        "Name": "Hold the Line",
+        "Page": 219,
+        "Description": "At 11th level, choose one of the following."
+      },
+      {
+        "Level": 15,
+        "Name": "Risky Tactics",
+        "Page": 220,
+        "Description": "At 15th level, choose one of the following."
+      },
+      {
+        "Level": 18,
+        "Name": "Canny Adversary",
+        "Page": 220,
+        "Description": "At 18th level, choose one of the following."
+      }
+    ]
+  },
+  {
+    "Class": "Marshal",
+    "Archetype": "Swift Strategist",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Make Haste",
+        "Page": 220,
+        "Description": "At 3rd level when you select this archetype, choose one of the following."
+      },
+      {
+        "Level": 3,
+        "Name": "Skirmisher",
+        "Page": 220,
+        "Description": "Also at 3rd level, you increase your speed by 10 feet whenever you’re wearing light or no armor and not wielding a shield. In addition, when your movement would provoke an opportunity attack, you impose disadvantage on the attack roll made against you."
+      },
+      {
+        "Level": 7,
+        "Name": "Nimble Troops",
+        "Page": 220,
+        "Description": "At 7th level, choose either Acrobatics or Athletics. Creatures within range of your Commanding Presence add your Charisma modifier to checks using the chosen skill."
+      },
+      {
+        "Level": 11,
+        "Name": "Glorious Sacrifice",
+        "Page": 220
+      },
+      {
+        "Level": 15,
+        "Name": "Portentous Escape",
+        "Page": 221
+      },
+      {
+        "Level": 18,
+        "Name": "Unbound Horde",
+        "Page": 221,
+        "Description": "At 18th level, choose one of the following."
+      }
+    ]
+  },
+  {
+    "Class": "Marshal",
+    "Archetype": "Talented Tactician",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Tactical Edge",
+        "Page": 221,
+        "Description": "Beginning at 3rd level when you choose this archetype, whenever you roll initiative, you gain a tactics die, which is a d4. While you have this die, any creature friendly to you within 60 feet of you that can hear you can roll the tactics die as a bonus die when making an attack roll."
+      },
+      {
+        "Level": 7,
+        "Name": "Student of War",
+        "Page": 222,
+        "Description": "At 7th level, choose either Culture, History, or Nature. You gain proficiency with the chosen skill and an expertise die on checks made using the chosen skill."
+      },
+      {
+        "Level": 11,
+        "Name": "Operations Leader",
+        "Page": 222,
+        "Description": "Starting at 11th level, you devise a set of communication cues. Any allies who have received this training— usually taking 10 minutes of discussion and practice — do not need to share a language with you to benefit from this feature."
+      },
+      {
+        "Level": 15,
+        "Name": "Superior Tactics",
+        "Page": 222,
+        "Description": "At 15th level, choose one of the following."
+      },
+      {
+        "Level": 18,
+        "Name": "Hidden Resources",
+        "Page": 222,
+        "Description": "At 18th level, choose one of the following."
+      }
+    ]
+  },
+  {
+    "Class": "Ranger",
+    "Archetype": "Beastmaster",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Beast Whisperer",
+        "Page": 234,
+        "Description": "At 3rd level when you choose this archetype, you gain the Beast Friend knack if you don’t already know it, and the beast can be of CR ¼ or less. In addition, whenever the beast rolls initiative, it gains a number of temporary hit points equal to your level multiplied by your proficiency bonus, and its Armor Class increases by an amount equal to your proficiency bonus."
+      },
+      {
+        "Level": 7,
+        "Name": "Hunter’s Pet",
+        "Page": 234,
+        "Description": "At 7th level, any beast you are the guardian ranger of gains one of the following features: Camouflage. The beast can take the Hide action as a bonus action."
+      },
+      {
+        "Level": 11,
+        "Name": "Friend of a Friend",
+        "Page": 234,
+        "Description": "At 11th level you can become a guardian ranger to two beasts at once, one of which can be Large."
+      },
+      {
+        "Level": 15,
+        "Name": "Loyalty’s Reward",
+        "Page": 234,
+        "Description": "At 15th level, if damage reduces a beast you are the guardian ranger of to 0 hit points, it makes a Constitution saving throw against a DC equal to 10 + the attack modifier of the damaging attack. On a success, the beast drops to 1 hit point instead."
+      }
+    ]
+  },
+  {
+    "Class": "Ranger",
+    "Archetype": "Warden",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Organized Training",
+        "Page": 234,
+        "Description": "At 3rd level you gain experience and training relevant to your role as an outrider. Choose two of the following to become proficient with: heavy armor, Animal Handling, History, or vehicle (land)."
+      },
+      {
+        "Level": 3,
+        "Name": "Saddled Up",
+        "Page": 234,
+        "Description": "Also at 3rd level you choose an animal to serve as your mount such as a draft horse, a pony, a camel, an elk, or a mastiff (the Narrator might allow other animals as your mount.) Your mount must be at least one size larger than you."
+      },
+      {
+        "Level": 7,
+        "Name": "Skillful Execution",
+        "Page": 234
+      },
+      {
+        "Level": 11,
+        "Name": "Decisive Mind",
+        "Page": 235,
+        "Description": "At 11th level you gain proficiency in Wisdom saving throws."
+      },
+      {
+        "Level": 15,
+        "Name": "Riding Out",
+        "Page": 235,
+        "Description": "At 15th level when you use any combat maneuver that requires you to be mounted you only expend half the exertion (rounded up). In addition, you gain the Ride Enemy combat maneuver."
+      }
+    ]
+  },
+  {
+    "Class": "Ranger",
+    "Archetype": "Wildborn",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Spellcasting",
+        "Page": 235,
+        "Description": "When you reach 3rd level, your deep connection to nature grants you the ability to cast spells."
+      },
+      {
+        "Level": 7,
+        "Name": "Nature’s Wellspring",
+        "Page": 236
+      },
+      {
+        "Level": 11,
+        "Name": "Hardy Resilience",
+        "Page": 236,
+        "Description": "At 11th level, you gain proficiency in Constitution saving throws."
+      },
+      {
+        "Level": 15,
+        "Name": "Naturally Attuned",
+        "Page": 236,
+        "Description": "At 15th level, you gain one of the following features."
+      }
+    ]
+  },
+  {
+    "Class": "Rogue",
+    "Archetype": "Burglar",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Unfair Advantage",
+        "Page": 246,
+        "Description": "When you choose this archetype at 3rd level, you can create new ways to get the drop on your opponent. Choose one of the following options."
+      },
+      {
+        "Level": 3,
+        "Name": "Bonus Expertise",
+        "Page": 246,
+        "Description": "Also at 3rd level, you gain proficiency with Sleight of Hand and thieves’ tools, and you gain an expertise die on checks made using either. For you, expertise dice in Sleight of Hand and thieves’ tools can be upgraded from d8 to d10, exceeding the usual limit on expertise dice."
+      },
+      {
+        "Level": 9,
+        "Name": "Ambidextrous",
+        "Page": 246,
+        "Description": "Starting at 9th level, you add your Dexterity modifier (minimum 1) to damage when making an attack using two weapon fighting. Additionally, you can use your Cunning Action to draw and throw, or pick up and throw, a weapon or improvised weapon."
+      },
+      {
+        "Level": 9,
+        "Name": "Legitimate Business",
+        "Page": 246,
+        "Description": "Also at 9th level, you have advantage on any ability check made to find a buyer or seller of an item."
+      },
+      {
+        "Level": 13,
+        "Name": "Pointed Wit",
+        "Page": 246,
+        "Description": "At 13th level, your words are as cutting as your blade. Choose one of the following options."
+      },
+      {
+        "Level": 17,
+        "Name": "Improved Backstab",
+        "Page": 246,
+        "Description": "Starting at 17th level, whenever you deal sneak attack damage with a melee weapon, you roll d10s instead of d8s for your sneak attack damage."
+      }
+    ]
+  },
+  {
+    "Class": "Rogue",
+    "Archetype": "Cutthroat",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Expertise",
+        "Page": 247,
+        "Description": "When you choose this archetype at 3rd level, you gain proficiency with Deception, and you gain an expertise die on Deception checks and checks made using a poisoner’s kit. For you, expertise dice in Deception and the poisoner’s kit can be upgraded from d8 to d10, exceeding the usual limit on expertise dice."
+      },
+      {
+        "Level": 3,
+        "Name": "Master of Poisons",
+        "Page": 247,
+        "Description": "Starting at 3rd level, you learn the recipe for a special injury poison called Blackblade. During a short or long rest, you can use your poisoner’s kit to brew a number of doses of this poison equal to your proficiency bonus without spending money or resources doing so."
+      },
+      {
+        "Level": 9,
+        "Name": "Quick Strike",
+        "Page": 247,
+        "Description": "Starting at 9th level, your quick reflexes allow you to get the drop on opponents. You gain advantage on initiative rolls."
+      },
+      {
+        "Level": 9,
+        "Name": "Hidden Resources",
+        "Page": 247,
+        "Description": "Starting at 9th level, when you hide a weapon or small object on your person, you make a Sleight of Hand check with advantage to set the DC for finding it."
+      },
+      {
+        "Level": 13,
+        "Name": "Deceptive Mind",
+        "Page": 247,
+        "Description": "Starting at 13th level, when you succeed on a saving throw against an effect that would read your mind, detect whether you are lying, or force you to tell the truth, you are aware of the magical intrusion and can present false thoughts or make a lie appear to be true."
+      },
+      {
+        "Level": 17,
+        "Name": "First Blood",
+        "Page": 247
+      }
+    ]
+  },
+  {
+    "Class": "Rogue",
+    "Archetype": "Investigator",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Expertise",
+        "Page": 247,
+        "Description": "When you choose this archetype at 3rd level, you gain proficiency with Investigation, Insight, and Perception, and you gain an expertise die on checks made using any of these skills. For you, expertise dice in these skills can be upgraded from d8 to d10, exceeding the usual limit on expertise dice."
+      },
+      {
+        "Level": 3,
+        "Name": "Adept Researcher",
+        "Page": 247,
+        "Description": "Starting at 3rd level, you have advantage on rolls made to perform the Research downtime activity."
+      },
+      {
+        "Level": 3,
+        "Name": "Teamwork",
+        "Page": 247,
+        "Description": "Starting at 3rd level, you and your allies can work together in combat beyond what each of you can individually achieve. You add the Sanguine Knot tradition to the list of martial traditions you can choose combat maneuvers from."
+      },
+      {
+        "Level": 9,
+        "Name": "Track Recognition",
+        "Page": 248,
+        "Description": "Starting at 9th level, when you examine a creature’s trail (footprints or similar signs), you can recall the circumstances under which you examined this individual creature’s trail before."
+      },
+      {
+        "Level": 9,
+        "Name": "Defiant Mind",
+        "Page": 248,
+        "Description": "Starting at 9th level, you have proficiency with Intelligence saving throws. When a creature targets you with a spell or attack that forces you to make a Wisdom or Intelligence saving throw, and you succeed, you can use your reaction to make a melee or ranged attack against that creature."
+      },
+      {
+        "Level": 13,
+        "Name": "Gather Lore",
+        "Page": 248,
+        "Description": "Starting at 13th level, you can try to secretly gather information about a person or object. You can only do so in a settlement in which you have spent at least a week."
+      },
+      {
+        "Level": 17,
+        "Name": "Study Weakness",
+        "Page": 248,
+        "Description": "Starting at 17th level, you can recognize a flaw in a creature’s defenses. As a cunning action, you can study a creature."
+      }
+    ]
+  },
+  {
+    "Class": "Rogue",
+    "Archetype": "Trapsmith",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 3,
+        "Name": "Bonus Expertise",
+        "Page": 248,
+        "Description": "When you choose this archetype at 3rd level, you gain proficiency with Engineering, thieves’ tools, and tinkerer’s tools, and you gain an expertise die on checks made with them. For you, expertise dice in these skills and tools can be upgraded from d8 to d10, exceeding the usual limit on expertise dice."
+      },
+      {
+        "Level": 3,
+        "Name": "Cunning Trap",
+        "Page": 248,
+        "Description": "Starting at 3rd level, you can use your Cunning Action to spread caltrops or ball bearings, or to throw a vial containing holy water, acid, or the like. Vials are simple weapons for you and have the thrown property (20/40 feet)."
+      },
+      {
+        "Level": 3,
+        "Name": "Trapmaking",
+        "Page": 248,
+        "Description": "Beginning at 3rd level, with 10 minutes of work you can use your thieves’ tools to boobytrap a 5-foot- square area or a Large or smaller object. Your trap can be anything from a needle in a lock to a rockfall in a passageway."
+      },
+      {
+        "Level": 3,
+        "Name": "Trap Sense",
+        "Page": 249,
+        "Description": "Also at 3rd level, you have advantage on saving throws made against traps. Ability checks made to detect and disarm traps are made with advantage and can be made using your Cunning Action."
+      },
+      {
+        "Level": 9,
+        "Name": "Augmented Trapmaking",
+        "Page": 249,
+        "Description": "At 9th level, you invent a new way to increase the danger posed by your traps. You learn one of the following trap capabilities."
+      },
+      {
+        "Level": 13,
+        "Name": "Improvised Crafting",
+        "Page": 249,
+        "Description": "Starting at 13th level, you can use your tinker’s tools to create a mundane item during a short or long rest."
+      },
+      {
+        "Level": 17,
+        "Name": "Deadly Trapmaking",
+        "Page": 249,
+        "Description": "Starting at 17th level, the traps you create with your Trapmaking feature deal an amount of damage equal to 1d6 damage times your rogue level."
+      }
+    ]
+  },
+  {
+    "Class": "Warlock",
+    "Archetype": "Alienist",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 1,
+        "Name": "Starstruck",
+        "Page": 281
+      },
+      {
+        "Level": 6,
+        "Name": "Mutated Carapace",
+        "Page": 281,
+        "Description": "At 6th level, your skin mutates and sheds, revealing armor-like patches of barnacles, chitinous plates, glowing crystals, scales, or the like. When you take damage, except for psychic damage, you can use your reaction to reduce the amount taken by your spellcasting ability modifier + your warlock level (minimum 1)."
+      },
+      {
+        "Level": 10,
+        "Name": "Subtle Disturbance",
+        "Page": 282,
+        "Description": "At 10th level, your uncanny presence sews unease and panic. You gain the following benefits. • You gain resistance to psychic damage."
+      },
+      {
+        "Level": 14,
+        "Name": "Insidious Seed",
+        "Page": 282,
+        "Description": "At 14th level, your psychic tendrils latch on their victim and do not let go. You learn dominate beast and dominate person, if you do not already know these spells."
+      }
+    ]
+  },
+  {
+    "Class": "Warlock",
+    "Archetype": "Diabolist",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 1,
+        "Name": "Sanguine Contract",
+        "Page": 282
+      },
+      {
+        "Level": 6,
+        "Name": "Dogs of Hell",
+        "Page": 282,
+        "Description": "Starting at 6th level, when you kill a creature targeted by your Diabolical Curse or under the effects of one of your warlock spells, you can bid your patron conjure into your service either a death dog or a ghoul (your choice) into an unoccupied space within 30 feet. The creature rolls its own initiative, has its own turns, and obeys your verbal commands."
+      },
+      {
+        "Level": 10,
+        "Name": "Blasphemous Act",
+        "Page": 283,
+        "Description": "At 10th level, you can siphon away divine power intended for the gods’ chosen. At the end of each long rest, choose a cleric archetype."
+      },
+      {
+        "Level": 14,
+        "Name": "Hurl Through Hell",
+        "Page": 283,
+        "Description": "At 14th level, you can condemn a creature to see Hell in all its infernal glory. When you hit a creature with an attack, you can use this feature to instantly fling it through the most horrific vistas of the multiverse."
+      }
+    ]
+  },
+  {
+    "Class": "Warlock",
+    "Archetype": "Spellbound",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 1,
+        "Name": "Rewoven With Magic",
+        "Page": 283,
+        "Description": "When you take this archetype at 1st level, your patron sews the powers of the fey into your being. You learn druidcraft as a bonus cantrip."
+      },
+      {
+        "Level": 6,
+        "Name": "Mischievous Mobility",
+        "Page": 284
+      },
+      {
+        "Level": 10,
+        "Name": "Toadstool Sanctuary",
+        "Page": 284,
+        "Description": "At 10th level, you gain the power to open a tiny fissure into the Dreaming which serves as a wellspring of revitalizing energy. When you are in a forest, woodlands, or other healthy greenspace, you can dance, sing, or chant for 1 minute to spring forth a circle of mushrooms in the unoccupied space around you."
+      },
+      {
+        "Level": 14,
+        "Name": "Fairies’ Retreat",
+        "Page": 284,
+        "Description": "At 14th level, you can instantly traverse the Dreaming to a place of hopeful refuge. You can use an action to teleport yourself and up to five willing creatures you can see within 30 feet, disappearing in flashes of bright color or a vortex of leaves."
+      }
+    ]
+  },
+  {
+    "Class": "Wizard",
+    "Archetype": "Arcanist",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Scholarly Specialty",
+        "Page": 297,
+        "Description": "When you choose this archetype at 2nd level, choose one classical school of magic as your Scholarly Specialty: abjuration, conjuration, divination, enchantment, evocation, illusion, necromancy, or transmutation. The gold and time you must spend to copy spells from this school into your spellbook is halved."
+      },
+      {
+        "Level": 2,
+        "Name": "Esoteric Talent",
+        "Page": 297,
+        "Description": "Also at 2nd level, you gain one of the following benefits, which represents a minor talent you’ve picked up over the course of your studies."
+      },
+      {
+        "Level": 6,
+        "Name": "Refined Learning",
+        "Page": 297
+      },
+      {
+        "Level": 10,
+        "Name": "Superior Talent",
+        "Page": 297
+      },
+      {
+        "Level": 14,
+        "Name": "Specialized Mastery",
+        "Page": 298
+      }
+    ]
+  },
+  {
+    "Class": "Wizard",
+    "Archetype": "Mage",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Flexible Thinking",
+        "Page": 298,
+        "Description": "Also at 2nd level, you can use an action to replace one spell you have prepared with any other spell in your spellbook. You regain the ability to do so when you finish a short or long rest."
+      },
+      {
+        "Level": 2,
+        "Name": "Broad Knowledge",
+        "Page": 298,
+        "Description": "Copying a spell into your spellbook costs 40 gp per spell level."
+      },
+      {
+        "Level": 6,
+        "Name": "Flux",
+        "Page": 298,
+        "Description": "At 6th level, you gain the ability to bend your magic in flexible, constantly-changing ways. When you finish a short or long rest, you can choose a benefit from the following list."
+      },
+      {
+        "Level": 10,
+        "Name": "Fluent Control",
+        "Page": 298
+      },
+      {
+        "Level": 14,
+        "Name": "Multitalented",
+        "Page": 299,
+        "Description": "At 14th level, you have an incredible breadth of magical understanding. When you see a creature cast a spell of a level equal to or lower than your Intelligence modifier, you automatically know what spell it is."
+      }
+    ]
+  },
+  {
+    "Class": "Wizard",
+    "Archetype": "Pyromancer",
+    "Source": "Level Up Adventurer’s Guide",
+    "Features": [
+      {
+        "Level": 2,
+        "Name": "Cleansing Fire",
+        "Page": 299,
+        "Description": "When you choose this archetype at 2nd level, you learn how to use flame to not just harm but heal. When you cast a spell of 1st-level or higher that deals fire damage, you can choose one creature that would take damage from the spell."
+      },
+      {
+        "Level": 2,
+        "Name": "Rituals of Fire",
+        "Page": 299,
+        "Description": "Also at 2nd level, you can peer into flames to learn of what lies ahead. By spending 10 minutes meditating while staring into a flame that fills at least a 5-foot cube, you can cast augury without spending any spell slots."
+      },
+      {
+        "Level": 6,
+        "Name": "Clinging Flames",
+        "Page": 299,
+        "Description": "At 6th level, when you cast a spell that deals fire damage and forces a saving throw, creatures that fail their first saving throw against it suffer ongoing fire damage equal to your Intelligence modifier. At the start of each of its turns a creature repeats the saving throw, ending the ongoing fire damage on a success."
+      },
+      {
+        "Level": 10,
+        "Name": "Blazing Mastery",
+        "Page": 299,
+        "Description": "At 10th level, your flames can scorch even those typically resilient to them. Fire damage from your spells treats immunity to fire as though it were fire resistance, and ignores fire resistance entirely."
+      },
+      {
+        "Level": 14,
+        "Name": "Offerings in Kind",
+        "Page": 300,
+        "Description": "At 14th level, you can seek the aid of higher powers in your time of need. As an action, you urge the spirits of fire to intervene, and roll 1d100."
+      }
+    ]
+  }
+]

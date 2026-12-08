@@ -1,0 +1,411 @@
+@inject CharacterStore Store
+
+<div class="spell-tab-layout @(openSpell is null ? "" : "with-info")">
+<CascadingValue Value="@(new Func<string, Func<ChoiceInfo>, Task>(ToggleInfo))">
+<CascadingValue Name="ChoiceInfoPanelId" Value="@PanelId">
+<CascadingValue Name="OpenChoiceInfo" Value="@openId">
+<section class="spell-page" aria-labelledby="spell-page-title">
+    <header class="mb-3">
+        <h2 id="spell-page-title">@(Wizard is null ? "Spell List" : "Spellbook")</h2>
+        @if (Sheet.Advanced && State.Classes.FirstOrDefault(entry => entry.Name == "Warlock") is { } warlock)
+        {
+            var maximum = PlayRules.AdvancedPactPoints[warlock.Level];
+            <p class="spell-slots">Pact Magic · @Math.Max(0, maximum - State.Uses.GetValueOrDefault("pact-points")) of @maximum points remaining</p>
+        }
+    </header>
+    @if (Magic.Cantrips.Length > 0)
+    {
+        <h3 class="h6">Cantrips</h3>
+        <SpellInfoList Id="sheet-cantrips" Names="Magic.Cantrips.Select(spell => spell.Name).ToArray()" Read="Describe" />
+    }
+
+    @{
+        var candidates = Candidates;
+        var eligibleToPrepare = candidates.Select(spell => spell.Name).ToHashSet();
+        var cards = BuildCards(candidates, eligibleToPrepare);
+        var favoriteOptions = FavoriteOptions;
+    }
+    @if (cards.Length > 0)
+    {
+        <div class="spell-favorites-picker">
+            @if (favoriteOptions.Length > 0)
+            {
+                <label class="form-label mb-0" for="spell-favorite">Add a favorite</label>
+                <div class="d-flex flex-wrap gap-2">
+                    <select id="spell-favorite" class="form-select" @bind="favoriteName">
+                        <option value="">Choose a spell</option>
+                        @foreach (var spell in favoriteOptions)
+                        {
+                            <option value="@spell.Name">Level @spell.Level · @spell.Name</option>
+                        }
+                    </select>
+                    <button type="button" class="btn btn-outline-primary" disabled="@(busy || favoriteName.Length == 0)" @onclick="AddFavorite">Favorite</button>
+                </div>
+            }
+            @if (PreparationClass is not null)
+            {
+                <p class="form-text mb-0">Queue swaps in the cards, then save your preparation after a rest.</p>
+                <a href="#saved-prepare-spells" @onclick="FocusPreparation" @onclick:preventDefault>Review and save prepared spells</a>
+            }
+        </div>
+        <div class="spell-level-grid">
+            @foreach (var card in cards)
+            {
+                <article class="spell-level-card" aria-label="@($"Level {card.Level} spells")" @key="card.Level">
+                    <header class="spell-level-header">
+                        <h3 class="spell-level-title"><span>Level</span><strong>@card.Level</strong></h3>
+                        @foreach (var slot in card.Slots)
+                        {
+                            var remaining = Math.Max(0, slot.Count - State.Uses.GetValueOrDefault(slot.Key));
+                            <dl class="spell-level-slots" aria-label="@(slot.Key.StartsWith("pact:", StringComparison.Ordinal) ? "Pact slots" : "Spell slots")">
+                                <div><dt>@(slot.Key.StartsWith("pact:", StringComparison.Ordinal) ? "Pact total" : "Slots total")</dt><dd>@slot.Count</dd></div>
+                                <div><dt>Expended</dt><dd>@(slot.Count - remaining)</dd></div>
+                                <div><dt>Remaining</dt><dd>@remaining</dd></div>
+                            </dl>
+                        }
+                        @if (card.Slots.Length == 0)
+                        {
+                            <p class="spell-slot-empty mb-0">No spell slots at this level</p>
+                        }
+                    </header>
+                    <div class="spell-level-content">
+                        @SpellGroup(dirty ? "Prepared (draft)" : "Prepared", card.Level, "prepared", card.Prepared, eligibleToPrepare)
+                        @SpellGroup("Always prepared or granted", card.Level, "granted", card.Granted)
+                        @SpellGroup("Known", card.Level, "known", card.Known)
+                        @SpellGroup("Favorites", card.Level, "favorite", card.Favorites, eligibleToPrepare)
+                        @SpellGroup("Rituals", card.Level, "ritual", card.Rituals)
+                        @if (card.Prepared.Length + card.Granted.Length + card.Known.Length + card.Favorites.Length + card.Rituals.Length == 0)
+                        {
+                            <p class="form-text mb-0">No spells listed at this level.</p>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+    }
+
+    @if (Wizard is not null)
+    {
+        <details class="spell-copy my-3">
+            <summary>Recorded in your spellbook</summary>
+            @if (Magic.Spellbook.Length == 0) { <p class="form-text mb-0">Your spellbook is empty.</p> }
+            else
+            {
+                @foreach (var level in Magic.Spellbook.GroupBy(spell => spell.Level).OrderBy(group => group.Key))
+                {
+                    <p class="mt-2 mb-0"><strong>Level @level.Key</strong> ·
+                        <SpellInfoList Id="@($"book-record-{level.Key}")" Names="level.Select(spell => spell.Name).ToArray()" Read="Describe" />
+                    </p>
+                }
+            }
+        </details>
+
+        @if (Copyable.Length > 0)
+        {
+            <details class="spell-copy my-3">
+                <summary>Record a copied Wizard spell</summary>
+                <p class="form-text">Record a spell you’ve copied during play. Account for any copying costs with your DM.</p>
+                <label class="form-label" for="copy-spell">Spell copied</label>
+                <select id="copy-spell" class="form-select mb-2" @bind="copyName">
+                    <option value="">Choose a spell</option>
+                    @foreach (var spell in Copyable)
+                    {
+                        <option value="@spell.Name">Level @spell.Level · @spell.Name</option>
+                    }
+                </select>
+                @if (copyName.Length > 0) { <SpellInfoLink Name="@copyName" Id="copy-spell-info" Read="Describe" /> }
+                <button type="button" class="btn btn-outline-primary d-block mt-2" disabled="@(busy || State.InCombat || copyName.Length == 0)" @onclick="Copy">Add to spellbook</button>
+            </details>
+        }
+    }
+    @if (FeatSpellRules.FreeSpells(Sheet) is { Length: > 0 } featSpells)
+    {
+        <section class="spellbook-section">
+            <h3>Feat spells</h3>
+            <ul>
+                @foreach (var (feat, spell) in featSpells)
+                {
+                    <li>
+                        <SpellInfoList Id="@($"feat-spell-{feat}-{spell.Name}")" Names="@(new[] { spell.Name })" Read="Describe" />
+                        <span>@feat · @(State.Uses.GetValueOrDefault($"feat-spell:{feat}:{spell.Name}") == 0 ? "Free cast available" : "Free cast spent")</span>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+    @if (GrantedSpells.Where(spell => spell.Level <= 0).Select(spell => spell.Name).ToArray() is { Length: > 0 } otherGrants)
+    {
+        <h3 class="h6 mt-3">Other granted spells</h3>
+        <SpellInfoList Id="sheet-granted" Names="otherGrants" Read="Describe" />
+    }
+    @if (RaceSpellRules.For(Sheet.Origin, Sheet.CharacterLevel) is { Length: > 0 } raceSpells)
+    {
+        <h3 class="h6 mt-3">Duergar Magic</h3>
+        <ul class="list-unstyled">
+            @foreach (var grant in raceSpells)
+            {
+                <li><SpellInfoLink Id="@grant.EffectName" Name="@grant.Label" Read="_ => RaceSpellRules.Describe(grant)" />
+                    · @(State.Uses.GetValueOrDefault(grant.Resource) == 0 ? "Available" : "Used until long rest")</li>
+            }
+        </ul>
+    }
+    @if (ElfBladesingerRules.DrowSpells(Sheet.Origin, Sheet.CharacterLevel) is { Length: > 0 } drowSpells)
+    {
+        <h3 class="h6 mt-3">Drow Magic</h3>
+        <p class="form-text">Cast using Charisma. Each leveled spell recharges on a long rest.</p>
+        <SpellInfoList Id="sheet-drow-magic" Names="drowSpells.Select(spell => spell.Name).ToArray()" Read="Describe" />
+    }
+    @if (PreparationClass is { } preparationClass)
+    {
+        <h3 id="saved-prepare-spells" class="h6 mt-3" tabindex="-1" @ref="preparationHeading">Prepare @preparationClass.Name spells</h3>
+        <p class="form-text">After a long rest, clear any spells you want to replace and choose up to @PreparationLimit from the list below. Always-prepared spells don’t count toward this limit.</p>
+        @if (State.InCombat)
+        {
+            <p>Finish combat before changing prepared spells.</p>
+        }
+        else
+        {
+            <LimitedChoicePicker Id="rest-prepared" Title="Prepared spells" Options="PreparationOptions" Selected="selected"
+                                 SpellInfo="Describe" Limit="PreparationLimit" OnToggle="TogglePreparation" />
+            <label class="d-block mb-2"><input type="checkbox" @bind="restConfirmed" /> My character finished the required rest.</label>
+            <button type="button" class="btn btn-primary" disabled="@(busy || !dirty || !restConfirmed || selected.Count > PreparationLimit)" @onclick="SavePreparation">Save prepared spells</button>
+        }
+    }
+    @if (status.Length > 0) { <p role="status" class="mt-2 mb-0">@status</p> }
+</section>
+</CascadingValue>
+</CascadingValue>
+</CascadingValue>
+@if (openSpell is { } info)
+{
+    <ChoiceInfoPanel @key="openId" Id="@PanelId" Info="info" FocusOnOpen="true" OnClose="CloseInfo" />
+}
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SavedCharacter Character { get; set; } = default!;
+    [Parameter] public EventCallback<SavedCharacter> OnChange { get; set; }
+
+    [Parameter] public int PreparationRequest { get; set; }
+
+    private int handledPreparationRequest;
+    private ElementReference preparationHeading;
+    private const string PanelId = "saved-spell-info";
+    private ChoiceInfo? openSpell;
+    private string? openId;
+    private CustomSpell[] customSpells = [];
+    private string copyName = "", status = "";
+    private bool dirty, busy, restConfirmed;
+    private readonly HashSet<string> selected = [];
+    private CharacterReviewData Sheet => Character.Sheet;
+    private PlayState State => Character.Play ?? PlayState.Start(Sheet);
+    private ReviewMagic Magic => Sheet.Magic;
+    private HashSet<string> Books => PlayRules.Books(Sheet);
+    private PlayedClass? Wizard => State.Classes.FirstOrDefault(entry => entry.Name == "Wizard");
+    private PlayedClass? PreparationClass => SpellcastingRules.PreparationClass(Sheet, State);
+    private SpellcastingRules.Profile? Preparation => PreparationClass is { } entry ? Profile(entry) : null;
+    private string favoriteName = "";
+    private string[] Favorites => Sheet.FavoriteSpells ?? [];
+
+    private ReviewSpell[] GrantedSpells
+    {
+        get
+        {
+            var grants = RitualCastingRules.GrantedSpells(Sheet, State);
+            return grants.Concat(Magic.AlwaysPrepared.Concat(Magic.GrantedSpells).Except(grants.Select(spell => spell.Name))
+                .Select(name => new ReviewSpell(name, SpellDetails.LevelFor(name, Sheet.Advanced, Books) ??
+                    customSpells.FirstOrDefault(spell => spell.Name == name)?.Level ?? -1)))
+                .DistinctBy(spell => spell.Name).ToArray();
+        }
+    }
+
+    private ReviewSpell[] FavoriteEligible => Candidates.Concat(Magic.Prepared).Concat(Magic.Known).Concat(Magic.Spellbook)
+        .Concat(GrantedSpells).Where(spell => spell.Level > 0).DistinctBy(spell => spell.Name)
+        .OrderBy(spell => spell.Level).ThenBy(spell => spell.Name).ToArray();
+
+    private ReviewSpell[] FavoriteOptions => FavoriteEligible.Where(spell => !Favorites.Contains(spell.Name)).ToArray();
+
+    private sealed record LevelCard(int Level, (int Level, int Count, string Key)[] Slots,
+        string[] Prepared, string[] Granted, string[] Known, string[] Favorites, string[] Rituals);
+
+    private LevelCard[] BuildCards(ReviewSpell[] candidates, HashSet<string> eligibleToPrepare)
+    {
+        var granted = GrantedSpells;
+        var prepared = dirty ? Magic.Prepared.Where(spell => !eligibleToPrepare.Contains(spell.Name))
+            .Concat(candidates.Where(spell => selected.Contains(spell.Name))).ToArray() : Magic.Prepared;
+        var favorites = FavoriteEligible.Where(spell => Favorites.Contains(spell.Name)).ToArray();
+        var rituals = Magic.Prepared.Concat(Magic.Known).Concat(granted)
+            .Concat(RitualCastingRules.ExtraCandidates(Sheet, State, customSpells))
+            .Where(spell => spell.Level > 0).DistinctBy(spell => spell.Name)
+            .Where(spell => RitualCastingRules.IsRitual(Describe(spell.Name)) &&
+                RitualCastingRules.CanCast(Sheet, State, spell, granted, customSpells)).ToArray();
+        var slots = PlayRules.AvailableSpellSlots(Sheet, State).ToArray();
+
+        static string[] Names(ReviewSpell[] spells, int level) => spells.Where(spell => spell.Level == level)
+            .Select(spell => spell.Name).Distinct().Order().ToArray();
+        return slots.Select(slot => slot.Level).Concat(prepared.Concat(granted).Concat(Magic.Known).Concat(favorites).Concat(rituals)
+            .Select(spell => spell.Level)).Where(level => level > 0).Distinct().Order()
+            .Select(level => new LevelCard(level, slots.Where(slot => slot.Level == level).ToArray(),
+                Names(prepared, level), Names(granted, level), Names(Magic.Known, level), Names(favorites, level), Names(rituals, level)))
+            .ToArray();
+    }
+
+    private RenderFragment SpellGroup(string title, int level, string group, string[] names, HashSet<string>? eligibleToPrepare = null) => @<text>
+        @if (names.Length > 0)
+        {
+            <section class="spell-level-group">
+                <h4>@title</h4>
+                <ul>
+                    @foreach (var name in names)
+                    {
+                        var canPrepare = eligibleToPrepare?.Contains(name) == true;
+                        var isPrepared = selected.Contains(name);
+                        <li @key="name">
+                            <SpellInfoLink Name="@name" Id="@($"level-{level}-{group}-{name}")" Read="Describe" />
+                            @if (canPrepare)
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-primary spell-row-action"
+                                        aria-label="@($"{(isPrepared ? "Unprepare" : "Prepare")} {name}")"
+                                        disabled="@(busy || State.InCombat || !isPrepared && selected.Count >= PreparationLimit)"
+                                        @onclick="() => TogglePreparation((name, !isPrepared))">@(isPrepared ? "Unprepare" : "Prepare")</button>
+                            }
+                            @if (group == "favorite")
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-secondary spell-row-action" aria-label="@($"Remove {name} from favorites")"
+                                        disabled="@busy" @onclick="() => UpdateFavorite(name, false)">Remove</button>
+                            }
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    </text>;
+
+    private async Task FocusPreparation() => await preparationHeading.FocusAsync();
+
+    private async Task AddFavorite()
+    {
+        if (await UpdateFavorite(favoriteName, true))
+            favoriteName = "";
+    }
+
+    private Task<bool> UpdateFavorite(string name, bool add) =>
+        add && !FavoriteOptions.Any(spell => spell.Name == name) ? Task.FromResult(false) :
+        Save(Sheet with { FavoriteSpells = add ? [.. Favorites, name] : Favorites.Where(spell => spell != name).ToArray() },
+            add ? $"{name} added to favorites." : $"{name} removed from favorites.");
+
+    private int WizardMaxLevel => Wizard is { } entry ? Profile(entry)?.MaxSpellLevel ?? 0 : 0;
+    private SpellCatalog.Spell[] WizardCatalog => CatalogFor("Wizard");
+    private SpellCatalog.Spell[] Copyable => WizardCatalog.Where(spell => spell.Level > 0 && spell.Level <= WizardMaxLevel &&
+        !Magic.Spellbook.Any(known => known.Name == spell.Name)).ToArray();
+    private int PreparationLimit => Preparation is { } profile ? Math.Max(1,
+        profile.PreparationLevel + ReviewRules.Modifier(Sheet, profile.Ability)) : 0;
+    private SpellcastingRules.Profile? Profile(PlayedClass entry) =>
+        SpellcastingRules.For(Sheet.Advanced, entry.Name, entry.Archetype, entry.Level);
+
+    private SpellCatalog.Spell[] CatalogFor(string className)
+    {
+        var canonical = CharacterOptions.Classes.FirstOrDefault(option => option.DisplayName(Sheet.Advanced) == className)?.Name ?? className;
+        return SpellCatalog.For(className, Sheet.Advanced, Books).Concat(customSpells.Where(spell => spell.Classes.Contains(canonical))
+            .Select(spell => new SpellCatalog.Spell(spell.Name, spell.Level, "Custom setting")))
+            .DistinctBy(spell => spell.Name, StringComparer.OrdinalIgnoreCase).OrderBy(spell => spell.Level).ThenBy(spell => spell.Name).ToArray();
+    }
+
+    private ReviewSpell[] Candidates => Preparation is not { } profile ? [] :
+        (profile.Selection == SpellcastingRules.SpellSelection.Spellbook ? Magic.Spellbook :
+             CatalogFor(profile.SpellList).Select(spell => new ReviewSpell(spell.Name, spell.Level)))
+        .Where(spell => spell.Level > 0 && spell.Level <= profile.MaxSpellLevel && !Magic.AlwaysPrepared.Contains(spell.Name))
+        .OrderBy(spell => spell.Level).ThenBy(spell => spell.Name).ToArray();
+
+    private PickerOption[] PreparationOptions => Candidates
+        .Select(spell => new PickerOption(spell.Name, $"· level {spell.Level}", spell.Level)).ToArray();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { customSpells = await Store.ListCustomSpellsAsync(); }
+        catch (JSException) { status = "Custom spell details couldn’t be loaded."; }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!dirty)
+        {
+            selected.Clear();
+            selected.UnionWith(Magic.Prepared.Where(spell => Candidates.Any(candidate => candidate.Name == spell.Name)).Select(spell => spell.Name));
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (PreparationRequest == 0 || PreparationRequest == handledPreparationRequest || PreparationClass is null)
+            return;
+        handledPreparationRequest = PreparationRequest;
+        restConfirmed = true;
+        await preparationHeading.FocusAsync();
+        StateHasChanged();
+    }
+
+    private ChoiceInfo Describe(string name) => customSpells.FirstOrDefault(spell => spell.Name == name)?.ToInfo()
+         ?? SpellDetails.For(name, null, Sheet.Advanced, Books);
+
+    private Task ToggleInfo(string id, Func<ChoiceInfo> describe)
+    {
+        if (openId == id) CloseInfo();
+        else { openId = id; openSpell = describe(); }
+        return InvokeAsync(StateHasChanged);
+    }
+
+    private void CloseInfo() { openId = null; openSpell = null; }
+
+    private void TogglePreparation((string Name, bool Checked) choice)
+    {
+        if (!choice.Checked)
+            selected.Remove(choice.Name);
+        else if (selected.Count < PreparationLimit && Candidates.Any(spell => spell.Name == choice.Name))
+            selected.Add(choice.Name);
+        dirty = true;
+    }
+
+    private async Task SavePreparation()
+    {
+        var candidates = Candidates;
+        if (State.InCombat || !restConfirmed || selected.Count > PreparationLimit || selected.Any(name => !candidates.Any(spell => spell.Name == name)))
+            return;
+        var prepared = Magic.Prepared.Where(spell => !candidates.Any(candidate => candidate.Name == spell.Name))
+            .Concat(candidates.Where(spell => selected.Contains(spell.Name))).DistinctBy(spell => spell.Name)
+            .OrderBy(spell => spell.Level).ThenBy(spell => spell.Name).ToArray();
+        if (await Save(Sheet with { Magic = Magic with { Prepared = prepared } }, "Prepared spells updated."))
+        {
+            dirty = false;
+            restConfirmed = false;
+        }
+    }
+
+    private async Task Copy()
+    {
+        var spell = WizardCatalog.FirstOrDefault(option => option.Name == copyName && option.Level > 0 && option.Level <= WizardMaxLevel);
+        if (State.InCombat || spell is null || Magic.Spellbook.Any(option => option.Name == spell.Name))
+            return;
+        var book = Magic.Spellbook.Append(new(spell.Name, spell.Level)).OrderBy(option => option.Level).ThenBy(option => option.Name).ToArray();
+        if (await Save(Sheet with { Magic = Magic with { Spellbook = book } }, $"{spell.Name} recorded in your spellbook."))
+            copyName = "";
+    }
+
+    private async Task<bool> Save(CharacterReviewData updated, string message)
+    {
+        if (busy) return false;
+        busy = true;
+        try
+        {
+            await OnChange.InvokeAsync(Character with { Sheet = updated, SavedAt = DateTimeOffset.UtcNow });
+            status = message;
+            return true;
+        }
+        catch (JSException)
+        {
+            status = "Spell changes couldn’t be saved in this browser.";
+            return false;
+        }
+        finally { busy = false; }
+    }
+}

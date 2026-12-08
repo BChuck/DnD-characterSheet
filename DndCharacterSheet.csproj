@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="tools/portable/**/*.cs" />
+    <EmbeddedResource Include="AdvancedLevelFeatures.json" LogicalName="AdvancedLevelFeatures.json" />
+    <EmbeddedResource Include="LegacyLevelFeatures.json" LogicalName="LegacyLevelFeatures.json" />
+    <EmbeddedResource Include="SubclassProgression.json" LogicalName="SubclassProgression.json" />
+    <EmbeddedResource Include="CreatureForms.json" LogicalName="CreatureForms.json" />
+    <EmbeddedResource Include="CharacterNames.json" LogicalName="CharacterNames.json" />
+    <EmbeddedResource Include="FeatDetails.json" LogicalName="FeatDetails.json" />
+    <EmbeddedResource Include="StoreItems.json" LogicalName="StoreItems.json" />
+    <EmbeddedResource Include="SpellDetails.json" LogicalName="SpellDetails.json" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

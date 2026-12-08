@@ -1,0 +1,311 @@
+<section class="stronghold-page" aria-labelledby="stronghold-heading">
+    <header class="mb-3">
+        <h2 id="stronghold-heading">Strongholds</h2>
+        <p class="mb-1">Acquire a stronghold, fund its construction, and track upgrades during campaign downtime.</p>
+        <small class="text-body-secondary">Strongholds &amp; Followers · Stronghold rules</small>
+        <p class="form-text">Benefits begin when construction finishes. Record a week at your stronghold for an extended rest. Troop recruitment, spell research, petitions, and seasonal income are resolved at the table.</p>
+        <details class="mb-3">
+            <summary>Examples of class benefits</summary>
+            <ul class="mt-2 mb-0">
+                <li><strong>Cleric · Manifest Divinity.</strong> When you use Channel Divinity, allies within 30 feet regain 3d8 HP.</li>
+                <li><strong>Rogue · Satisfying Strike.</strong> Heal yourself for the damage dealt by your Sneak Attack dice.</li>
+                <li><strong>Wizard · Spellmaster.</strong> Maintain two concentration spells at once.</li>
+            </ul>
+            <p class="form-text mb-0">These improvements have uses equal to stronghold level and refresh after an extended rest. Your GM determines which class benefits apply.</p>
+        </details>
+    </header>
+
+    @if (Strongholds.Length > 0)
+    {
+        <label class="form-label" for="stronghold-select">Your strongholds</label>
+        <select id="stronghold-select" class="form-select mb-3" @bind="selectedId" @bind:after="ResetUpgrade">
+            <option value="">Choose a stronghold</option>
+            @foreach (var holding in Strongholds)
+            {
+                <option value="@holding.Id">@holding.Name</option>
+            }
+        </select>
+    }
+    @if (Strongholds.FirstOrDefault(holding => holding.Id == selectedId) is { } selected)
+    {
+        <article class="stronghold-card mb-4">
+            <h3>@selected.Name</h3>
+            @if (selected.Location.Length > 0) { <p class="mb-2">@selected.Location</p> }
+            <h4 class="h6">@(selected.Parts.Length > 1 ? "Castle components" : "Stronghold type")</h4>
+            <ul>
+                @foreach (var part in selected.Parts)
+                {
+                    var profile = StrongholdRules.For(part.Type);
+                    <li>
+                        <strong>@part.Type · @(part.Level == 0 ? "Under construction" : $"Level {part.Level}")</strong>
+                        @if (part.Level > 0 && profile.MoralePerLevel > 0)
+                        {
+                            <span> · +@(part.Level * profile.MoralePerLevel) morale · Size d@(profile.Sizes[part.Level - 1]) · Toughness @profile.Toughness[part.Level - 1]</span>
+                        }
+                        <p class="small mb-2">@StrongholdRules.Benefit(part.Type, Math.Max(1, part.Level))</p>
+                    </li>
+                }
+            </ul>
+
+            @if (selected.Active is { } active)
+            {
+                <h4 class="h6">@active.Name</h4>
+                <p class="mb-2">@active.DaysWorked of @active.Days days logged · @active.Remaining remaining</p>
+                <progress class="w-100" value="@active.DaysWorked" max="@active.Days" aria-label="Construction progress"></progress>
+                <form class="d-flex flex-wrap align-items-end gap-2 mt-2" @onsubmit="() => LogDaysAsync(selected)" @onsubmit:preventDefault>
+                    <div>
+                        <label class="form-label" for="stronghold-work-days">Days of downtime completed</label>
+                        <input class="form-control" id="stronghold-work-days" type="number" min="1" max="@active.Remaining" @bind="workedDays" />
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary" disabled="@(busy || workedDays < 1 || workedDays > active.Remaining)">Log days</button>
+                </form>
+            }
+            else if (selected.Parts.Any(part => part.Level < StrongholdRules.MaxLevel))
+            {
+                <details>
+                    <summary>Upgrade stronghold</summary>
+                    <form class="mt-2" @onsubmit="() => UpgradeAsync(selected)" @onsubmit:preventDefault>
+                        <label class="form-label" for="stronghold-upgrade-part">Component to upgrade</label>
+                        <select class="form-select mb-2" id="stronghold-upgrade-part" @bind="upgradeType" @bind:after="ResetUpgradeQuote">
+                            <option value="">Choose a component</option>
+                            @foreach (var part in selected.Parts.Where(part => part.Level < StrongholdRules.MaxLevel))
+                            {
+                                <option value="@part.Type">@part.Type to level @(part.Level + 1)</option>
+                            }
+                        </select>
+                        @if (selected.Parts.FirstOrDefault(part => part.Type == upgradeType && part.Level < StrongholdRules.MaxLevel) is { } partToUpgrade)
+                        {
+                            var quote = StrongholdRules.Upgrade(partToUpgrade);
+                            <StrongholdQuote Id="stronghold-upgrade" DefaultCost="quote.Cost" DefaultDays="quote.Days" WalletGold="WalletGold"
+                                             @bind-CostOverride="upgradeCost" @bind-DayOverride="upgradeDays" @bind-PersonalPayment="payUpgrade" />
+                            <button type="submit" class="btn btn-primary mt-2"
+                                    disabled="@(busy || !CanFund(upgradeCost ?? quote.Cost, upgradeDays ?? quote.Days, payUpgrade))">Start upgrade</button>
+                        }
+                    </form>
+                </details>
+            }
+            else
+            {
+                <p class="mb-0">All components have reached level @StrongholdRules.MaxLevel.</p>
+            }
+
+            <details class="mt-3">
+                <summary>Project history</summary>
+                <ul class="mb-0 mt-2">
+                    @foreach (var project in selected.Projects)
+                    {
+                        <li>@project.Name · @project.Cost.ToString("N0") gp · @project.Days days · @(project.Remaining == 0 ? "Complete" : "In progress")</li>
+                    }
+                </ul>
+            </details>
+        </article>
+    }
+
+    <details class="stronghold-card" open="@(Strongholds.Length == 0)">
+        <summary class="h5 mb-0">Acquire a stronghold</summary>
+        <form class="mt-3" @onsubmit="AcquireAsync" @onsubmit:preventDefault>
+            <div class="row g-2 mb-3">
+                <div class="col-sm">
+                    <label class="form-label" for="stronghold-name">Name</label>
+                    <input id="stronghold-name" class="form-control" maxlength="100" required @bind="name" @bind:event="oninput" />
+                </div>
+                <div class="col-sm">
+                    <label class="form-label" for="stronghold-location">Location (optional)</label>
+                    <input id="stronghold-location" class="form-control" maxlength="120" @bind="location" />
+                </div>
+                <div class="col-sm">
+                    <label class="form-label" for="stronghold-method">Acquisition</label>
+                    <select id="stronghold-method" class="form-select" @bind="method" @bind:after="ResetBuildQuote">
+                        <option value="Build">Commission construction</option>
+                        <option value="Renovate">Renovate a ruin</option>
+                        <option value="Awarded">Record an existing or awarded stronghold</option>
+                    </select>
+                </div>
+            </div>
+            <fieldset class="mb-3">
+                <legend class="h6">Stronghold components</legend>
+                <p class="form-text">Select one type or combine distinct types into a castle. Choose the starting level for each.</p>
+                <div class="stronghold-options">
+                    @foreach (var type in Enum.GetValues<StrongholdType>())
+                    {
+                        var isSelected = targets.TryGetValue(type, out var level);
+                        var profile = StrongholdRules.For(type);
+                        <div class="stronghold-option">
+                            <label class="fw-semibold">
+                                <input type="checkbox" id="@($"stronghold-type-{type}")" checked="@isSelected" @onchange="e => SetType(type, e.Value is true)" /> @type
+                            </label>
+                            <p class="small mb-2">@StrongholdRules.Benefit(type, 1)</p>
+                            @if (isSelected)
+                            {
+                                <label class="form-label" for="@($"stronghold-level-{type}")">Starting level</label>
+                                <select class="form-select form-select-sm" id="@($"stronghold-level-{type}")" value="@level" @onchange="e => SetLevel(type, e.Value)">
+                                    @for (var number = 1; number <= StrongholdRules.MaxLevel; number++) { <option value="@number">@number</option> }
+                                </select>
+                            }
+                        </div>
+                    }
+                </div>
+            </fieldset>
+            @if (Targets.Length > 0)
+            {
+                var quote = StrongholdRules.Acquisition(Targets, method);
+                @if (targets.Count > 1 && method != StrongholdAcquisition.Awarded)
+                {
+                    <p class="small mb-2">Castle construction surcharge · +@(targets.Count * 10)% cost and time</p>
+                }
+                @if (method == StrongholdAcquisition.Renovate)
+                {
+                    <p class="small mb-2">Renovation starts at half the new build’s cost and time. Apply any further intact-room discounts in campaign adjustments.</p>
+                }
+                <StrongholdQuote Id="stronghold-build" DefaultCost="quote.Cost" DefaultDays="quote.Days" WalletGold="WalletGold"
+                                 @bind-CostOverride="buildCost" @bind-DayOverride="buildDays" @bind-PersonalPayment="payBuild" />
+                <button type="submit" class="btn btn-primary mt-2"
+                        disabled="@(busy || string.IsNullOrWhiteSpace(name) || !CanFund(buildCost ?? quote.Cost, buildDays ?? quote.Days, payBuild))">
+                    @((buildDays ?? quote.Days) > 0 ? "Start project" : "Record stronghold")
+                </button>
+            }
+        </form>
+    </details>
+    @if (message.Length > 0)
+    {
+        <p class="mt-3 mb-0 @(failed ? "text-danger" : "")" role="@(failed ? "alert" : "status")">@message</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public SavedCharacter Character { get; set; } = default!;
+    [Parameter] public EventCallback<SavedCharacter> OnChange { get; set; }
+
+    private Stronghold[] Strongholds => Character.Sheet.Strongholds ?? [];
+    private decimal WalletGold => Character.Sheet.Equipment.Wallet.Gold;
+    private StrongholdPart[] Targets => targets.OrderBy(pair => pair.Key).Select(pair => new StrongholdPart(pair.Key, pair.Value)).ToArray();
+    private readonly Dictionary<StrongholdType, int> targets = [];
+    private Guid? selectedId;
+    private string name = "", location = "", message = "";
+    private StrongholdAcquisition method;
+    private StrongholdType? upgradeType;
+    private int? buildCost, buildDays, upgradeCost, upgradeDays;
+    private int workedDays = 1;
+    private bool payBuild = true, payUpgrade = true, busy, failed;
+
+    protected override void OnInitialized() => selectedId = Strongholds.FirstOrDefault()?.Id;
+
+    private void SetType(StrongholdType type, bool selected)
+    {
+        if (selected)
+            targets[type] = 1;
+        else
+            targets.Remove(type);
+        ResetBuildQuote();
+    }
+
+    private void SetLevel(StrongholdType type, object? value)
+    {
+        if (int.TryParse(value?.ToString(), out var level) && level is >= 1 and <= StrongholdRules.MaxLevel)
+            targets[type] = level;
+        ResetBuildQuote();
+    }
+
+    private void ResetBuildQuote() => buildCost = buildDays = null;
+    private void ResetUpgradeQuote() => upgradeCost = upgradeDays = null;
+
+    private void ResetUpgrade()
+    {
+        workedDays = 1;
+        upgradeType = null;
+        ResetUpgradeQuote();
+    }
+
+    private bool CanFund(int cost, int days, bool personal) => cost >= 0 && days >= 0 && (!personal || cost <= WalletGold);
+
+    private async Task AcquireAsync()
+    {
+        var parts = Targets;
+        if (busy || parts.Length == 0 || string.IsNullOrWhiteSpace(name))
+            return;
+
+        var quote = StrongholdRules.Acquisition(parts, method);
+        var cost = buildCost ?? quote.Cost;
+        var days = buildDays ?? quote.Days;
+        if (!CanFund(cost, days, payBuild))
+            return;
+
+        var label = method switch
+        {
+            StrongholdAcquisition.Renovate => "Renovation",
+            StrongholdAcquisition.Awarded => "Acquisition",
+            _ => "Construction"
+        };
+        var project = new StrongholdWork(label, parts, cost, days, 0, payBuild);
+        var holding = new Stronghold(Guid.NewGuid(), name.Trim(), location.Trim(),
+            days == 0 ? parts : parts.Select(part => part with { Level = 0 }).ToArray(), [project]);
+        if (await SaveAsync([.. Strongholds, holding], payBuild ? cost : 0, $"{holding.Name} recorded."))
+        {
+            selectedId = holding.Id;
+            name = location = "";
+            targets.Clear();
+            ResetBuildQuote();
+            ResetUpgrade();
+        }
+    }
+
+    private Task UpgradeAsync(Stronghold holding)
+    {
+        if (busy || holding.Active is not null ||
+            holding.Parts.FirstOrDefault(part => part.Type == upgradeType && part.Level < StrongholdRules.MaxLevel) is not { } part)
+            return Task.CompletedTask;
+        var quote = StrongholdRules.Upgrade(part);
+        var cost = upgradeCost ?? quote.Cost;
+        var days = upgradeDays ?? quote.Days;
+        if (!CanFund(cost, days, payUpgrade))
+            return Task.CompletedTask;
+        var project = new StrongholdWork($"{part.Type} to level {part.Level + 1}", [part with { Level = part.Level + 1 }], cost, days, 0, payUpgrade);
+        var updated = holding with
+        {
+            Parts = days == 0 ? StrongholdRules.Complete(holding.Parts, project.Targets) : holding.Parts,
+            Projects = [.. holding.Projects, project]
+        };
+        return SaveAsync(Replace(updated), payUpgrade ? cost : 0, $"{project.Name} recorded.");
+    }
+
+    private async Task LogDaysAsync(Stronghold holding)
+    {
+        var updated = StrongholdRules.Advance(holding, workedDays);
+        if (updated != holding && await SaveAsync(Replace(updated), 0, updated.Active is null ? "Project complete." : "Downtime logged."))
+            workedDays = 1;
+    }
+
+    private Stronghold[] Replace(Stronghold updated) =>
+        Strongholds.Select(holding => holding.Id == updated.Id ? updated : holding).ToArray();
+
+    private async Task<bool> SaveAsync(Stronghold[] holdings, int debit, string success)
+    {
+        if (busy)
+            return false;
+        busy = true;
+        try
+        {
+            var equipment = Character.Sheet.Equipment;
+            if (debit > 0)
+                equipment = equipment.WithWallet(equipment.Wallet.Adjust(CoinDenomination.GP, -debit));
+            await OnChange.InvokeAsync(Character with
+            {
+                SavedAt = DateTimeOffset.UtcNow,
+                Sheet = Character.Sheet with { Strongholds = holdings, Equipment = equipment }
+            });
+            failed = false;
+            message = success;
+            return true;
+        }
+        catch (JSException)
+        {
+            failed = true;
+            message = "Couldn’t save this project. Review the current stronghold and gold balance before trying again.";
+            return false;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

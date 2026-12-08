@@ -1,0 +1,36 @@
+D&D Character Sheet | Portable Windows alpha
+
+1. Extract the entire ZIP, or copy the already extracted folder as a unit.
+2. Keep Start Character Sheet.exe and the app folder together.
+3. Double-click Start Character Sheet.exe. The app opens in your default browser.
+4. Keep the launcher window open while playing. On the laptop, use Settings > Shut down app when everyone has finished.
+
+The launcher uses the Windows .NET Framework 4.x included on standard
+Windows 10 and 11 installations. Use a modern browser. The app runs locally
+and needs no Codex, .NET SDK, or Internet connection.
+
+Wi-Fi mode
+Close the normal launcher, then double-click Start Wi-Fi Mode.cmd on your
+laptop. Devices on the same Wi-Fi can open the laptop's address shown in the
+launcher in Safari or another browser, for example http://192.168.4.21:5217/.
+If Windows Firewall asks, allow the launcher on Private networks. Keep the
+firewall enabled. Wi-Fi mode serves the app while the launcher is open.
+
+Characters and parties
+The launcher stores a shared repository in the Windows user profile at
+%LOCALAPPDATA%\DnD Character Sheet\repository.json. Use My Characters on
+any connected device to open the shared characters. Everyone who can reach
+the launcher can view and edit them, so use Wi-Fi mode on a trusted network.
+
+For existing saves, on the laptop open http://127.0.0.1:5217/ in the same
+browser profile, then click Copy browser saves to laptop repository on
+My Characters. Backups can also be imported through Backup and restore.
+
+Set Campaign party on a character sheet to select that campaign's loot.
+Unassigned characters use Default party, which retains the old group loot.
+Changing a party changes the inventory shown without moving the loot.
+
+Keep the same Windows user account when updating. Use My Characters >
+Backup and restore to keep another copy of the repository or move it to a
+different computer.
+

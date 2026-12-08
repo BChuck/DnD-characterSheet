@@ -1,0 +1,32 @@
+.stronghold-page {
+    background: #fffcf6;
+    color: #27231e;
+    border: 1px solid #d8ccba;
+    border-top: 4px solid #78312a;
+    border-radius: 0.5rem;
+    padding: clamp(0.85rem, 2.2vw, 1.8rem);
+}
+
+h2, h3, h4, .stronghold-card > summary {
+    color: #78312a;
+    font-family: Georgia, serif;
+}
+
+.stronghold-card {
+    border: 1px solid #d8ccba;
+    border-radius: 0.5rem;
+    padding: clamp(0.75rem, 2vw, 1.25rem);
+}
+
+.stronghold-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: 0.6rem;
+}
+
+.stronghold-option {
+    background: #f3e8d8;
+    border: 1px solid #d8ccba;
+    border-radius: 0.4rem;
+    padding: 0.65rem;
+}
