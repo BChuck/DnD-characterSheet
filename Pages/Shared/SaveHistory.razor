@@ -1,0 +1,92 @@
+@inject CharacterStore Store
+@inject IJSRuntime JS
+
+<div class="mb-3">
+    @if (Character is not null)
+    {
+        <button class="btn btn-outline-secondary" disabled="@(Disabled || working || entries.Length == 0 || entries[0].Locked)"
+                @onclick="() => Restore(entries[0])">Undo last action</button>
+    }
+    <button class="btn btn-outline-secondary" disabled="@working" aria-expanded="@(expanded ? "true" : "false")"
+            @onclick="Toggle">@(Character is null ? "Deleted characters" : "Version history")</button>
+    @if (expanded)
+    {
+        <section class="sheet-card mt-2">
+            <h2 class="h5">@(Character is null ? "Recover a deleted character" : "Automatic backups")</h2>
+            @if (Character is not null)
+            {
+                <p>Restore the state just before a change. Up to 20 previous versions are kept, fewer for large characters. Party changes can limit how far back you can restore.</p>
+            }
+            @if (entries.Length == 0) { <p>No previous saves available.</p> }
+            @foreach (var entry in entries)
+            {
+                <div class="d-flex flex-wrap justify-content-between gap-2 border-top py-2">
+                    <div>
+                        <strong>@entry.Name · Level @entry.Level</strong>
+                        <div>@entry.At.ToLocalTime().ToString("g") · @entry.Label</div>
+                        @if (entry.Locked) { <small>Protected by a party change</small> }
+                        else if (entry.Linked) { <small>Also reverses the linked party inventory change</small> }
+                    </div>
+                    <button class="btn btn-outline-secondary" disabled="@(working || Disabled || entry.Locked)"
+                            @onclick="() => Restore(entry)">Restore</button>
+                </div>
+            }
+        </section>
+    }
+    @if (message.Length > 0) { <p role="status">@message</p> }
+</div>
+
+@code {
+    [Parameter] public SavedCharacter? Character { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public EventCallback Restored { get; set; }
+    private CharacterStore.Revision[] entries = [];
+    private string message = "";
+    private bool working, expanded;
+    private DateTimeOffset? loaded;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Character is not null && loaded != Character.SavedAt) await Read();
+    }
+
+    private async Task Read()
+    {
+        var stamp = Character?.SavedAt;
+        try
+        {
+            var result = await Store.HistoryAsync(Character?.Id);
+            if (Character?.SavedAt != stamp) return;
+            entries = result;
+            loaded = stamp;
+        }
+        catch (JSException) { entries = []; message = "History unavailable. Try again when connected."; }
+    }
+
+    private async Task Toggle()
+    {
+        expanded = !expanded;
+        message = "";
+        if (expanded) await Read();
+    }
+
+    private async Task Restore(CharacterStore.Revision entry)
+    {
+        if (working || Disabled || entry.Locked) return;
+        var head = Character is null ? entry.Id : entries[0].Id;
+        var prompt = Character is null ? $"Recover {entry.Name}?" :
+            $"Restore {entry.Name} to just before “{entry.Label}”? Later character changes will be rolled back." +
+            (entry.Linked ? " This also reverses the associated party inventory change." : "");
+        if (!await JS.InvokeAsync<bool>("confirm", prompt)) return;
+        working = true;
+        try
+        {
+            await Store.RestoreVersionAsync(entry, head);
+            await Restored.InvokeAsync();
+            await Read();
+            message = $"Restored {entry.Name}.";
+        }
+        catch (JSException e) { message = e.Message.Split('\n')[0]; await Read(); }
+        finally { working = false; }
+    }
+}

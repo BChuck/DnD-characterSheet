@@ -1,0 +1,54 @@
+@inject IJSRuntime JS
+
+<section class="sheet-card mb-4" aria-label="Display preferences">
+    <h2 class="h5">Display</h2>
+    <p>These preferences apply to this browser for every character.</p>
+    <div class="d-flex flex-wrap gap-3">
+        <label>Theme
+            <select class="form-select" @bind="Theme" @bind:after="Apply">
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+            </select>
+        </label>
+        <label>Text size
+            <select class="form-select" @bind="settings.Size" @bind:after="Apply">
+                @foreach (var size in new[] {90,100,110,125,150})
+                {
+                    <option value="@size">@size%</option>
+                }
+            </select>
+        </label>
+        <label>Spacing
+            <select class="form-select" @bind="Density" @bind:after="Apply">
+                <option value="comfortable">Comfortable</option>
+                <option value="compact">Compact</option>
+            </select>
+        </label>
+    </div>
+    @if (temporary) { <p role="status">Browser storage unavailable. Changes will last until reload.</p> }
+</section>
+
+@code {
+    public sealed class Preferences
+    {
+        public bool Dark { get; set; }
+        public bool Compact { get; set; }
+        public int Size { get; set; } = 100;
+    }
+    private Preferences settings = new();
+    private string Theme
+    {
+        get => settings.Dark ? "dark" : "light";
+        set => settings.Dark = value == "dark";
+    }
+    private string Density
+    {
+        get => settings.Compact ? "compact" : "comfortable";
+        set => settings.Compact = value == "compact";
+    }
+    private bool temporary;
+    protected override async Task OnInitializedAsync() =>
+        settings = await JS.InvokeAsync<Preferences>("sheetDisplay.get");
+    private async Task Apply() =>
+        temporary = !await JS.InvokeAsync<bool>("sheetDisplay.set", settings);
+}

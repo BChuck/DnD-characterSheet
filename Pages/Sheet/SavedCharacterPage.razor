@@ -3,6 +3,7 @@
 
 <PageTitle>Character Sheet</PageTitle>
 <h1>Character Sheet</h1>
+<LiveUpdates OnRefresh="SyncParty" Paused="@(saving || loading)" />
 <a href="characters" class="d-inline-block mb-3">Back to My Characters</a>
 
 @if (loading)
@@ -19,6 +20,7 @@ else if (character is { } saved)
     <div class="saved-character">
         <a class="btn btn-outline-secondary mb-3" target="_blank" rel="noopener"
            href="@($"characters/{saved.Id}/print")">Export to PDF</a>
+        <SaveHistory @key="saved.Id" Character="saved" Disabled="@(saving || notesDirty)" Restored="ReloadRestored" />
         <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
             <label>
                 Campaign party
@@ -35,6 +37,7 @@ else if (character is { } saved)
         {
             <p class="small text-body-secondary mb-3"><strong>Other party members</strong> · @string.Join(", ", memberNames)</p>
         }
+        <PartyDashboard InitialMembers="partyCharacters" @key="(saved.Id, saved.Sheet.Party)" Character="saved" OnChange="SavePlay" />
         @if (showNewParty)
         {
             <form class="d-flex flex-wrap align-items-end gap-2 mb-3" @onsubmit="CreateParty" @onsubmit:preventDefault>

@@ -12,6 +12,9 @@ public partial class PlayControls
 
     [Parameter] public EventCallback OnPrepareAfterRest { get; set; }
 
+    [Parameter] public bool Focused { get; set; }
+    [Parameter] public RenderFragment? CombatSaves { get; set; }
+
     private bool showLevel, Busy;
     private string status = "";
 
@@ -76,7 +79,14 @@ public partial class PlayControls
                 state = state with { HitPoints = PlayRules.MaxHp(effective, state) };
             else if (!ReferenceEquals(state.Effects, State.Effects))
                 state = HitPointEffects.Reconcile(State, state, effective);
-            await OnChange.InvokeAsync(next with { Play = state });
+            // Each successful play transaction saves its own log entry with the new state.
+            var entry = new PlayEvent(next.SavedAt, message,
+                TransformationRules.CurrentHp(state) - TransformationRules.CurrentHp(State));
+            await OnChange.InvokeAsync(next with
+            {
+                Play = state,
+                RecentActivity = [entry, .. (Character.RecentActivity ?? []).Take(59)]
+            });
             status = message;
             return true;
         }

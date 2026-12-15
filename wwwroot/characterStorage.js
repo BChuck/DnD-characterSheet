@@ -1,9 +1,14 @@
+import { snapshotChanges, summaries, restoreVersion } from "./characterHistory.js";
+
 let storage = window.localStorage;
 const endpoint = new URL("__repository", document.baseURI);
 let mode;
 
-async function repository() {
-    const response = await fetch(endpoint, { cache: "no-store" });
+async function repository(revisionHint) {
+    const headers = revisionHint ? { "If-None-Match": revisionHint } : {};
+    const response = await fetch(endpoint, { cache: "no-store", headers, signal: AbortSignal.timeout(10000) });
+    if (response.status === 304 && revisionHint) return null;
+    if ([502, 503, 504].includes(response.status)) throw new TypeError("Host temporarily unavailable.");
     const revision = response.headers.get("ETag");
     if (!revision || !response.headers.get("Content-Type")?.startsWith("application/json")) {
         if (mode === true || (response.status !== 404 && !response.ok))
@@ -22,56 +27,166 @@ function renderStatus() {
     if (typeof document === "undefined") return;
     const connection = mode === false ? "Local browser" :
         connected === false ? "Disconnected" : connected ? "Connected" : "Checking…";
-    const action = pending ? "Saving…" : lastWrite;
+    const action = conflict ? "Sync conflict" : hasDraft() ? "Pending sync" : pending ? "Saving…" : lastWrite;
+    for (const bar of document.querySelectorAll("sync-recovery")) {
+        bar.hidden = !hasDraft();
+        bar.querySelector("span").textContent = conflict
+            ? "Another device changed this save. Your pending changes are kept on this device. Download them before choosing the host version."
+            : "Changes saved on this device. Retrying automatically when connected. Keep this browser’s data until synced.";
+    }
     for (const badge of document.querySelectorAll("save-status")) {
         badge.textContent = [connection, action].filter(Boolean).join(" · ");
-        badge.dataset.state = (mode !== false && connected === false) || lastWrite === "Save failed" ? "error" :
+        badge.dataset.state = conflict || (mode !== false && connected === false) || lastWrite === "Save failed" ? "error" :
             pending ? "pending" : connected ? "ready" : "";
     }
 }
 
-async function checkConnection() {
-    if (typeof document === "undefined" || document.hidden || mode === false || pending) return;
-    try {
-        if (mode === true) {
-            // A sleeping tablet can lose its host. Probe the launcher without fetching every save.
-            const response = await fetch(new URL("__portable", document.baseURI),
-                { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(8000) });
-            connected = response.ok;
-        } else {
-            mode = (await repository()) !== null;
-            connected = mode;
+// Serialize requests within this browser. The host also checks its revision on every PUT.
+let tail = Promise.resolve();
+function serialized(task) {
+    const invoke = () => navigator.locks
+        ? navigator.locks.request("dnd-character-sheet:inventory", task)
+        : task();
+    const result = tail.then(invoke, invoke);
+    tail = result.catch(() => {});
+    return result;
+}
+
+const draftKey = "sheet-recovery-v1";
+let cache;
+let conflict = false;
+let lastPoll;
+let dirty = false;
+const watchers = new Map();
+export function watch(id, callback) { watchers.set(id, callback); }
+export function unwatch(id) { watchers.delete(id); }
+
+async function notifyViews() {
+    if (!dirty || pending || document.hidden) return;
+    dirty = false;
+    for (const watcher of [...watchers.values()]) {
+        try { if (!await watcher.invokeMethodAsync("RefreshRepository")) dirty = true; }
+        catch { dirty = true; }
+    }
+}
+
+function hasDraft() { return !!localStorage.getItem(draftKey); }
+function difference(left, right) {
+    return [...new Set([...Object.keys(left), ...Object.keys(right)])].filter(k => left[k] !== right[k]);
+}
+function remember(before, after) {
+    const prior = JSON.parse(localStorage.getItem(draftKey) || "{}");
+    for (const key of difference(before, after)) {
+        const original = prior[key] ? prior[key].before : before[key] ?? null;
+        prior[key] = { before: original, after: after[key] ?? null };
+    }
+    localStorage.setItem(draftKey, JSON.stringify(prior));
+    cache = { records: after };
+    connected = false;
+}
+
+async function put(snapshot, records) {
+    const response = await fetch(endpoint, {
+        method: "PUT", signal: AbortSignal.timeout(12000),
+        headers: { "Content-Type": "application/json", "X-DnD-Repository": "1", "If-Match": snapshot.revision },
+        body: JSON.stringify(records)
+    });
+    if ([502, 503, 504].includes(response.status)) throw new TypeError("Host temporarily unavailable.");
+    if (response.status === 412) return false;
+    if (!response.ok) throw new Error("Could not save the shared repository.");
+    return true;
+}
+
+// Replay only when all touched records still match. A lost PUT response may mean
+// the host already saved the transaction, so treat an exact match as success.
+async function recover(snapshot) {
+    const raw = localStorage.getItem(draftKey);
+    if (!raw) { conflict = false; return snapshot; }
+    const draft = Object.entries(JSON.parse(raw));
+    const matches = field => draft.every(([key, value]) => (snapshot.records[key] ?? null) === value[field]);
+    if (!matches("after")) {
+        if (!matches("before")) { conflict = true; return snapshot; }
+        const merged = { ...snapshot.records };
+        for (const [key, value] of draft) {
+            if (value.after === null) delete merged[key];
+            else merged[key] = value.after;
         }
+        if (!await put(snapshot, merged)) throw new Error("Host changed, retrying.");
+        snapshot = { records: merged };
+    }
+    if (localStorage.getItem(draftKey) === raw) localStorage.removeItem(draftKey);
+    conflict = false;
+    dirty = true;
+    lastWrite = "Saved";
+    return snapshot;
+}
+
+async function checkConnection() {
+    if (document.hidden || pending) return;
+    try {
+        if (mode !== false) await serialized(async () => {
+            const latest = await repository(hasDraft() ? undefined : lastPoll);
+            if (latest) {
+                if (lastPoll && latest.revision !== lastPoll) dirty = true;
+                mode = true;
+                lastPoll = latest.revision;
+                cache = await recover(latest);
+            } else if (!lastPoll && !hasDraft()) mode = false;
+            connected = true;
+        });
     } catch { connected = false; }
     renderStatus();
+    await notifyViews();
 }
 
 if (typeof customElements !== "undefined" && !customElements.get("save-status")) {
     customElements.define("save-status", class extends HTMLElement {
         connectedCallback() { renderStatus(); }
     });
+    customElements.define("sync-recovery", class extends HTMLElement {
+        connectedCallback() {
+            this.innerHTML = '<span></span> <button class="btn btn-sm btn-outline-secondary">Retry</button> <button class="btn btn-sm btn-outline-secondary">Download pending changes</button> <button class="btn btn-sm btn-outline-danger">Use host version</button>';
+            const [retry, download, discard] = this.querySelectorAll("button");
+            retry.onclick = checkConnection;
+            download.onclick = () => {
+                const patch = JSON.parse(localStorage.getItem(draftKey) || "{}");
+                const records = {};
+                for (const [key, value] of Object.entries(patch))
+                    if (!key.startsWith("dnd-character-sheet:history:") && (value.after ?? value.before))
+                        records[key] = JSON.parse(value.after ?? value.before);
+                downloadBackupFile("pending-recovery.json", records);
+            };
+            discard.onclick = async () => {
+                if (!confirm("Discard pending changes on this device and reload the host version?")) return;
+                try {
+                    await serialized(async () => {
+                        if (!await repository()) throw new Error();
+                        localStorage.removeItem(draftKey);
+                    });
+                    location.reload();
+                } catch { alert("Host unavailable. Your pending changes are still here."); }
+            };
+            renderStatus();
+        }
+    });
     document.addEventListener("visibilitychange", checkConnection);
     window.addEventListener("online", checkConnection);
     window.addEventListener("offline", checkConnection);
-    setInterval(checkConnection, 60000);
+    window.addEventListener("storage", event => {
+        if (event.key === draftKey || event.key?.startsWith("dnd-character-sheet:")) dirty = true;
+    });
+    setInterval(checkConnection, 6000);
     checkConnection();
-}
-
-function checkAfterFailure() {
-    // Let the pending count settle before distinguishing a write rejection from a lost host.
-    setTimeout(checkConnection, 0);
 }
 
 async function run(operation, args, writes) {
     if (writes) { pending++; renderStatus(); }
     try {
-        const result = await transact(operation, args, writes);
-        connected = mode;
+        const result = await serialized(() => transact(operation, args, writes));
         if (writes) lastWrite = result === null || result === false ? "Save failed" : "Saved";
         return result;
     } catch (error) {
         if (writes) lastWrite = "Save failed";
-        if (mode !== false) void checkAfterFailure();
         throw error;
     } finally {
         if (writes) pending--;
@@ -79,40 +194,88 @@ async function run(operation, args, writes) {
     }
 }
 
-async function transact(operation, args, writes) {
-    let snapshot = mode === false ? null : await repository();
-    mode = snapshot !== null;
-    if (!snapshot) {
-        const invoke = () => operation(...args);
-        return writes && navigator.locks
-            ? navigator.locks.request("dnd-character-sheet:inventory", invoke)
-            : invoke();
+function localCommit(before, after) {
+    const changed = difference(before, after);
+    const applied = [];
+    try {
+        for (const key of changed) {
+            if (after[key] === undefined) localStorage.removeItem(key);
+            else localStorage.setItem(key, after[key]);
+            applied.push(key);
+        }
+    } catch (error) {
+        for (const key of applied.reverse()) {
+            if (before[key] === undefined) localStorage.removeItem(key);
+            else localStorage.setItem(key, before[key]);
+        }
+        throw error;
     }
+}
 
+async function transact(operation, args, writes) {
     for (let attempt = 0; attempt < 4; attempt++) {
-        const entries = new Map(Object.entries(snapshot.records));
-        const previous = storage;
-        storage = {
-            keys: () => entries.keys(),
-            getItem: key => entries.get(key) ?? null,
-            setItem: (key, value) => entries.set(key, String(value)),
-            removeItem: key => entries.delete(key)
-        };
+        let snapshot;
+        if (mode !== false) {
+            try {
+                snapshot = await repository(cache?.revision);
+                if (!snapshot && cache?.revision) snapshot = cache;
+                if (!snapshot && hasDraft()) throw new Error("Pending shared save.");
+                mode = !!snapshot;
+                if (snapshot) {
+                    connected = true;
+                    lastPoll ??= snapshot.revision;
+                    cache = snapshot = await recover(snapshot);
+                }
+            } catch (error) {
+                connected = false;
+                if (!cache || mode !== true || !(error instanceof TypeError || error.name === "TimeoutError")) throw error;
+                snapshot = cache;
+            }
+        }
+        if (conflict && writes) throw new Error("Resolve the pending save conflict first.");
+        const before = snapshot?.records ?? Object.fromEntries(Object.entries(localStorage)
+            .filter(([key]) => key.startsWith("dnd-character-sheet:")));
+        const after = { ...before };
         let result;
-        try { result = operation(...args); }
-        finally { storage = previous; }
-        if (!writes || JSON.stringify(snapshot.records) === JSON.stringify(Object.fromEntries(entries))) return result;
-        const response = await fetch(endpoint, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json", "X-DnD-Repository": "1", "If-Match": snapshot.revision },
-            body: JSON.stringify(Object.fromEntries(entries))
-        });
-        if (response.ok) return result;
-        if (response.status !== 412) throw new Error("Could not save the shared repository.");
-        snapshot = await repository();
+        if (operation === restoreVersion && snapshot && !connected)
+            throw new Error("Reconnect before restoring a version.");
+        if (operation === restoreVersion || operation === summaries) result = await operation(after, ...args);
+        else {
+            const previous = storage;
+            storage = {
+                keys: () => Object.keys(after),
+                getItem: key => after[key] ?? null,
+                setItem: (key, value) => after[key] = String(value),
+                removeItem: key => delete after[key]
+            };
+            try { result = operation(...args); }
+            finally { storage = previous; }
+        }
+        if (!writes || !difference(before, after).length) return result;
+        await snapshotChanges(before, after, operation.name);
+        if (!snapshot) {
+            localCommit(before, after);
+            return result;
+        }
+        if (!connected) { remember(before, after); return result; }
+        try {
+            if (!await put(snapshot, after)) {
+                cache = undefined;
+                continue;
+            }
+            cache = { records: after };
+            return result;
+        } catch (error) {
+            if (!(error instanceof TypeError || error.name === "TimeoutError")) throw error;
+            remember(before, after);
+            return result;
+        }
     }
     throw new Error("The shared repository is busy. Try again.");
 }
+
+export const historyList = key => run(summaries, [key], false);
+export const restoreCharacter = (...args) => run(restoreVersion, args, true);
 
 function storageKeys() {
     return storage === window.localStorage ? Object.keys(storage) : storage.keys();
@@ -354,7 +517,7 @@ function restoreBackupLocal(records) {
 }
 
 export async function localSaveCount() {
-    if (location.hostname !== "127.0.0.1" || !(await repository())) return 0;
+    if (location.hostname !== "127.0.0.1" || mode !== true) return 0;
     return browserRecords().length;
 }
 

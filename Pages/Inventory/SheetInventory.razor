@@ -70,7 +70,7 @@ else if (CharacterStats.VersatileDie(Sheet, Gear.Left) is { } leftDie && !Gear.T
             <tbody>
                 @foreach (var attack in attacks)
                 {
-                    <tr><th scope="row">@attack.Name</th><td><details><summary>@attack.AttackRoll</summary><small>@attack.Breakdown</small></details></td><td>@attack.Damage</td></tr>
+                    <tr><th scope="row">@attack.Name</th><td><RollButton Label="@(attack.Name + " attack")" Text="@attack.AttackRoll" Roll="SheetRoll.Check(attack.Bonus, attack.RollNote, effects: Character.Play)" /><details><summary>Math</summary><small>@attack.Breakdown</small></details></td><td><RollButton Label="@(attack.Name + " damage")" Text="@attack.Damage" Roll="SheetRoll.Weapon(attack)" /></td></tr>
                 }
             </tbody>
         </table>
@@ -133,7 +133,8 @@ else if (!ItemSpellRules.Sources(Character).Any(source => source.Held && source.
     <CoinControls Id="personal-coins" Label="Personal coin balances" Coins="Sheet.Equipment.Wallet" Busy="busy"
                   OnChange="SaveCoins" Transfer="DepositCoins" TransferLabel="Move to group"
                   Destination="@(string.IsNullOrWhiteSpace(Sheet.Party) ? CharacterStore.DefaultPartyLabel : Sheet.Party)" />
-    @if (Items is { Length: > 0 } items)
+    <InventoryFilter Personal="true" @bind-Query="inventorySearch" @bind-Category="inventoryCategory" />
+    @if (Items.Where(g => MatchesFilter(g.Key)).ToArray() is { Length: > 0 } items)
     {
         var firstColumn = (items.Length + 1) / 2;
         <div class="gear-columns">
@@ -226,7 +227,7 @@ else if (!ItemSpellRules.Sources(Character).Any(source => source.Held && source.
     }
     else
     {
-        <p class="text-body-secondary">Your inventory is empty.</p>
+        <p class="text-body-secondary">@(Items.Length == 0 ? "Your inventory is empty." : "No matching items.")</p>
     }
 </div>
 @if (sellItem is { } sale)

@@ -17,11 +17,18 @@ public partial class PlayControls
             Effects = State.Effects.Where(effect => effect.Name is not ("Order's Wrath" or "Protective Bond transfer" or "Flash Fight" or RaceSpellRules.RavenQueen)).ToArray() }, State.InCombat ? "Combat ended." : "Combat started. Your first turn is active.");
     }
 
-    private Task StartTurn() => Commit(State with { TurnActive = true, Round = State.Round + 1,
-        Uses = State.Uses.Where(entry => entry.Key != SupplementalClericDomains.Keeper).ToDictionary(),
-        Effects = State.Effects.Where(effect => effect.Name is not ("Order's Wrath" or "Flash Fight" or RaceSpellRules.RavenQueen)).ToArray(),
-        ActionUsed = false, BonusUsed = false, AttacksRemaining = 0, BonusSpellCast = false, OtherLeveledSpellCast = false,
-        AttackCantripUsed = false, HasteActionUsed = false, AttacksMade = 0, DivineStrikeUsed = false }, "Your turn started.");
+    private Task StartTurn()
+    {
+        openMenu = null;
+        return Commit(State with
+        {
+            TurnActive = true, Round = State.Round + 1,
+            Uses = State.Uses.Where(entry => entry.Key != SupplementalClericDomains.Keeper).ToDictionary(),
+            Effects = State.Effects.Where(effect => effect.Name is not ("Order's Wrath" or "Flash Fight" or RaceSpellRules.RavenQueen)).ToArray(),
+            ActionUsed = false, BonusUsed = false, AttacksRemaining = 0, BonusSpellCast = false, OtherLeveledSpellCast = false,
+            AttackCantripUsed = false, HasteActionUsed = false, AttacksMade = 0, DivineStrikeUsed = false
+        }, "Your turn started.");
+    }
 
     private Task EndTurn(bool rollSanctuary = false)
     {

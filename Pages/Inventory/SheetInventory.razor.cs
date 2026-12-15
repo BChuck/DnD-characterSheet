@@ -17,6 +17,12 @@ public partial class SheetInventory
 
     private CharacterReviewData Sheet => Character.Sheet;
     private GearState Gear => GearState.From(Character);
+    private string inventorySearch = "", inventoryCategory = "";
+    private bool MatchesFilter(string name) =>
+        name.Contains(inventorySearch.Trim(), StringComparison.OrdinalIgnoreCase) &&
+        (inventoryCategory == "" || InventoryFilter.Matches(inventoryCategory, name, Item(name), IsConsumable(name),
+            RequiresAttunement(name), Equipped(name).Length > 0, Gear.Attuned.Contains(name)));
+
     private IGrouping<string, string>[] Items => Sheet.Equipment.Items.GroupBy(item => item).OrderBy(group => group.Key).ToArray();
     private string? openItem, dismissedItem, selectedInfo, sellItem, discardItem;
     private ElementReference inventoryList;

@@ -1,0 +1,51 @@
+<div class="d-flex gap-2 flex-wrap mb-2">
+    <input class="form-control" style="flex: 2 1 11rem; min-width: 0" type="search" aria-label="Search inventory"
+           placeholder="Search inventory" value="@Query" @oninput="e => QueryChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" />
+    <select class="form-select" style="flex: 1 1 10rem; min-width: 0" aria-label="Filter inventory" value="@Category"
+            @onchange="e => CategoryChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)">
+        <option value="">All items</option>
+        @if (Personal)
+        {
+            <option>Equipped</option>
+            <option>Attuned</option>
+        }
+        <option>Consumable</option>
+        <option>Magical</option>
+        <option>Miscellaneous</option>
+    </select>
+    @if (Query.Length > 0 || Category.Length > 0)
+    {
+        <button class="btn btn-outline-secondary" type="button" @onclick="Clear">Clear filters</button>
+    }
+</div>
+
+@code {
+    [Parameter] public bool Personal { get; set; }
+    [Parameter] public string Query { get; set; } = "";
+    [Parameter] public string Category { get; set; } = "";
+    [Parameter] public EventCallback<string> QueryChanged { get; set; }
+    [Parameter] public EventCallback<string> CategoryChanged { get; set; }
+
+    private async Task Clear()
+    {
+        await QueryChanged.InvokeAsync("");
+        await CategoryChanged.InvokeAsync("");
+    }
+
+    internal static bool Matches(string category, string name, ItemDefinition? item, bool consumable,
+        bool requiresAttunement, bool equipped = false, bool attuned = false)
+    {
+        if (category == "") return true;
+        var magical = attuned || requiresAttunement || item?.Kind == ItemKind.MagicItem ||
+            item?.Effects is not null || item?.Activation is not null || item?.Curse is not null ||
+            StoreCatalog.FindMagicItem(name)?.IsMagic == true;
+        return category switch
+        {
+            "Equipped" => equipped,
+            "Attuned" => attuned,
+            "Consumable" => consumable,
+            "Magical" => magical,
+            _ => !equipped && !consumable && !magical
+        };
+    }
+}

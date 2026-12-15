@@ -72,3 +72,21 @@ The checks load the embedded catalogs, exercise condition and AC examples, scan 
 
 For UI changes, try a narrow phone, tablet and laptop width. Open a character, check the changed control, reload, and verify that the expected state survived. For portable builds, also test a second device against a disposable repository. Keep personal saves and source PDFs out of the published app.
 
+## Saves, history and synchronization
+
+Run `node tools/StorageChecks.mjs` with a recent Node.js to exercise the storage
+module using an in-memory host and local storage. No player saves are required.
+
+The browser stages a complete transaction before committing it. History records
+use the separate `dnd-character-sheet:history:` prefix and store pre-change
+snapshots (up to 20 entries, targeting 500,000 serialized characters per sheet).
+Character-only exports omit the history. The Windows host also rotates the
+previous complete repository file on write. Manual off-device backups remain
+important because these files share the same disk.
+
+Open, visible pages check the repository revision every six seconds and when
+the page wakes up. The host checks If-Match on writes. A pending patch lives in
+the browser for this origin and replays only when every affected record still
+matches its original state. This supports interrupted sessions after the app
+loads. It does not provide offline startup or automatic conflict merging.
+Unsaved text in an editor is only protected once its Save action runs.

@@ -2,8 +2,8 @@
     width: min(40rem, calc(100% - 1.5rem));
     max-height: calc(100dvh - 1.5rem);
     padding: 0;
-    color: #27231e;
-    background: #fffcf6;
+    color: var(--ui-ink, #27231e);
+    background: var(--ui-surface, #fffcf6);
     border: 1px solid #b08e73;
     border-top: 4px solid #78312a;
     border-radius: 0.6rem;
@@ -13,13 +13,13 @@
 .level-celebration::backdrop { background: #27231e99; }
 
 .level-celebration header {
-    background: #f3e8d8;
+    background: var(--ui-raised, #f3e8d8);
     border-bottom: 1px solid #d8ccba;
     padding: 1rem 1.25rem;
 }
 
 .level-celebration h2 {
-    color: #78312a;
+    color: var(--ui-accent, #78312a);
     font: 700 clamp(1.5rem, 5vw, 2.15rem)/1.15 Georgia, serif;
     margin: 0;
 }

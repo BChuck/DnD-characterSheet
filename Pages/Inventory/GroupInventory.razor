@@ -1,4 +1,5 @@
 @inject CharacterStore CharacterStore
+<LiveUpdates OnRefresh="ReloadGroup" Paused="@busy" />
 
 <section class="group-inventory" aria-label="Group inventory">
     <h2>Group Items</h2>
@@ -10,14 +11,20 @@
                       OnChange="UpdateCoinsAsync" Transfer="@(WithdrawCoins is null ? null : MoveCoinsAsync)"
                       TransferLabel="Move to personal" Destination="@CharacterName" />
         <h3 class="h5 mt-4">Group inventory</h3>
+        <InventoryFilter @bind-Query="inventorySearch" @bind-Category="inventoryCategory" />
+        var visibleItems = group.Items.Where(MatchesFilter).ToArray();
         @if (group.Items.Length == 0)
         {
             <p>The group inventory is empty.</p>
         }
+        else if (visibleItems.Length == 0)
+        {
+            <p>No matching items.</p>
+        }
         else
         {
             <ul class="list-group mb-3">
-                @foreach (var item in group.Items.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
+                @foreach (var item in visibleItems.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
                 {
                     <li class="list-group-item" @key="item.Name">
                         <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
@@ -105,6 +112,17 @@
     [Parameter] public string? Party { get; set; }
     [Parameter] public bool Advanced { get; set; }
 
+    private string inventorySearch = "", inventoryCategory = "";
+    private bool MatchesFilter(GroupItem item)
+    {
+        if (!item.Name.Contains(inventorySearch.Trim(), StringComparison.OrdinalIgnoreCase)) return false;
+        if (inventoryCategory == "") return true;
+        var definition = DefinitionWithFlags(item);
+        return InventoryFilter.Matches(inventoryCategory, item.Name, definition,
+            definition.Consumable || GearRules.UsuallyConsumable(item.Name),
+            definition.Attunement || GearRules.UsuallyAttunable(item.Name));
+    }
+
     private GroupItem? FindGroupItem(string name) =>
         inventory?.Items.FirstOrDefault(item => item.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
@@ -142,6 +160,17 @@
     private bool busy, failed;
 
     protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task ReloadGroup()
+    {
+        var prior = snapshot;
+        var (next, revision) = await CharacterStore.LoadGroupInventoryAsync(Party);
+        if (busy || prior != snapshot || prior == revision) return;
+        (inventory, snapshot) = (next, revision);
+        removing = null;
+        failed = false;
+        message = "Group inventory updated.";
+    }
 
     private async Task LoadAsync()
     {

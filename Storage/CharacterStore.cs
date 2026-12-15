@@ -8,6 +8,14 @@ internal sealed class CharacterStore(IJSRuntime js) : IAsyncDisposable
 {
     internal const int SchemaVersion = 1;
     private const string GroupInventoryKey = "dnd-character-sheet:group-inventory";
+    internal sealed record Revision(string Key, string Id, DateTimeOffset At, string Name, int Level, string Label, bool Linked, bool Locked);
+
+    internal async Task<Revision[]> HistoryAsync(Guid? id) =>
+        await (await ModuleAsync()).InvokeAsync<Revision[]>("historyList", id is Guid guid ? Key(guid) : (object?)null);
+
+    internal async Task RestoreVersionAsync(Revision entry, string head) =>
+        await (await ModuleAsync()).InvokeVoidAsync("restoreCharacter", entry.Key, entry.Id, head);
+
     private const string KeyPrefix = "dnd-character-sheet:character:";
     private const string CustomSpellPrefix = "dnd-character-sheet:custom-spell:";
     private Task<IJSObjectReference>? module;

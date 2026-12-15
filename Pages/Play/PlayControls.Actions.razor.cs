@@ -17,6 +17,7 @@ public partial class PlayControls
 
     private void ToggleMenu(string timing)
     {
+        if (Focused) CloseHpAction();
         openMenu = openMenu == timing ? null : timing;
         SelectCategory("");
     }

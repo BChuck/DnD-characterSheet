@@ -1,0 +1,82 @@
+@inject CharacterStore Store
+
+<details class="sheet-card mb-3">
+    <summary>Party dashboard · @(Character.Sheet.Party ?? CharacterStore.DefaultPartyLabel)</summary>
+    <div class="d-flex gap-2 align-items-center flex-wrap my-2">
+        <label><input type="checkbox" checked="@Character.SharePartyStatus" disabled="@working" @onchange="Share" />
+            Show my HP and conditions on party dashboards</label>
+        <button type="button" class="btn btn-outline-secondary" disabled="@working" @onclick="Refresh">Refresh party</button>
+    </div>
+    <p class="small">Sharing is optional. Anyone with access to the repository can still open a full sheet.</p>
+    <div class="party-grid">
+        @foreach (var member in Members)
+        {
+            <div>
+                <strong>@member.Sheet.Name</strong>
+                @if (member.SharePartyStatus)
+                {
+                    var stats = EquipmentItems.EffectiveSheet(member);
+                    var state = member.Play ?? PlayState.Start(stats);
+                    var max = TransformationRules.MaximumHp(state, PlayRules.MaxHp(stats, state));
+                    var hp = TransformationRules.CurrentHp(state);
+                    var effects = state.Effects.Where(e => e.AffectsSelf || e.Concentration)
+                        .Select(e => (e.Concentration ? "Concentrating · " : "") + e.Name);
+                    <div>HP @hp / @max
+                        @if (TransformationRules.TemporaryHp(state) is > 0 and var temp) { <span> +@temp temp</span> }
+                    </div>
+                    <progress aria-label="@($"{member.Sheet.Name} HP")" max="@Math.Max(1,max)" value="@hp"></progress>
+                    <small>@string.Join(", ", effects)</small>
+                }
+                else { <div class="small">Status hidden</div> }
+            </div>
+        }
+    </div>
+    <small role="status">@message</small>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public SavedCharacter Character { get; set; } = default!;
+    [Parameter] public EventCallback<SavedCharacter> OnChange { get; set; }
+    private SavedCharacter[] others = [];
+    private string message = "";
+    private bool working;
+    private IEnumerable<SavedCharacter> Members => others.Prepend(Character);
+
+    [Parameter] public SavedCharacter[] InitialMembers { get; set; } = [];
+    private SavedCharacter[]? lastMembers;
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(lastMembers, InitialMembers)) return;
+        lastMembers = InitialMembers;
+        SetMembers(InitialMembers);
+    }
+
+    private void SetMembers(SavedCharacter[] records) =>
+        others = records.Where(c => c.Id != Character.Id && CharacterStore.SameParty(c.Sheet.Party, Character.Sheet.Party))
+            .OrderBy(c => c.Sheet.Name).ToArray();
+
+    private async Task Refresh()
+    {
+        working = true;
+        try
+        {
+            var (_, records) = await Store.ListPartiesAsync();
+            SetMembers(records);
+            message = $"Party refreshed at {DateTime.Now:t}";
+        }
+        catch (Exception e) when (e is JSException or System.Text.Json.JsonException)
+        {
+            others = [];
+            message = "Could not refresh party members. Check the connection and try again.";
+        }
+        finally { working = false; }
+    }
+
+    private async Task Share(ChangeEventArgs e)
+    {
+        working = true;
+        try { await OnChange.InvokeAsync(Character with { SharePartyStatus = e.Value is true }); }
+        catch (JSException) { message = "Could not save sharing preferences. Reload the character and try again."; }
+        finally { working = false; }
+    }
+}

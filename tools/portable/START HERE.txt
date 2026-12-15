@@ -35,3 +35,16 @@ Keep the same Windows user account when updating. Use My Characters >
 Backup and restore to keep another copy of the repository or move it to a
 different computer.
 
+Recovery and shared play
+Open Version history on a character sheet to restore an earlier state, or use
+Undo last action to reverse the latest change. Look under Deleted characters
+on My Characters for recently removed sheets. Changes involving party loot
+can only be reversed while the matching party inventory is unchanged.
+
+The launcher retains repository.json.previous next to repository.json. Keep
+separate backups too. Backup exports contain current sheets, not their history.
+
+When a device shows Pending sync, leave its browser data intact. Reconnect to
+the same laptop address and wait for Saved before switching devices. If the
+host was edited separately, download pending changes before choosing the
+host version. The download is a recovery copy, not an automatic merge.

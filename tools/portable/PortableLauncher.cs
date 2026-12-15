@@ -246,6 +246,11 @@ internal static class PortableLauncher
         {
             lock (RepositoryLock)
             {
+                if (Header(header, "If-None-Match") == "\"" + repositoryVersion + "\"")
+                {
+                    WriteHeaders(stream, "304 Not Modified", "application/json", 0);
+                    return;
+                }
                 var data = File.Exists(RepositoryPath) ? File.ReadAllBytes(RepositoryPath) : Encoding.UTF8.GetBytes("{}");
                 WriteHeaders(stream, "200 OK", "application/json", data.Length, "ETag: \"" + repositoryVersion + "\"\r\n");
                 stream.Write(data, 0, data.Length);
@@ -287,7 +292,11 @@ internal static class PortableLauncher
             var temporary = RepositoryPath + ".tmp";
             File.WriteAllBytes(temporary, bytes);
             if (File.Exists(RepositoryPath))
-                File.Replace(temporary, RepositoryPath, null);
+            {
+                // Retain complete recovery points outside the live repository.
+                var backup = RepositoryPath + ".previous";
+                File.Replace(temporary, RepositoryPath, backup);
+            }
             else
                 File.Move(temporary, RepositoryPath);
             repositoryVersion = Guid.NewGuid().ToString("N");
@@ -311,6 +320,7 @@ internal static class PortableLauncher
                 var key = record.Key;
                 if (!(record.Value is string) ||
                     !(key.StartsWith("dnd-character-sheet:character:", StringComparison.Ordinal) ||
+                      key.StartsWith("dnd-character-sheet:history:", StringComparison.Ordinal) ||
                       key.StartsWith("dnd-character-sheet:custom-spell:", StringComparison.Ordinal) ||
                       key == "dnd-character-sheet:group-inventory" ||
                       key.StartsWith("dnd-character-sheet:group-inventory:", StringComparison.Ordinal)))

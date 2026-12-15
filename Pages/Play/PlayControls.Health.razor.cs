@@ -35,6 +35,7 @@ public partial class PlayControls
 
     private void ToggleHpAction(HpAction action)
     {
+        if (Focused) openMenu = null;
         var wasOpen = hpAction == action;
         CloseHpAction();
         if (!Busy && !wasOpen)

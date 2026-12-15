@@ -64,3 +64,9 @@ document.addEventListener("change", event => {
     if (focus === target) focus.tabIndex = -1;
     focus.focus({preventScroll:true});
 });
+
+window.focusCombatSheet = sheet => {
+    requestAnimationFrame(() => {
+        if (sheet?.getClientRects().length) sheet.scrollIntoView({block: "start", behavior: "instant"});
+    });
+};

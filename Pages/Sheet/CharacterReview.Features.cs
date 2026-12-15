@@ -9,6 +9,48 @@ public partial class CharacterReview
     private record FeaturePick(string Level, FeaturePart[] Parts);
     private record FeaturePart(string Key, string Label, string Value, ChoiceInfo Info);
     private FeatureSection[] featureSections = [];
+    private bool pinBusy;
+    private string? pinError;
+    private static string PinId(string group, string value) => $"{group}|{value}";
+    private record Pin(string Id, string Name, ChoiceInfo Info);
+
+    private Pin[] PinnedEntries(SavedCharacter character)
+    {
+        if (character.PinnedFeatures is not { Length: > 0 } pins) return [];
+        var available = new Dictionary<string, Pin>();
+        foreach (var section in featureSections)
+        foreach (var entry in section.Entries)
+        {
+            if (entry.Info is { } overview)
+            {
+                var id = PinId(section.Name, entry.Name);
+                available[id] = new(id, entry.Name, overview);
+            }
+            foreach (var part in entry.Picks.SelectMany(p => p.Parts))
+            {
+                var id = PinId(part.Key, part.Value);
+                available[id] = new(id, part.Value, part.Info);
+            }
+        }
+        return pins.Where(available.ContainsKey).Select(id => available[id]).ToArray();
+    }
+
+    private async Task TogglePin(SavedCharacter owner, string id)
+    {
+        if (pinBusy) return;
+        pinBusy = true;
+        pinError = null;
+        var pins = owner.PinnedFeatures ?? [];
+        try
+        {
+            await OnSheetChange.InvokeAsync(owner with
+            {
+                PinnedFeatures = pins.Contains(id) ? pins.Where(p => p != id).ToArray() : [.. pins, id]
+            });
+        }
+        catch (Microsoft.JSInterop.JSException) { pinError = id; }
+        finally { pinBusy = false; }
+    }
 
     // Keep the original keys for rule lookups. Only the display groups level-specific
     // choices and their dependent details, e.g. Sign of Faith (Cleric 7) detail.

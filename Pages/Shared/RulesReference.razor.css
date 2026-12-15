@@ -18,16 +18,16 @@
     max-width: 96vw;
     border: 1px solid #c5a888;
     border-top: 4px solid #772f27;
-    background: #fffcf6;
-    color: #36251d;
+    background: var(--ui-surface, #fffcf6);
+    color: var(--ui-ink, #36251d);
     padding: 0;
     border-radius: .85rem;
     overflow: hidden;
 }
 .rules-dialog::backdrop { background: #130f1bb3; }
 .rules-body { display: flex; flex-direction: column; height: min(80dvh, 46rem); }
-header { background: #f4e9d8; padding: .75rem 1rem; overflow: auto; flex: 0 0 auto; max-height: 65%; }
-h2 { font: bold 1.5rem Georgia, serif; color: #772f27; margin: 0; }
+header { background: var(--ui-raised, #f4e9d8); padding: .75rem 1rem; overflow: auto; flex: 0 0 auto; max-height: 65%; }
+h2 { font: bold 1.5rem Georgia, serif; color: var(--ui-accent, #772f27); margin: 0; }
 .btn-close { width: 40px; height: 40px; }
 .search-row { display: grid; grid-template-columns: 1fr 11rem; gap: .5rem; margin-top: .5rem; }
 input, select { min-width: 0; min-height: 44px; }
@@ -35,7 +35,7 @@ label { display: block; padding: .45rem 0; }
 label input { min-height: auto; }
 .results { overflow: auto; padding: .75rem 1rem 2rem; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .entry { border-bottom: 1px solid #dfcdb5; padding: .25rem 0; }
-summary { padding: .45rem 0; color: #772f27; }
+summary { padding: .45rem 0; color: var(--ui-accent, #772f27); }
 small { display: block; color: #655645; padding-bottom: .2rem; }
 .entry p { white-space: pre-line; line-height: 1.55; }
 @media (max-width: 540px) {

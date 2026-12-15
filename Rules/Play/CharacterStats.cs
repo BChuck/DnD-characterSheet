@@ -5,6 +5,8 @@ internal static class CharacterStats
     internal record Armor(string Name, string Category, int Base, int? DexterityCap = null, int Strength = 0);
     internal record Attack(string Name, int Bonus, AttackDamage[] Parts, bool Proficient, string DamageSuffix = "", bool Disadvantage = false)
     {
+        internal AttackDamage? FlameDamage { get; init; }
+        internal bool Enlarged { get; init; }
         internal string RollNote { get; init; } = "";
         internal string Breakdown { get; init; } = "";
         internal Ability AttackAbility { get; init; }
@@ -329,9 +331,10 @@ internal static class CharacterStats
                 RollNote = new Conditions(character.Play).Attack(attack.AttackAbility, !IsRangedWeapon(sheet, attack.Name), sheet.Advanced, disadvantage) })
             .Select(attack => flame is null || attack.Damage == "—" ? attack : attack with
             {
+                FlameDamage = new("0", flame, Modifier(sheet, Ability.Wisdom)),
                 DamageSuffix = $" ({Signed(Modifier(sheet, Ability.Wisdom))} {flame.ToLowerInvariant()})"
             }).Select(attack => PlayRules.HasSelfEffect(character.Play, RaceSpellRules.EnlargeEffect) && attack.Damage != "—"
-                ? attack with { DamageSuffix = $"{attack.DamageSuffix} + 1d4 (Enlarge)" } : attack);
+                ? attack with { Enlarged = true, DamageSuffix = $"{attack.DamageSuffix} + 1d4 (Enlarge)" } : attack);
     }
 
     internal static Attack? WeaponAttack(CharacterReviewData data, string name, bool twoHanded, bool includeItemDamage = true) =>

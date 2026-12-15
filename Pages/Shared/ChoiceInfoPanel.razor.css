@@ -5,7 +5,7 @@
 }
 
 .wizard-info h2, .wizard-info h3 {
-    color: #7b3027;
+    color: var(--ui-accent, #7b3027);
     font-family: Georgia, serif;
 }
 

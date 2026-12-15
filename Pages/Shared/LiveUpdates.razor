@@ -1,0 +1,36 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@code {
+    [Parameter] public EventCallback OnRefresh { get; set; }
+    [Parameter] public bool Paused { get; set; }
+    private readonly string id = Guid.NewGuid().ToString("N");
+    private IJSObjectReference? module;
+    private DotNetObjectReference<LiveUpdates>? reference;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        module = await JS.InvokeAsync<IJSObjectReference>("import", "./characterStorage.js");
+        reference = DotNetObjectReference.Create(this);
+        await module.InvokeVoidAsync("watch", id, reference);
+    }
+
+    [JSInvokable]
+    public async Task<bool> RefreshRepository()
+    {
+        if (Paused) return false;
+        try { await OnRefresh.InvokeAsync(); return true; }
+        catch (JSException) { return false; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is not null)
+        {
+            await module.InvokeVoidAsync("unwatch", id);
+            await module.DisposeAsync();
+        }
+        reference?.Dispose();
+    }
+}

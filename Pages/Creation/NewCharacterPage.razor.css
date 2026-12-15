@@ -41,11 +41,11 @@
 }
 
 .character-setup {
-    --wizard-paper: #fffcf6;
-    --wizard-tan: #f3e8d8;
-    --wizard-rule: #d8ccba;
-    --wizard-ink: #27231e;
-    --wizard-accent: #78312a;
+    --wizard-paper: var(--ui-surface, #fffcf6);
+    --wizard-tan: var(--ui-raised, #f3e8d8);
+    --wizard-rule: var(--ui-rule, #d8ccba);
+    --wizard-ink: var(--ui-ink, #27231e);
+    --wizard-accent: var(--ui-accent, #78312a);
     color: var(--wizard-ink);
 }
 
@@ -78,10 +78,10 @@
     overflow: hidden;
     border: 0;
     border-radius: 1rem;
-    background: #e2d4c1;
+    background: var(--ui-raised, #e2d4c1);
 }
 
-.wizard-header progress::-webkit-progress-bar { background: #e2d4c1; }
+.wizard-header progress::-webkit-progress-bar { background: var(--ui-raised, #e2d4c1); }
 .wizard-header progress::-webkit-progress-value { background: var(--wizard-accent); }
 .wizard-header progress::-moz-progress-bar { background: var(--wizard-accent); }
 
@@ -120,7 +120,7 @@
 
 .wizard-form ::deep .form-select,
 .wizard-form ::deep .form-control {
-    background-color: #fffefa;
+    background-color: var(--ui-surface, #fffefa);
     border-color: #b9a991;
 }
 

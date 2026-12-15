@@ -9,6 +9,14 @@ var titles = new[] { "Tasha’s Cauldron of Everything", "Xanathar’s Guide to 
 var paths = new HashSet<(bool, string, string)>();
 var missing = new SortedSet<string>();
 var failures = new SortedSet<string>();
+// Fixed dice isolate rule changes from randomness in the sheet dialog.
+var blessedRoll = SheetRoll.Check(5, Conditions.Roll(true, false), effects: With("Bless"));
+var testFaces = new Queue<int>([3, 17, 2]);
+Verify(blessedRoll.Resolve(blessedRoll.Mode, false, _ => testFaces.Dequeue()).Total == 24, "Advantage and Bless");
+Verify(SheetRoll.Check(-1, effects: With("Bane")).Resolve("Normal", false, sides => sides).Total == 15, "Bane penalty");
+Verify(SheetRoll.Check(4, expertise: 6).Resolve("Normal", false, sides => sides).Total == 30, "Expertise die");
+var testDamage = SheetRoll.Weapon(new("Test", 7, [new("1d8", "slashing", 4), new("2d6", "fire")], true));
+Verify(testDamage.Resolve("Normal", true, sides => sides).Total == 44, "Critical doubles damage dice only");
 PlayState With(params string[] names) => state with { Effects = names.Select(name => new ActiveEffect(name, 0, AffectsSelf: true)).ToArray() };
 void Verify(bool ok, string label)
 {

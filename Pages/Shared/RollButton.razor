@@ -1,0 +1,120 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@if (Roll is null || Roll.Terms.Count == 0)
+{
+    @Text
+}
+else
+{
+    <button type="button" class="roll-trigger" aria-haspopup="dialog" title="Roll @Label" aria-label="Roll @Label @Text" @onclick="Open">@Text</button>
+}
+@if (active is not null)
+{
+    <dialog @ref="dialog" aria-label="@Label" class="dice-panel">
+        <div class="d-flex justify-content-between align-items-center">
+            <h4 class="mb-0">@Label</h4>
+            <button type="button" class="btn btn-outline-secondary" data-rest-done @onclick="Close">Close</button>
+        </div>
+        <p class="my-2">@caption @active.Note</p>
+        @if (active.Damage)
+        {
+            <label><input type="checkbox" @bind="critical" @bind:after="Reset" /> Critical hit · double the dice</label>
+        }
+        else
+        {
+            <select aria-label="Roll mode" class="form-select" @bind="mode" @bind:after="Reset">
+                <option>Normal</option><option>Advantage</option><option>Disadvantage</option>
+            </select>
+        }
+        <div class="my-2">
+            @foreach (var term in pool.Where(t => t.Count > 0))
+            {
+                <span class="me-3">@term.Label @(term.Sign < 0 ? "−" : "")@(term.Count)d@(term.Sides)</span>
+            }
+        </div>
+        @if (faces.Length > 0)
+        {
+            <label><input type="checkbox" @bind="physical" @bind:after="Reset" /> Enter physical dice</label>
+        }
+        @if (physical)
+        {
+            <div class="dice-fields">
+                @for (var i = 0; i < faces.Length; i++)
+                {
+                    var index = i;
+                    <label>@faces[i].Label d@(faces[i].Sides)
+                        <input class="form-control" inputmode="numeric" type="number" min="1" max="@faces[i].Sides"
+                               @bind="inputs[index]" @bind:event="oninput" @bind:after="ClearResult" />
+                    </label>
+                }
+            </div>
+        }
+        <button type="button" class="btn btn-primary w-100 mt-3" disabled="@(physical && !Valid)" @onclick="Resolve">@(physical ? "Calculate total" : result is null ? "Roll dice" : "Roll again")</button>
+        <div aria-live="polite">
+            @if (result is { } outcome)
+            {
+                <div class="dice-total">@outcome.Total</div>
+                @foreach (var line in outcome.Lines) { <div>@line</div> }
+            }
+        </div>
+    </dialog>
+}
+
+@code {
+    [Parameter] public SheetRoll? Roll { get; set; }
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string Text { get; set; } = "";
+    private SheetRoll? active;
+    private string caption = "", mode = "";
+    private bool physical, critical, opening;
+    private SheetRoll.Term[] pool = [], faces = [];
+    private string[] inputs = [];
+    private (int Total, string[] Lines)? result;
+    private ElementReference dialog;
+    private IJSObjectReference? module;
+    private bool Valid => faces.Select((face, i) => int.TryParse(inputs[i], out var n) && n >= 1 && n <= face.Sides).All(ok => ok);
+
+    private void Open()
+    {
+        active = Roll!;
+        caption = Text;
+        mode = active.Mode;
+        physical = critical = false;
+        opening = true;
+        Reset();
+    }
+
+    private void ClearResult() => result = null;
+    private void Reset()
+    {
+        ClearResult();
+        pool = active!.Pool(mode, critical).ToArray();
+        faces = pool.SelectMany(t => Enumerable.Repeat(t, t.Count)).ToArray();
+        inputs = new string[faces.Length];
+    }
+
+    private void Resolve()
+    {
+        if (physical && !Valid) return;
+        int i = 0;
+        result = active!.Resolve(mode, critical, sides => physical ? int.Parse(inputs[i++]) : Random.Shared.Next(1, sides + 1));
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!opening) return;
+        opening = false;
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./restDialog.js");
+        await module.InvokeVoidAsync("show", dialog);
+    }
+    private async Task Close()
+    {
+        if (module is not null) await module.InvokeVoidAsync("close", dialog);
+        active = null;
+    }
+    public async ValueTask DisposeAsync()
+    {
+        if (module is not null) await module.DisposeAsync();
+    }
+}

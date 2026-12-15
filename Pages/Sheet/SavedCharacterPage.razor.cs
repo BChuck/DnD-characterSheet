@@ -7,6 +7,12 @@ public partial class SavedCharacterPage
 {
     [Parameter] public Guid Id { get; set; }
 
+    private async Task ReloadRestored()
+    {
+        activeView = View.Sheet;
+        await OnParametersSetAsync();
+    }
+
     private async Task SavePlay(SavedCharacter updated)
     {
         if (saving)
@@ -118,10 +124,26 @@ public partial class SavedCharacterPage
         .Where(entry => entry.Id != saved.Id && CharacterStore.SameParty(entry.Sheet.Party, saved.Sheet.Party))
         .Select(entry => entry.Sheet.Name).Order(StringComparer.OrdinalIgnoreCase).ToArray();
 
+    private async Task SyncParty()
+    {
+        var before = character;
+        await RefreshPartyChoices();
+        if (saving || !ReferenceEquals(before, character)) return;
+        var latest = partyCharacters.FirstOrDefault(member => member.Id == Id);
+        if (latest is null)
+        {
+            if (!notesDirty) character = null;
+            return;
+        }
+        if (before?.SavedAt == latest.SavedAt) return;
+        character = ApplyGrants(latest);
+        loadFailed = false;
+        if (!showNewParty) SetPartySelection();
+    }
+
     private async Task RefreshPartyChoices()
     {
         var id = Id;
-        notesDirty = false;
         var (names, characters) = await CharacterStore.ListPartiesAsync();
         if (Id == id)
             (parties, partyCharacters) = (names, characters);

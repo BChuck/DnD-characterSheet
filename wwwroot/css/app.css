@@ -156,13 +156,13 @@ code {
     min-width: 15rem;
 }
 
-save-status { display: block; font-size: .84rem; color: #525961; margin-bottom: .35rem; }
+save-status { display: block; font-size: .84rem; color: var(--ui-ink, #525961); margin-bottom: .35rem; }
 save-status::before { content: "●"; margin-right: .35rem; }
-save-status[data-state=ready] { color: #286144; }
-save-status[data-state=error] { color: #a22420; font-weight: bold; }
-save-status[data-state=pending] { color: #825300; }
+save-status[data-state=ready] { color: var(--ui-accent, #286144); }
+save-status[data-state=error] { color: var(--ui-accent, #a22420); font-weight: bold; }
+save-status[data-state=pending] { color: var(--ui-accent, #825300); }
 
-.sheet-fold > summary { font: 600 1.16rem/1.4 Georgia, serif; color: #78312a; padding-block: .6rem; min-height: 44px; }
+.sheet-fold > summary { font: 600 1.16rem/1.4 Georgia, serif; color: var(--ui-accent, #78312a); padding-block: .6rem; min-height: 44px; }
 .sheet-fold > summary:hover { text-decoration: underline; }
 .sheet-fold .section-heading:empty, .sheet-fold .section-actions:empty { display: none; }
 .saved-character :is(input,select,textarea,button,summary,[tabindex]) { scroll-margin-top: 10rem; }
@@ -181,17 +181,17 @@ save-status[data-state=pending] { color: #825300; }
 
 /* Shared rules cards. Wide wizard and spellbook grids already reserve a sticky column. */
 aside.wizard-info {
-    background: #fffaf2 !important;
+    background: var(--ui-surface, #fffaf2) !important;
     border-color: #d8c8b4 !important;
     border-top: 4px solid #78312a !important;
-    color: #302621;
+    color: var(--ui-ink, #302621);
     text-align: left;
     font: 1rem/1.5 system-ui, sans-serif;
     overscroll-behavior: contain;
 }
 aside.wizard-info > div:first-child {
     position: sticky; top: -1rem; margin-top: -1rem; padding-block: .8rem;
-    background: #fffaf2; z-index: 1;
+    background: var(--ui-surface, #fffaf2); z-index: 1;
 }
 aside.wizard-info h2 { margin: 0; }
 @media (min-width: 1280px) {
@@ -229,15 +229,53 @@ aside.wizard-info h2 { margin: 0; }
 /* Surface failed writes even when the page header has scrolled out of view. */
 .content > save-status[data-state=error] {
     position: sticky; top: 0; z-index: 1015;
-    padding: .4rem .65rem; background: #fff0eb; border: 1px solid #c18477;
+    padding: .4rem .65rem; background: var(--ui-surface, #fff0eb); border: 1px solid #c18477;
 }
 @media (max-width: 960px) {
     .content:has(.mobile-views) > save-status[data-state=error] { position: static; }
 }
 
 .vitals .jump-to {
-    background: #fff7e9; color: #642b22; border: 0; border-radius: .3rem;
+    background: var(--ui-surface, #fff7e9); color: var(--ui-accent,#642b22); border: 0; border-radius: .3rem;
     margin-left: auto; padding: .25rem; min-height: 36px; width: 7rem;
 }
 @media (any-pointer: coarse) { .vitals .jump-to { min-height: 44px; font-size: 1rem; } }
 @media (max-width: 480px) { .vitals .jump-to { width: 100%; } }
+
+.sheet-card { background: var(--ui-surface,#fffcf6); border: 1px solid var(--ui-rule,#d8ccba); border-radius: .55rem; padding: 1rem; }
+.sheet-card > :is(summary,h2) { color: var(--ui-accent,#78312a); font-family: Georgia,serif; font-size: 1.15rem; }
+@media screen {
+    html[data-bs-theme=dark] {
+        --ui-surface: #26262b;
+        --ui-raised: #353136;
+        --ui-rule: #655757;
+        --ui-ink: #f0e7db;
+        --ui-accent: #ffb3a1;
+        --bs-body-bg: #1c1c21;
+        --bs-body-color: var(--ui-ink);
+        --bs-border-color: var(--ui-rule);
+    }
+    html[data-bs-theme=dark] main :is(.bg-light,.bg-white,.alert-light) {
+        background-color: var(--ui-raised) !important; color: var(--ui-ink);
+    }
+    html[data-bs-theme=dark] main :is(.btn-outline-primary,.btn-outline-danger,.btn-outline-success,.btn-outline-secondary):not(:hover) {
+        color: var(--ui-ink); border-color: #918282;
+    }
+    html[data-bs-theme=dark] main :is(a,.btn-link) { color: var(--bs-link-color); }
+    html[data-bs-theme=dark] .sheet-explain { color: var(--ui-accent); }
+    html[data-bs-theme=dark] .btn-close { filter: var(--bs-btn-close-white-filter); }
+    html[data-bs-theme=dark] .hp-type { color: #242026; }
+    html[data-bs-theme=dark] main :is(.feature-section,.feature-entry,.sheet-fold,.sheet-section,.coin-balances > div,.journal,.inventory-heading) { border-color: var(--ui-rule); }
+    html[data-density=compact] main :is(.character-sheet,.sheet-card,.spell-page,.journal,.character-setup,.list-group-item) { padding: .55rem !important; }
+    html[data-density=compact] main :is(.mb-3,.mb-4) { margin-bottom: .5rem !important; }
+    html[data-density=compact] main :is(.mt-3,.mt-4) { margin-top: .5rem !important; }
+    html[data-density=compact] main :is(.identity,.combat-stats,.ability-grid,.pool-grid,.gear-columns) { gap: .3rem; }
+    html[data-density=compact] main :is(.sheet-section,.feature-entry,.feature-section,.ability-box,.combat-stats > div) { padding-block: .22rem; margin-block: .15rem; }
+    @media (pointer:fine) {
+        html[data-density=compact] main :is(.sheet-fold > summary,.feature-section summary,.exchange-button) { min-height: 30px; padding-block: .25rem; }
+    }
+}
+@media print { html { font-size: 100% !important; color-scheme: light; } }
+
+sync-recovery:not([hidden]) { display: block; overflow-wrap: anywhere; }
+sync-recovery button { margin-top: .3rem; }

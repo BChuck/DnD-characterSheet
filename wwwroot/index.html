@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DndCharacterSheet</title>
     <base href="/" />
+    <script src="display.js"></script>
     <link rel="preload" id="webassembly" />
     <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="css/app.css" />
@@ -28,7 +29,7 @@
         <a href="." class="reload">Reload</a>
         <span class="dismiss">🗙</span>
     </div>
-    <script type="module" src="characterStorage.js"></script>
+    <script type="module">import "./characterStorage.js";</script>
     <script src="portrait.js"></script>
     <script src="sheetPreferences.js"></script>
     <script src="inventoryClickAway.js"></script>

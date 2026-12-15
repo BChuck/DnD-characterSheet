@@ -1,6 +1,6 @@
 .group-inventory {
-    background: #fffcf6;
-    color: #27231e;
+    background: var(--ui-surface, #fffcf6);
+    color: var(--ui-ink, #27231e);
     border: 1px solid #d8ccba;
     border-top: 4px solid #78312a;
     border-radius: 0.5rem;
@@ -8,14 +8,14 @@
 }
 
 .group-inventory h2, .group-inventory h3 {
-    color: #78312a;
+    color: var(--ui-accent, #78312a);
     font-family: Georgia, serif;
 }
 
 .group-quantity { max-width: 8rem; }
 
 .list-group-item {
-    background: #fffefa;
+    background: var(--ui-surface, #fffefa);
     border-color: #d8ccba;
     overflow-wrap: anywhere;
 }

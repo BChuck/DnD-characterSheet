@@ -22,4 +22,4 @@
     padding-block: 0.2rem;
 }
 
-.level-gain-link { color: #78312a; }
+.level-gain-link { color: var(--ui-accent, #78312a); }

@@ -1,0 +1,13 @@
+.roll-trigger { color:var(--ui-accent,#813527); border:0; border-bottom:1px dashed currentColor; padding: .15rem .25rem; background:transparent; font:inherit; font-weight:600; }
+.roll-trigger:hover, .roll-trigger:focus-visible { background:var(--ui-raised,#f4eadb); }
+.dice-panel { width:min(24rem,94vw); max-height:90dvh; overflow:auto; text-align:left; font:normal 1rem/1.5 system-ui; text-transform:none; white-space:normal; color:var(--ui-ink,#30251d); background:var(--ui-surface,#fffcf6); border:1px solid var(--ui-rule,#c9b598); border-top:5px solid var(--ui-accent,#813527); border-radius:.8rem; padding:1.2rem; box-shadow:0 10px 44px #0003; }
+.dice-panel::backdrop { background:#130e0a77; }
+.dice-panel label { padding:.45rem 0; }
+.dice-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+.dice-total { font:bold 2.75rem Georgia; text-align:center; margin:.75rem 0; color:var(--ui-accent,#813527); }
+
+.dice-panel label { display:block; }
+@media (pointer:coarse) {
+    .roll-trigger { min-height:2.4rem; min-width:2.4rem; touch-action:manipulation; }
+    .dice-panel button, .dice-panel select, .dice-panel input[type=number] { min-height:2.75rem; }
+}
