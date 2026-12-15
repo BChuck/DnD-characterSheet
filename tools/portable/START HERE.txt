@@ -1,4 +1,4 @@
-D&D Character Sheet | Portable Windows alpha
+D&D Character Sheet | Portable Windows Beta
 
 1. Extract the entire ZIP, or copy the already extracted folder as a unit.
 2. Keep Start Character Sheet.exe and the app folder together.
@@ -26,7 +26,8 @@ For existing saves, on the laptop open http://127.0.0.1:5217/ in the same
 browser profile, then click Copy browser saves to laptop repository on
 My Characters. Backups can also be imported through Backup and restore.
 
-Set Campaign party on a character sheet to select that campaign's loot.
+Use the Campaign party dropdown on a character sheet to select a group's loot.
+Choose New party to create and join a group. The sheet lists other party members.
 Unassigned characters use Default party, which retains the old group loot.
 Changing a party changes the inventory shown without moving the loot.
 

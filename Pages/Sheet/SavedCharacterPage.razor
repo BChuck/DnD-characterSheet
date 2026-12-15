@@ -1,0 +1,107 @@
+@page "/characters/{Id:guid}"
+@inject CharacterStore CharacterStore
+
+<PageTitle>Character Sheet</PageTitle>
+<h1>Character Sheet</h1>
+<a href="characters" class="d-inline-block mb-3">Back to My Characters</a>
+
+@if (loading)
+{
+    <p role="status">Loading character…</p>
+}
+else if (loadFailed)
+{
+    <p role="alert">Couldn’t open this saved character.</p>
+}
+else if (character is { } saved)
+{
+    <ReferenceBinding Advanced="saved.Sheet.Advanced" Books="ReferenceScope.ForSheet(saved.Sheet)" Label="@saved.Sheet.Name" />
+    <div class="saved-character">
+        <a class="btn btn-outline-secondary mb-3" target="_blank" rel="noopener"
+           href="@($"characters/{saved.Id}/print")">Export to PDF</a>
+        <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
+            <label>
+                Campaign party
+                <select class="form-select" @bind="partyName" @bind:after="ChangeParty" disabled="@saving">
+                    @foreach (var party in parties)
+                    {
+                        <option value="@party">@(party.Length == 0 ? CharacterStore.DefaultPartyLabel : party)</option>
+                    }
+                </select>
+            </label>
+            <button type="button" class="btn btn-outline-secondary" @onclick="OpenNewParty" disabled="@(saving || showNewParty)">New party</button>
+        </div>
+        @if (PartyMemberNames(saved) is { Length: > 0 } memberNames)
+        {
+            <p class="small text-body-secondary mb-3"><strong>Other party members</strong> · @string.Join(", ", memberNames)</p>
+        }
+        @if (showNewParty)
+        {
+            <form class="d-flex flex-wrap align-items-end gap-2 mb-3" @onsubmit="CreateParty" @onsubmit:preventDefault>
+                <label>
+                    New party name
+                    <input class="form-control" maxlength="60" required @bind="newPartyName" disabled="@saving" />
+                </label>
+                <button type="submit" class="btn btn-primary" disabled="@saving">Create and join</button>
+                <button type="button" class="btn btn-outline-secondary" disabled="@saving" @onclick="CloseNewParty">Cancel</button>
+            </form>
+        }
+        @if (partyStatus.Length > 0)
+        {
+            <p role="status">@partyStatus</p>
+        }
+        <div class="mobile-views">
+            <select aria-label="Character view" class="form-select" @bind="activeView">
+                <option value="Sheet">Character Sheet</option>
+                <option value="Spells">Spell List / Spellbook</option>
+                <option value="GroupItems">Group Items</option>
+                <option value="Strongholds">Strongholds</option>
+                <option value="Store">DnD Store</option>
+                <option value="Notes">Play Notes@(notesDirty ? " •" : "")</option>
+            </select>
+            <save-status role="status"></save-status>
+        </div>
+        <nav class="nav nav-tabs character-views mb-3" aria-label="Character views">
+            <button type="button" class="nav-link @(activeView == View.Sheet ? "active" : "")" aria-current="@(activeView == View.Sheet ? "page" : null)"
+                    @onclick="() => activeView = View.Sheet">Character Sheet</button>
+            <button type="button" class="nav-link @(activeView == View.Spells ? "active" : "")" aria-current="@(activeView == View.Spells ? "page" : null)"
+                    @onclick="() => activeView = View.Spells">Spell List / Spellbook</button>
+            <button type="button" class="nav-link @(activeView == View.GroupItems ? "active" : "")" aria-current="@(activeView == View.GroupItems ? "page" : null)"
+                    @onclick="() => activeView = View.GroupItems">Group Items</button>
+            <button type="button" class="nav-link @(activeView == View.Strongholds ? "active" : "")"
+                    aria-current="@(activeView == View.Strongholds ? "page" : null)"
+                    @onclick="() => activeView = View.Strongholds">Strongholds</button>
+            <button type="button" class="nav-link @(activeView == View.Store ? "active" : "")"
+                    aria-current="@(activeView == View.Store ? "page" : null)"
+                    @onclick="() => activeView = View.Store">DnD Store</button>
+            <button type="button" class="nav-link @(activeView == View.Notes ? "active" : "")"
+                    aria-current="@(activeView == View.Notes ? "page" : null)"
+                    @onclick="() => activeView = View.Notes">Play Notes@(notesDirty ? " •" : "")</button>
+        </nav>
+        <div hidden="@(activeView != View.Notes)">
+            <PlayNotes @key="saved.Id" Character="saved" OnSave="SavePlay" DirtyChanged="value => notesDirty = value" />
+        </div>
+        <div hidden="@(activeView != View.Sheet)">
+            <CharacterReview @key="saved.Id" Data="saved.Sheet" Saved="saved" OnSheetChange="SavePlay" MoveToGroup="MoveToGroupAsync" DepositCoins="DepositCoins" OnPrepareAfterRest="OpenRestPreparation" />
+        </div>
+        <div hidden="@(activeView != View.Spells)">
+            <SavedSpellList @key="saved.Id" Character="saved" OnChange="SavePlay" PreparationRequest="preparationRequest" />
+        </div>
+        @if (activeView == View.Strongholds)
+        {
+            <StrongholdManagement @key="saved.Id" Character="saved" OnChange="SavePlay" />
+        }
+        @if (activeView == View.Store)
+        {
+            <DnDStore @key="(saved.Id, saved.Sheet.Party)" Character="saved" OnPurchase="PurchaseAsync" />
+        }
+        @if (activeView == View.GroupItems)
+        {
+            <GroupInventory @key="(saved.Id, saved.Sheet.Party)" Party="@saved.Sheet.Party" Advanced="saved.Sheet.Advanced" MoveToPersonal="MoveToPersonalAsync" WithdrawCoins="WithdrawCoins" CharacterName="@saved.Sheet.Name" />
+        }
+    </div>
+}
+else
+{
+    <p>This character isn’t in the save list.</p>
+}

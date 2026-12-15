@@ -1,0 +1,68 @@
+<details class="mb-2">
+    <summary>Manage conditions · @(IsAdvanced ? "Fatigue and strife" : "Exhaustion")</summary>
+    <div class="border rounded p-2 mt-2">
+        <div class="d-flex flex-wrap align-items-end gap-2">
+            <label>Condition
+                <select class="form-select" @bind="condition">
+                    @foreach (var name in Conditions.Common.Concat(IsAdvanced ? Conditions.Advanced : Array.Empty<string>()).Order())
+                    {
+                        <option>@name</option>
+                    }
+                </select>
+            </label>
+            <label>Rounds (0 until ended)
+                <input type="number" class="form-control" min="0" @bind="conditionRounds" />
+            </label>
+            <button type="button" class="btn btn-primary" disabled="@(Busy || conditionRounds < 0)" @onclick="ApplyCondition">Apply to me</button>
+        </div>
+        @if (condition == "Frightened")
+        {
+            <label><input type="checkbox" @bind="fearUnseen" /> Source out of sight</label>
+        }
+        <p class="form-text">@Conditions.Summary(ConditionName, IsAdvanced)</p>
+        @foreach (var track in Conditions.Tracks(IsAdvanced))
+        {
+            var level = new Conditions(State).Level(track);
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                <strong>@track</strong>
+                <button type="button" class="btn btn-outline-secondary" aria-label="Reduce @track" disabled="@(Busy || level == 0)" @onclick="() => SetTrack(track, level - 1)">−</button>
+                <output>@level</output>
+                <button type="button" class="btn btn-outline-secondary" aria-label="Increase @track" disabled="@(Busy || level == (IsAdvanced ? 7 : 6))" @onclick="() => SetTrack(track, level + 1)">+</button>
+            </div>
+        }
+        <small>Reduce a level after a qualifying long rest. @(IsAdvanced ? "Check Supply and a safe haven above level 1." : "Requires food and drink.")</small>
+    </div>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public PlayState State { get; set; } = default!;
+    [Parameter] public bool IsAdvanced { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<(PlayState State, string Message)> OnApply { get; set; }
+
+    // The parent handles persistence, HP reconciliation and loss of concentration.
+    private Task Publish(PlayState state, string message) => OnApply.InvokeAsync((state, message));
+
+    private string condition = "Blinded";
+    private int conditionRounds;
+    private bool fearUnseen;
+    private string ConditionName => condition == "Frightened" && fearUnseen ? Conditions.HiddenFear : condition;
+    private Task ApplyCondition()
+    {
+        var name = ConditionName;
+        if (conditionRounds < 0 || !Conditions.Common.Contains(condition) && !(IsAdvanced && Conditions.Advanced.Contains(condition)))
+            return Task.CompletedTask;
+        var next = State with { Effects = [.. State.Effects, new ActiveEffect(name, conditionRounds,
+            AffectsSelf: true, Summary: Conditions.Summary(name, IsAdvanced))] };
+        conditionRounds = 0;
+        return Publish(next, $"{name} applied.");
+    }
+
+    private Task SetTrack(string track, int level)
+    {
+        if (level < 0 || level > (IsAdvanced ? 7 : 6)) return Task.CompletedTask;
+        var effects = State.Effects.Where(e => !Conditions.OnTrack(e, track)).ToList();
+        if (level > 0) effects.Add(new($"{track} {level}", 0, AffectsSelf: true, Summary: Conditions.TrackSummary(track, level)));
+        return Publish(State with { Effects = effects.ToArray() }, $"{track} level {level}.");
+    }
+}

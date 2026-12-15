@@ -1,0 +1,600 @@
+@inject CharacterStore CharacterStore
+@inject NavigationManager Navigation
+
+@if (Saved is null)
+{
+    <div class="review-heading">
+        <p class="text-body-secondary mb-1">@(Draft is null ? "Step 11 of 11" : $"Starting level {Data.CharacterLevel}")</p>
+        <h2>Review character</h2>
+    </div>
+}
+
+<article class="character-sheet" data-sheet-id="@Saved?.Id">
+    @{
+        // Use the same calculation for the summary and the expandable explanation.
+        var steps = new List<string>();
+        var acTotal = CharacterStats.DisplayedArmorClass(EffectiveData, EquippedArmor, armorName, shield, SheetRecord, steps);
+    }
+    @if (Saved is { } live)
+    {
+        var state = live.Play ?? PlayState.Start(EffectiveData);
+        var active = state.Effects.Where(e => e.AffectsSelf || e.Concentration)
+            .Select(e => (e.Concentration ? "Concentrating · " : "") + e.Name + (e.Rounds > 0 ? $" ({e.Rounds})" : ""));
+        <div class="vitals" aria-label="Current character status">
+            <strong>HP @TransformationRules.CurrentHp(state)/@TransformationRules.MaximumHp(state, PlayRules.MaxHp(EffectiveData, state))
+                @if (TransformationRules.TemporaryHp(state) is > 0 and var temp) { <span> +@temp temp</span> }
+            </strong>
+            <span>AC <b>@acTotal</b></span>
+            <span>Init <b>@CharacterStats.Signed(CharacterStats.Initiative(EffectiveData) + ItemEffectRules.Total(ItemEffects, ItemEffectKind.Initiative))</b></span>
+            <span><b>@WalkingSpeed</b> ft.</span>
+            <select class="jump-to" aria-label="Jump to character section">
+                <option value="">Jump to…</option>
+                <option value="overview">Overview</option>
+                <option value="combat">Combat and actions</option>
+                <option value="resources">Resources</option>
+                <option value="health">Damage and healing</option>
+                <option value="effects">Status effects</option>
+                <option value="abilities">Abilities and skills</option>
+                <option value="gear">Equipment</option>
+                <option value="inventory">Inventory</option>
+                <option value="training">Proficiencies</option>
+                <option value="features">Features and traits</option>
+                <option value="magic">Spells and maneuvers</option>
+            </select>
+            @if (active.Any()) { <div class="effect-strip" tabindex="0">@string.Join(" • ", active)</div> }
+        </div>
+    }
+    <header class="sheet-header" data-jump="overview">
+        <div>
+            <p class="sheet-rules">@(Data.Advanced ? "Level Up: Advanced 5e" : "D&D 5e (2014)")</p>
+            <h3>@(Data.Name.Length == 0 ? "Unnamed character" : Data.Name)</h3>
+            @if (SheetRecord?.Play?.Classes is { Length: > 1 } classes)
+            {
+                <p class="mb-0">@string.Join(" / ", classes.Select(entry => $"{CharacterOptions.ClassLabel(entry.Name, Data.Advanced)} {entry.Level}" + (entry.Archetype.Length > 0 ? $" · {entry.Archetype}" : "")))</p>
+            }
+            else
+            {
+                <p class="mb-0">@CharacterOptions.ClassLabel(Data.ClassName, Data.Advanced) @Data.ClassLevel</p>
+                @if (Data.Archetype.Length > 0)
+                {
+                    var classOption = CharacterOptions.Classes.FirstOrDefault(option => option.DisplayName(Data.Advanced) == Data.ClassName);
+                    @Explain("archetype", Data.Archetype, CharacterDetailInfo.For("Archetype", Data.Archetype, Data.Advanced,
+                        classOption, Data.Culture, PlayRules.Books(Data)))
+                }
+            }
+        </div>
+        @if (Saved is { } owner)
+        {
+            <CharacterPortrait Character="owner" OnChange="OnSheetChange" />
+        }
+        @EditButton(2, "Edit character details")
+    </header>
+    @if (SheetRecord?.Play?.LevelHistory is { Length: > 0 } history)
+    {
+        <details class="mb-3">
+            <summary>Level history</summary>
+            <ul>@foreach (var entry in history) { <li>@entry</li> }</ul>
+        </details>
+    }
+    <dl class="identity">
+        <div><dt>@(Data.Advanced ? "Heritage" : "Race")</dt><dd>@IdentityInfo(Data.Advanced ? "Heritage" : "Race", Data.Origin)</dd></div>
+        <div><dt>Background</dt><dd>
+            @if (Data.CustomBackground is { } custom) { @Explain("custom-background", custom.Name, custom.Info) }
+            else { @IdentityInfo("Background", Data.Background) }
+        </dd></div>
+        @if (Data.Advanced)
+        {
+            <div><dt>Culture</dt><dd>@IdentityInfo("Culture", Data.Culture) @if (Data.CultureTrait.Length > 0) { @IdentityInfo("Culture trait", Data.CultureTrait) }</dd></div>
+            <div><dt>Destiny</dt><dd>@if (CharacterStats.Feature(Data, "Destiny") is { } destiny) { @Explain("destiny", destiny, DestinyInfo.Describe(destiny)) } else { <span>—</span> }</dd></div>
+        }
+        <div><dt>Alignment</dt><dd>@(Data.Alignment.Length > 0 ? Data.Alignment : "—")</dd></div>
+        <div><dt>Character level</dt><dd>@Data.CharacterLevel</dd></div>
+    </dl>
+    @if (Data.Books.Length > 0)
+    {
+        <p class="sheet-sources"><strong>Sourcebooks</strong> · @string.Join(", ", Data.Books)</p>
+    }
+
+    @if (Data.Issues.Length > 0)
+    {
+        <section class="sheet-checks" aria-label="Review choices">
+            <h4>Check these choices</h4>
+            <ul class="mb-0">
+                @foreach (var issue in Data.Issues)
+                {
+                    <li>
+                        @if (Saved is null) { @EditButton(issue.Step, issue.Message) }
+                        else { @issue.Message }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    <dl class="combat-stats">
+        <div><dt>Armor Class</dt><dd>@acTotal
+            @if (HasTwilightShroud) { <small>· +2 with half cover</small> }
+        </dd></div>
+        <div><dt>@(SheetRecord is null ? "Starting HP" : "Max HP")</dt><dd>
+            @if (SheetRecord is { } record)
+            {
+                var play = record.Play ?? PlayState.Start(EffectiveData);
+                var maximum = TransformationRules.MaximumHp(play, PlayRules.MaxHp(EffectiveData, play));
+                <span>@maximum</span>
+                var baseHp = PlayRules.MaxHp(EffectiveData, play.HitPointsFromLevels);
+                @if ((TransformationRules.Active(play) is not { } form || !TransformationRules.ReplacesHp(form)) &&
+                    maximum != baseHp)
+                {
+                    <small class="d-block">@baseHp base · @CharacterStats.Signed(maximum - baseHp) from effects</small>
+                }
+            }
+            else
+            {
+                @CharacterStats.HitPoints(Data)
+            }
+        </dd></div>
+        <div><dt>Hit Dice</dt><dd>@string.Join(", ", RestRules.HitDice(Data, SheetRecord?.Play).Select(pool => $"d{pool.Sides} {pool.Available}/{pool.Maximum}"))</dd></div>
+        <div><dt>Initiative</dt><dd>@CharacterStats.Signed(CharacterStats.Initiative(EffectiveData) + ItemEffectRules.Total(ItemEffects, ItemEffectKind.Initiative))
+            <small>@Conditions.Roll(PlayRules.HasSelfEffect(SheetRecord?.Play, SubclassFeatureRules.VigilantBlessing), UntrainedArmorPenalty || CurrentConditions.Check(Ability.Dexterity))</small>
+
+        </dd></div>
+        <div><dt>Speed</dt><dd>@WalkingSpeed ft.
+            @if (TransformationRules.FlyingSpeed(SheetRecord?.Play) is > 0 and var mistFlight) { <small>· Fly @mistFlight ft. (Gaseous Form)</small> }
+            @if (CurrentCreatureForm?.OtherMovement is { Length: > 0 } formMovement) { <small>· @formMovement</small> }
+            @if (CurrentCreatureForm is null && Data.Origin == "Elf (Sea)") { <small>· Swim 30 ft.</small> }
+            @if (PlayRules.HasSelfEffect(SheetRecord?.Play, TwilightDomainRules.Flight)) { <small>· Fly @WalkingSpeed ft.</small> }
+            @if (PhbDomainRules.DomainOf(Data, SheetRecord?.Play) is (PhbDomainRules.Tempest, >= 17)) { <small>· Fly @WalkingSpeed ft. outdoors above ground</small> }
+        </dd></div>
+        @if (ItemEffectRules.Maximum(ItemEffects, ItemEffectKind.JumpMultiplier, 1) is > 1 and var jumps)
+        {
+            <div><dt>Jump distance</dt><dd>×@jumps within available movement</dd></div>
+        }
+        @if (Data.Advanced && ElfBladesingerRules.Wizard(Data, SheetRecord?.Play)?.Level >= 20)
+        {
+            <div><dt>Magesight</dt><dd>120 ft. through magical and nonmagical darkness</dd></div>
+        }
+        else if (CharacterStats.Darkvision(Data, SheetRecord?.Play, ItemEffects) is > 0 and var darkvision)
+        {
+            <div><dt>Darkvision</dt><dd>@darkvision ft.</dd></div>
+        }
+        <div><dt>Proficiency</dt><dd>@CharacterStats.Signed(CharacterStats.Proficiency(Data))</dd></div>
+        <div><dt>Passive Perception</dt><dd>@(10 + PassiveAdjustment + SheetSkillBonus(Ability.Wisdom, "Perception") + (Data.Feats.Contains("Observant") ? 5 : 0))</dd></div>
+    </dl>
+
+    <details class="stat-math mb-3">
+        <summary>Calculation breakdowns</summary>
+        @{
+            var trainedBonus = CharacterStats.Proficiency(Data);
+            var dexterity = CharacterStats.Modifier(EffectiveData, Ability.Dexterity);
+            var itemInitiative = ItemEffectRules.Total(ItemEffects, ItemEffectKind.Initiative);
+            var initiative = CharacterStats.Initiative(EffectiveData);
+        }
+        <div class="mt-2">
+            <p><strong>AC @acTotal</strong> · @string.Join(" · ", steps)</p>
+            @if (SheetRecord?.Play is { } hpState)
+            {
+                var firstDie = CharacterStats.HitDie(EffectiveData);
+                var constitution = CharacterStats.Modifier(EffectiveData, Ability.Constitution) * Data.CharacterLevel;
+                var baseMaximum = PlayRules.MaxHp(EffectiveData, hpState.HitPointsFromLevels);
+                var normalSpeed = CurrentCreatureForm?.Speed ?? EquipmentItems.Speed(SheetRecord, EquippedArmor);
+                <p><strong>Max HP @TransformationRules.MaximumHp(hpState, PlayRules.MaxHp(EffectiveData, hpState))</strong>
+                    @if (TransformationRules.Active(hpState) is { } shape && TransformationRules.ReplacesHp(shape))
+                    {
+                        <span> · Current form replaces character HP</span>
+                    }
+                    else
+                    {
+                        <span> · First Hit Die @firstDie @Adjustment("Level gains", hpState.HitPointsFromLevels)
+                            @Adjustment("CON across levels", constitution)
+                            @Adjustment("Feats and traits", baseMaximum - firstDie - constitution - hpState.HitPointsFromLevels)
+                            @Adjustment("Effects", HitPointEffects.MaximumBonus(hpState))</span>
+                        @if (CurrentConditions.Level("Exhaustion") >= 4) { <span> · Halved by exhaustion</span> }
+                    }
+                </p>
+                <p><strong>Speed @WalkingSpeed ft.</strong> · Before effects @normalSpeed ft.
+                    @if (CurrentConditions.Has(SubclassFeatureRules.Bladesong)) { <span> · Bladesong +10</span> }
+                    @if (PlayRules.IsHasted(hpState)) { <span> · Haste ×2</span> }
+                    @if (PlayRules.IsSlowed(hpState)) { <span> · Slow ÷2</span> }
+                    @if (CurrentConditions.Has("Ray of Frost")) { <span> · Ray of Frost −10</span> }
+                    @if (WalkingSpeed == 0) { <span> · No walking movement</span> }
+                    else if (CurrentConditions.Level("Fatigue") >= 6) { <span> · Fatigue cap 5 ft.</span> }
+                    else if (CurrentConditions.Level("Fatigue") >= 3 || CurrentConditions.Level("Exhaustion") >= 2) { <span> · Condition ÷2</span> }
+                </p>
+            }
+            <p><strong>Initiative @CharacterStats.Signed(initiative + itemInitiative)</strong> · DEX @CharacterStats.Signed(dexterity)
+                @if (Data.Feats.Contains("Alert")) { <span> · Alert +5</span> }
+                @if (initiative != dexterity + (Data.Feats.Contains("Alert") ? 5 : 0)) { <span> · Preternatural Awareness @CharacterStats.Signed(CharacterStats.Modifier(EffectiveData, Ability.Wisdom))</span> }
+                @if (itemInitiative != 0) { <span> · Items @CharacterStats.Signed(itemInitiative)</span> }
+            </p>
+            <p><strong>Passive Perception</strong> · 10 base · Perception @CharacterStats.Signed(SheetSkillBonus(Ability.Wisdom, "Perception"))
+                @if (Data.Feats.Contains("Observant")) { <span> · Observant +5</span> }
+                @if (PassiveAdjustment != 0) { <span> · Disadvantage −5</span> }
+            </p>
+            <p><strong>Proficiency +@trainedBonus</strong> · Character level @Data.CharacterLevel</p>
+            @if (Saved is { } equipped)
+            {
+                @foreach (var weapon in CharacterStats.EquippedAttacks(equipped))
+                {
+                    <p><strong>@weapon.Name @weapon.AttackRoll</strong> · @weapon.Breakdown · Damage @weapon.Damage</p>
+                }
+            }
+            @if (Enum.TryParse<Ability>(EffectiveData.Magic.Ability, true, out var casting) && Enum.IsDefined(casting))
+            {
+                var spellMod = CharacterStats.Modifier(EffectiveData, casting);
+                var baseAttack = spellMod + trainedBonus;
+                @if (EffectiveData.Magic.AttackBonus is int attackBonus)
+                {
+                    <p><strong>Spell attack @CharacterStats.Signed(attackBonus)</strong> · @casting @CharacterStats.Signed(spellMod) · Proficiency +@trainedBonus @Adjustment("Items", ItemEffectRules.Total(ItemEffects, ItemEffectKind.SpellAttack)) @Adjustment("Other bonuses", attackBonus - baseAttack - ItemEffectRules.Total(ItemEffects, ItemEffectKind.SpellAttack))</p>
+                }
+                @if (EffectiveData.Magic.SaveDc is int saveDc)
+                {
+                    <p><strong>Spell save DC @saveDc</strong> · 8 base · @casting @CharacterStats.Signed(spellMod) · Proficiency +@trainedBonus @Adjustment("Items", ItemEffectRules.Total(ItemEffects, ItemEffectKind.SpellSaveDc)) @Adjustment("Other bonuses", saveDc - 8 - baseAttack - ItemEffectRules.Total(ItemEffects, ItemEffectKind.SpellSaveDc))</p>
+                }
+            }
+            <label><input type="checkbox" @bind="showRollMath" /> Show calculations alongside saves and skills</label>
+        </div>
+    </details>
+
+    @if (Saved is { } playable)
+    {
+        var conSave = CharacterStats.Modifier(EffectiveData, Ability.Constitution)
+            + ItemEffectRules.SavingThrow(ItemEffects, Ability.Constitution)
+            + (Data.Saves.Contains("Constitution") ? CharacterStats.Proficiency(Data) : 0)
+            + (ArtificerSorcererRules.Artificer(Data, playable.Play)?.Level >= 20 ? GearState.From(playable).Attuned.Length : 0);
+        <PlayControls ConstitutionSave="conSave" Character="playable" OnChange="OnSheetChange" OnPrepareAfterRest="OnPrepareAfterRest" />
+    }
+
+    <section class="sheet-section">
+            <details open class="sheet-fold" data-jump="abilities">
+                <summary><sheet-memory>Abilities, saves, and skills</sheet-memory></summary>
+        <div class="section-heading">
+
+            <div class="section-actions">
+                @EditButton(3, "Edit scores")
+                @EditButton(4, "Edit bonuses")
+                @EditButton(5, "Edit skills")
+            </div>
+        </div>
+        @if (Data.Advanced)
+        {
+            <p class="sheet-note">Skills are grouped by their default ability. In Advanced 5e, the Narrator can use a different ability when it fits the action.</p>
+        }
+        @if (Saved is { } boonCharacter)
+        {
+            <AbilityBoons Character="boonCharacter" OnChange="OnSheetChange" />
+        }
+        <div class="ability-grid">
+            @foreach (var ability in Enum.GetValues<Ability>())
+            {
+                var modifier = CharacterStats.Modifier(EffectiveData, ability);
+                var soulBonus = ArtificerSorcererRules.Artificer(Data, SheetRecord?.Play)?.Level >= 20 && Saved is { } artificer
+                ? GearState.From(artificer).Attuned.Length : 0;
+                var saveProficient = Data.Saves.Contains(ability.ToString());
+                <section class="ability-box" aria-label="@ability.ToString()">
+                    <h5>@ability</h5>
+                    <div class="ability-score">
+                        <strong>@Data.Scores[(int)ability]@(Data.BaseScores[(int)ability].IsPhysical ? "*" : "")</strong>
+                        @if (EffectiveData.Scores[(int)ability] != Data.Scores[(int)ability])
+                        {
+                            <strong class="fs-5" title="Score with equipped magic items">(@EffectiveData.Scores[(int)ability])</strong>
+                        }
+                        <span>@CharacterStats.Signed(modifier) <small>modifier</small></span>
+                    </div>
+                    @if (Data.BoonBonus(ability) is > 0 and var bonus)
+                    {
+                        <p class="sheet-note mb-2">@Data.NormalScore(ability) normal · +@bonus from boons</p>
+                    }
+                    <dl class="ability-skills">
+                        @{ var untrainedDisadvantage = UntrainedArmorPenalty && ability is Ability.Strength or Ability.Dexterity; }
+                        <div class="saving-throw">
+                            <dt>Saving throw @if (saveProficient) { <span title="Proficient">●</span> }
+                                <small>@(CurrentConditions.AutoFail(ability) ? " · Automatic failure" : Conditions.Roll(
+                                    ability == Ability.Strength && CurrentConditions.Has(RaceSpellRules.EnlargeEffect) ||
+                                    ability == Ability.Dexterity && PlayRules.IsHasted(SheetRecord?.Play),
+                                    untrainedDisadvantage || CurrentConditions.Save(ability)))</small>
+                            </dt>
+                            <dd>@CharacterStats.Signed(modifier + soulBonus + ItemEffectRules.SavingThrow(ItemEffects, ability) + (saveProficient ? CharacterStats.Proficiency(Data) : 0) - (ability == Ability.Dexterity && PlayRules.IsSlowed(SheetRecord?.Play) ? 2 : 0))
+                                @if (showRollMath)
+                                {
+                                    <small class="d-block">@ability @CharacterStats.Signed(modifier) @Adjustment("Proficiency", saveProficient ? CharacterStats.Proficiency(Data) : 0) @Adjustment("Attunement", soulBonus) @Adjustment("Items", ItemEffectRules.SavingThrow(ItemEffects, ability)) @Adjustment("Slow", ability == Ability.Dexterity && PlayRules.IsSlowed(SheetRecord?.Play) ? -2 : 0)</small>
+                                }
+                                @if (ability == Ability.Dexterity && HasTwilightShroud) { <small>· +2 with half cover</small> }
+                            </dd>
+                        </div>
+                        @foreach (var skill in CharacterStats.SkillsUnder(ability, Data.Advanced))
+                        {
+                            var sources = Data.Advanced ? Data.Features.Count(choice =>
+                                (choice.Key == "Expertise Training skill or tool" || choice.Key == "Academic skill") && choice.Value == skill ||
+                                choice.Key.StartsWith("Skill Trick", StringComparison.OrdinalIgnoreCase) && LevelBenefits.TrickExpertise(choice.Value).Contains(skill)) : 0;
+                            var expertise = Data.Expertise.Contains(skill);
+                            var proficient = Data.Skills.Contains(skill) || TemporaryProficiency == skill;
+                            var clericDie = ClericRules.ExpertiseDie(Data, skill)
+                                ?? (CharacterStats.Feature(Data, "Academic skill") == skill ? "Expertise die from Scholarly Excellence." : null);
+                            var dice = Data.Advanced ? Math.Max(expertise ? 1 : 0, sources) +
+                                (ClericRules.ExpertiseDie(Data, skill) is null ? 0 : 1) : 0;
+                            var die = CurrentConditions.NoExpertise && dice > 0 ? " (Rattled)" : dice switch { 1 => " + 1d4", 2 => " + 1d6", >= 3 => " + 1d8", _ => "" };
+                            expertise |= dice > 0;
+                            <div>
+                                <dt>@skill <small>@Conditions.Roll(skill == "Acrobatics" && CurrentConditions.Has(SubclassFeatureRules.Bladesong),
+                                    untrainedDisadvantage || CurrentConditions.Check(ability) || skill == "Stealth" && EquippedArmor is { } stealthArmor && CharacterStats.ArmorStealthDisadvantage(Data, stealthArmor))</small>
+                                    @if (expertise || proficient) { <span title="@(expertise ? "Expertise" : "Proficient")">@(expertise ? "◆" : "●")</span> }</dt>
+                                <dd>@CharacterStats.Signed(SheetSkillBonus(ability, skill))@die
+                                    @if (showRollMath)
+                                    {
+                                        var items = ItemEffectRules.SkillCheck(ItemEffects, skill);
+                                        <small class="d-block">@ability @CharacterStats.Signed(modifier) @Adjustment(!Data.Advanced && expertise ? "Expertise" : "Proficiency", SheetSkillBonus(ability, skill) - modifier - items) @Adjustment("Items", items)</small>
+                                    }
+                                    @if (clericDie is not null && !CurrentConditions.NoExpertise) { <small title="@clericDie">ⓘ</small> }</dd>
+                            </div>
+                        }
+                    </dl>
+                </section>
+            }
+        </div>
+        <p class="sheet-note mt-2 mb-0">● Proficient · ◆ Expertise @if (Data.BaseScores.Any(score => score.IsPhysical)) { <span>· * Physical roll entered by the player</span> }</p>
+    </details>
+        </section>
+
+    @if (Saved is { } equippedCharacter)
+    {
+        <section class="sheet-section" aria-label="Attacks and equipment" data-jump="gear">
+            <SheetInventory Character="equippedCharacter" OnChange="OnSheetChange" MoveToGroup="MoveToGroup" DepositCoins="DepositCoins"
+                            Proficiencies="ProficiencySection()" EquipmentWarning="EquipmentWarning()" />
+        </section>
+    }
+    else
+    {
+        <div class="sheet-columns">
+            <section class="sheet-section">
+                <div class="section-heading">
+                    <h4>Attacks and equipment</h4>
+                    @EditButton(10, "Edit equipment")
+                </div>
+                @if (OwnedArmor.Length > 0 || OwnedShields.Length > 0)
+                {
+                    <div class="equipment-controls">
+                        <div>
+                            <label for="review-armor" class="form-label">Worn armor</label>
+                            <select id="review-armor" class="form-select form-select-sm" @bind="armorName">
+                                <option value="">Unarmored</option>
+                                @foreach (var armor in OwnedArmor)
+                                {
+                                    <option value="@armor.Name">@armor.Name@(!CharacterStats.ArmorProficient(Data, armor) ? " (untrained)" : "")</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label for="review-shield" class="form-label">Wielded shield</label>
+                            <select id="review-shield" class="form-select form-select-sm" @bind="shield">
+                                <option value="">None</option>
+                                @foreach (var ownedShield in OwnedShields)
+                                {
+                                    <option value="@ownedShield">@ownedShield@(!CharacterStats.ShieldProficient(Data, ownedShield) ? " (untrained)" : "")</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                }
+                @EquipmentWarning()
+                @if (CharacterStats.Attacks(Data).ToArray() is { Length: > 0 } attacks)
+                {
+                    <div class="responsive-table">
+                        <table class="sheet-attacks">
+                            <thead><tr><th scope="col">Weapon</th><th scope="col">Attack</th><th scope="col">Damage</th></tr></thead>
+                            <tbody>
+                                @foreach (var attack in attacks)
+                                {
+                                    <tr><th scope="row">@attack.Name</th><td>@CharacterStats.Signed(attack.Bonus)</td><td>@attack.Damage</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                <h5>Inventory</h5>
+                <p><strong>@Data.Equipment.Gold.ToString("0.##") gp</strong> remaining</p>
+                <ul class="inventory">
+                    @foreach (var item in Data.Equipment.Items.GroupBy(item => item).OrderBy(group => group.Key))
+                    {
+                        <li>@item.Count() × @item.Key</li>
+                    }
+                </ul>
+            </section>
+            @ProficiencySection()
+        </div>
+    }
+
+    <div class="sheet-columns">
+        <section class="sheet-section">
+            <details open class="sheet-fold" data-jump="features">
+                <summary><sheet-memory>Features and traits</sheet-memory></summary>
+            <div class="section-heading">
+
+                <div class="section-actions">
+                    @EditButton(7, "Edit feats and expertise")
+                    @EditButton(8, "Edit level 1 features")
+                </div>
+            </div>
+            @foreach (var section in featureSections)
+            {
+                <details class="feature-section" @key="section.Name">
+                    <summary><sheet-memory>@section.Name</sheet-memory> <span>@section.Entries.Length</span></summary>
+                    @foreach (var entry in section.Entries)
+                    {
+                        <div class="feature-entry" @key="entry.Name">
+                            @if (entry.Picks.Length == 0)
+                            {
+                                @Explain(section.Name, entry.Name, entry.Info!)
+                            }
+                            else if (entry.Picks.Length == 1 && entry.Info is null)
+                            {
+                                <small>@entry.Name</small>
+                                @FeaturePicks(entry)
+                            }
+                            else
+                            {
+                                <details class="feature-family">
+                                    <summary><sheet-memory>@entry.Name</sheet-memory> <span>@entry.Picks.Length @(entry.Picks.Length == 1 ? "choice" : "choices")</span></summary>
+                                    @if (entry.Info is { } overview)
+                                    {
+                                        @Explain(section.Name + entry.Name, "Overview", overview)
+                                    }
+                                    @FeaturePicks(entry)
+                                </details>
+                            }
+                        </div>
+                    }
+                </details>
+            }
+        </details>
+        </section>
+
+        <section class="sheet-section">
+            <details open class="sheet-fold" data-jump="magic">
+                <summary><sheet-memory>Spells and maneuvers</sheet-memory></summary>
+            <div class="section-heading">
+
+                @EditButton(9, "Edit spells and maneuvers")
+            </div>
+            @if (Data.Magic.Ability is not null)
+            {
+                <dl class="identity magic-stats">
+                    <div><dt>Ability</dt><dd>@Data.Magic.Ability</dd></div>
+                    <div><dt>Save DC</dt><dd>@EffectiveData.Magic.SaveDc</dd></div>
+                    <div><dt>Spell attack</dt><dd>@CharacterStats.Signed(EffectiveData.Magic.AttackBonus ?? 0)</dd></div>
+                    <div><dt>@(Data.PactMagicLevel > 0 ? "Pact Magic level" : "Caster level")</dt><dd>@(Data.PactMagicLevel > 0 ? Data.PactMagicLevel : Data.CasterLevel)</dd></div>
+                </dl>
+                <p>@Data.Magic.Slots</p>
+            }
+            <dl class="summary-list">
+                @foreach (var (label, spells) in new[] { ("Cantrips", Data.Magic.Cantrips), ("Spellbook", Data.Magic.Spellbook),
+                    ("Prepared spells", Data.Magic.Prepared), ("Known spells", Data.Magic.Known) })
+                {
+                    @foreach (var group in spells.GroupBy(spell => spell.Level))
+                    {
+                        <div><dt>@label@(group.Key > 0 ? $" · level {group.Key}" : "")</dt><dd>
+                            @foreach (var spell in group.DistinctBy(spell => spell.Name))
+                            {
+                                @Explain(label, spell.Name, SpellDetails.For(spell.Name, null, Data.Advanced, PlayRules.Books(Data)))
+                            }
+                        </dd></div>
+                    }
+                }
+                @foreach (var (label, names) in new[] { ("Always prepared", Data.Magic.AlwaysPrepared), ("Granted spells", Data.Magic.GrantedSpells),
+                    ("Combat traditions", Data.Magic.Traditions), ("Maneuvers", Data.Magic.Maneuvers) })
+                {
+                    if (names.Length > 0)
+                    {
+                        <div><dt>@label</dt><dd>
+                            @foreach (var name in names)
+                            {
+                                var info = label switch
+                                {
+                                    "Maneuvers" => CharacterFeatureInfo.Maneuver(Data, name),
+                                    "Combat traditions" => new(name, "This tradition determines which combat maneuvers you may learn. Inspect your individual maneuvers for their degree and exertion cost.", []),
+                                    _ => SpellDetails.For(name, null, Data.Advanced, PlayRules.Books(Data))
+                                };
+                                @Explain(label, name, info)
+                            }
+                        </dd></div>
+                    }
+                }
+                @if (Data.Magic.Exertion > 0) { <div><dt>Exertion</dt><dd>@Explain("exertion", Data.Magic.Exertion.ToString(), CharacterFeatureInfo.Automatic(Data, "Exertion"))</dd></div> }
+            </dl>
+            @if (RaceSpellRules.For(Data.Origin, Data.CharacterLevel) is { Length: > 0 } raceSpells)
+            {
+                <p><strong>Duergar Magic</strong> · @string.Join(", ", raceSpells.Select(spell => spell.Label))</p>
+            }
+            @if (ElfBladesingerRules.DrowSpells(Data.Origin, Data.CharacterLevel) is { Length: > 0 } drowSpells)
+            {
+                <p><strong>Drow Magic</strong> · @string.Join(", ", drowSpells.Select(spell => spell.Name))</p>
+            }
+            @if (ElfBladesingerRules.DrowSpells(Data.Origin, Data.CharacterLevel).Length == 0 && RaceSpellRules.For(Data.Origin, Data.CharacterLevel).Length == 0 && Data.Magic.Ability is null && Data.Magic.Cantrips.Length == 0 && Data.Magic.Maneuvers.Length == 0)
+            {
+                <p class="sheet-note">No spells or maneuvers selected.</p>
+            }
+        </details>
+        </section>
+    </div>
+</article>
+
+@if (Saved is null)
+{
+    @if (saveFailed)
+    {
+        <p class="alert alert-danger mt-3" role="alert">Couldn’t save this character. Check that browser storage is available and try again.</p>
+    }
+    <WizardNavigation BackLabel="@(Draft is null ? "Back to starting equipment" : "Back to level 1 review")" OnBack="OnBack"
+                      NextLabel="@(OnAdvance.HasDelegate ? AdvanceLabel : saving ? "Saving…" : "Save Character")"
+                      OnNext="SaveAsync" NextDisabled="@(saving || (OnAdvance.HasDelegate && Data.Issues.Length > 0))" />
+}
+
+@code {
+    private RenderFragment ProficiencySection() => @<text>
+        <section class="sheet-section proficiency-summary">
+            <details open class="sheet-fold" data-jump="training">
+                <summary><sheet-memory>Proficiencies and languages</sheet-memory></summary>
+            <div class="section-heading">
+
+                @EditButton(6, "Edit proficiencies")
+            </div>
+            <dl class="summary-list">
+                @foreach (var (label, items) in new[] { ("Armor", Data.Armor), ("Weapons", SheetRecord?.Play?.BlessedWeapon is { } blessedWeapon ? Data.Weapons.Append($"{blessedWeapon} (Blessed Proficiency)").ToArray() : Data.Weapons), ("Tools", TemporaryProficiency is { } tool && ProficiencyRules.AllTools.Contains(tool)
+                    ? Data.Tools.Append(tool).Distinct().ToArray() : Data.Tools), ("Languages", Data.Languages) })
+                {
+                    <div><dt>@label</dt><dd>@(items.Length > 0 ? string.Join(", ", items) : "—")</dd></div>
+                }
+            </dl>
+        </details>
+        </section>
+    </text>;
+
+    private RenderFragment EquipmentWarning() => @<text>
+            @if (UntrainedArmorPenalty)
+            {
+                <p class="sheet-note">Untrained equipment imposes disadvantage on Strength and Dexterity checks, saves, and attacks, and prevents spellcasting.</p>
+            }
+            @if (CharacterStats.SuppressesShieldAc(Data, shield))
+            {
+                <p class="sheet-note">An untrained shield grants no Armor Class bonus.</p>
+            }
+    </text>;
+
+    private RenderFragment FeaturePicks(FeatureEntry entry) => @<text>
+        @foreach (var pick in entry.Picks)
+        {
+            <div class="feature-pick">
+                @if (pick.Level.Length > 0) { <small>@pick.Level</small> }
+                <div>
+                    @foreach (var part in pick.Parts)
+                    {
+                        @if (part.Label.Length > 0) { <small> · @part.Label </small> }
+                        @Explain(part.Key, part.Value, part.Info)
+                    }
+                </div>
+            </div>
+        }
+    </text>;
+
+    private RenderFragment Explain(string group, string value, ChoiceInfo info) => @<text>
+        <button type="button" class="sheet-explain" aria-label="@($"About {info.Title}")"
+                aria-expanded="@((openExplanation == (group, value)).ToString().ToLowerInvariant())"
+                aria-controls="@(openExplanation == (group, value) ? "sheet-feature-info" : null)"
+                @onclick="() => openExplanation = openExplanation == (group, value) ? null : (group, value)">@value</button>
+        @if (openExplanation == (group, value))
+        {
+            <div class="sheet-explanation-panel">
+                <ChoiceInfoPanel Id="sheet-feature-info" Info="info" OnClose="() => openExplanation = null" />
+            </div>
+        }
+    </text>;
+
+    private RenderFragment IdentityInfo(string field, string value) => value.Length == 0 ? @<span>—</span> :
+        Explain(field, value, CharacterDetailInfo.For(field, value, Data.Advanced, null, Data.Culture, PlayRules.Books(Data)));
+
+    private RenderFragment EditButton(int step, string label) => @<text>
+        @if (SheetRecord is null)
+        {
+            <button type="button" class="sheet-edit" disabled="@saving" @onclick="() => OnEdit.InvokeAsync(step)">@label</button>
+        }
+    </text>;
+}

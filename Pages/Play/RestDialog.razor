@@ -1,0 +1,72 @@
+@inject IJSRuntime JS
+@inject ReferenceScope Rules
+@implements IAsyncDisposable
+
+<dialog @ref="dialog" class="rest-dialog rounded border shadow p-3 p-sm-4" aria-labelledby="rest-title">
+    <h2 id="rest-title" class="h5" tabindex="-1" autofocus>@Title</h2>
+    @if (Benefits.Length > 0)
+    {
+        <ul class="ps-3">
+            @foreach (var benefit in Benefits)
+            {
+                <li>@benefit</li>
+            }
+        </ul>
+    }
+    @ChildContent
+    <div class="d-flex justify-content-end flex-wrap gap-2 mt-3">
+        <button type="button" class="btn btn-outline-secondary me-auto" @onclick="() => Rules.Open.InvokeAsync()">Rules reference</button>
+        <button type="button" class="btn @(OfferPreparation || OnConfirm.HasDelegate ? "btn-outline-secondary" : "btn-primary")"
+                data-rest-done disabled="@(Busy || closing)" @onclick="() => Finish(false)">@(OnConfirm.HasDelegate ? "Cancel" : "Done")</button>
+        @if (OnConfirm.HasDelegate)
+        {
+            <button type="button" class="btn btn-primary" disabled="@(Busy || closing)" @onclick="() => Finish(false, true)">@ConfirmLabel</button>
+        }
+        else if (OfferPreparation)
+        {
+            <button type="button" class="btn btn-primary" disabled="@(Busy || closing)" @onclick="() => Finish(true)">Change prepared spells</button>
+        }
+    </div>
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string[] Benefits { get; set; } = [];
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public bool OfferPreparation { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback<bool> OnDone { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public string ConfirmLabel { get; set; } = "Confirm";
+
+    private ElementReference dialog;
+    private IJSObjectReference? module;
+    private bool closing;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./restDialog.js");
+            await module.InvokeVoidAsync("show", dialog);
+        }
+    }
+
+    private async Task Finish(bool prepare, bool confirmed = false)
+    {
+        if (Busy || closing) return;
+        closing = true;
+        if (module is not null)
+            await module.InvokeVoidAsync("close", dialog);
+        if (confirmed)
+            await OnConfirm.InvokeAsync();
+        else
+            await OnDone.InvokeAsync(prepare);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is not null)
+            await module.DisposeAsync();
+    }
+}

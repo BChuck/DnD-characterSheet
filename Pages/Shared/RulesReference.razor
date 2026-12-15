@@ -1,0 +1,149 @@
+@inject ReferenceScope Scope
+@inject IJSRuntime JS
+@implements IDisposable
+
+<button type="button" class="rules-launch" aria-haspopup="dialog" @onclick="Open">
+    <span aria-hidden="true">⌕</span> Rules
+</button>
+
+<dialog @key="session" @ref="dialog" aria-labelledby="rules-title" class="rules-dialog" @onclose="Closed">
+    @if (index is not null)
+    {
+        <div class="rules-body">
+            <header>
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <h2 id="rules-title">Rules reference</h2>
+                    <form method="dialog"><button class="btn-close" aria-label="Close rules"></button></form>
+                </div>
+                <details>
+                    <summary>@(selection?.Label ?? "Browse") · @(advanced ? "A5E" : "2014 PHB") · @books.Count add-ons</summary>
+                    @if (selection is null)
+                    {
+                        <label><input type="checkbox" checked="@advanced" @onchange="ChangeBase" /> Use Advanced 5e</label>
+                    }
+                    @foreach (var book in ReferenceScope.Sourcebooks)
+                    {
+                        if (selection is null)
+                        {
+                            <label><input type="checkbox" checked="@books.Contains(book.Id)" @onchange="e => ChangeBook(book.Id, (bool)e.Value!)" /> @book.Title</label>
+                        }
+                        else if (books.Contains(book.Id))
+                        {
+                            <div>@book.Title</div>
+                        }
+                    }
+                    @if (selection is not null) { <small>Follows the character’s sourcebook settings.</small> }
+                </details>
+                <div class="search-row">
+                    <input type="search" autofocus aria-label="Search rules" class="form-control" placeholder="Search names or rules text" @bind="query" @bind:event="oninput" @bind:after="Search" />
+                    <select class="form-select" aria-label="Rules category" @bind="category" @bind:after="Search">
+                        <option value="">All categories</option>
+                        @foreach (var item in index.Categories) { <option>@item</option> }
+                    </select>
+                </div>
+            </header>
+            <div class="results" @key="results">
+                <small role="status">@results.Length matches</small>
+                @if (results.Length == 0)
+                {
+                    <p>Try a shorter phrase or choose All categories. Results are limited to the selected books.</p>
+                }
+                @foreach (var hit in results.Take(limit))
+                {
+                    <details class="entry" @key="hit">
+                        <summary>
+                            <strong>@hit.Info.Title</strong>
+                            <small>@hit.Category @(hit.Context.Length > 0 ? $"· {hit.Context}" : "")</small>
+                        </summary>
+                        @if (hit.Info.Benefits.Length > 0)
+                        {
+                            <ul>@foreach (var fact in hit.Info.Benefits) { <li>@fact</li> }</ul>
+                        }
+                        <p>@hit.Info.Description</p>
+                        <small>@hit.Info.Source</small>
+                    </details>
+                }
+                @if (results.Length > limit)
+                {
+                    <button class="btn btn-outline-secondary mt-2" @onclick="() => limit += 25">Show more</button>
+                }
+            </div>
+        </div>
+    }
+</dialog>
+
+@code {
+    private ElementReference dialog;
+    private ReferenceScope.Selection? selection;
+    private RuleIndex? index;
+    private bool indexedAdvanced;
+    private HashSet<string>? indexedBooks;
+    private RuleIndex.Result[] results = [];
+    private bool advanced, browseAdvanced;
+    private readonly HashSet<string> browseBooks = ReferenceScope.Sourcebooks.Select(b => b.Id).ToHashSet();
+    private HashSet<string> books = [];
+    private string query = "", category = "";
+    private int limit;
+    private bool opening;
+    private int session;
+
+    protected override void OnInitialized() => Scope.Open = EventCallback.Factory.Create(this, Open);
+    public void Dispose() => Scope.Open = default;
+
+    private void Open()
+    {
+        // A native close event can arrive after another open. Give each dialog its own event target.
+        session++;
+        query = "";
+        selection = Scope.Current;
+        advanced = selection?.Advanced ?? browseAdvanced;
+        books = selection?.Books ?? browseBooks;
+        Rebuild();
+        opening = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!opening) return;
+        opening = false;
+        await JS.InvokeVoidAsync("openRulesReference", dialog);
+    }
+
+    private void Closed()
+    {
+        results = [];
+        query = "";
+    }
+
+    private void ChangeBase(ChangeEventArgs e)
+    {
+        advanced = browseAdvanced = (bool)e.Value!;
+        Rebuild();
+    }
+
+    private void ChangeBook(string id, bool enabled)
+    {
+        if (enabled) browseBooks.Add(id);
+        else browseBooks.Remove(id);
+        Rebuild();
+    }
+
+    private void Rebuild()
+    {
+        // Reuse only the last book combination, never a character's personal state.
+        if (index is null || indexedAdvanced != advanced || indexedBooks?.SetEquals(books) != true)
+        {
+            index = new(advanced, books);
+            indexedAdvanced = advanced;
+            indexedBooks = new(books);
+        }
+        category = "";
+        Search();
+    }
+
+    private void Search()
+    {
+        limit = 25;
+        results = index!.Search(query, category);
+    }
+}

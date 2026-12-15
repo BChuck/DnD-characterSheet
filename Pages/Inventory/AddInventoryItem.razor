@@ -1,0 +1,284 @@
+<details class="mb-3" open="@InitiallyExpanded">
+    <summary>Add an item</summary>
+    <form class="mt-2" aria-label="@FormLabel" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+        <div class="row g-2">
+            <div class="col-md">
+                <label class="form-label" for="@FieldId("template")">Equipment template</label>
+                <select class="form-select" id="@FieldId("template")" @bind="template" @bind:after="UseTemplate">
+                    <option value="">Custom item</option>
+                    @foreach (var group in Templates)
+                    {
+                        <optgroup label="@EquipmentItems.KindLabel(group.Key)">
+                            @foreach (var option in group)
+                            {
+                                <option value="@option">@option</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </div>
+            <div class="col-md">
+                <label class="form-label" for="@FieldId("new-name")">Item name</label>
+                <input class="form-control" id="@FieldId("new-name")" maxlength="120" @bind="name" @bind:event="oninput" required />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="@FieldId("new-count")">Quantity</label>
+                <input type="number" class="form-control" id="@FieldId("new-count")" min="1" max="999" @bind="quantity" required />
+            </div>
+        </div>
+        @if (ConfigurableTemplate?.Configuration is { } purchaseChoice)
+        {
+            <label class="form-label mt-2" for="@FieldId("catalog-choice")">@purchaseChoice.Label</label>
+            @if (purchaseChoice.FreeText)
+            {
+                <input id="@FieldId("catalog-choice")" class="form-control" maxlength="60" required
+                       @bind="catalogChoice" @bind:event="oninput" />
+            }
+            else
+            {
+                <select id="@FieldId("catalog-choice")" class="form-select" @bind="catalogChoice" required>
+                    <option value="">Choose an option</option>
+                    @foreach (var option in purchaseChoice.Options) { <option>@option</option> }
+                </select>
+            }
+        }
+        @if (!string.IsNullOrWhiteSpace(name))
+        {
+            <ItemPreview @key="template" PanelId="@PreviewId" Read="PreviewItem" InitiallyOpen="@(template.Length > 0)" />
+            @if (FindExisting?.Invoke(DraftName) is not null)
+            {
+                <p class="form-text mb-1">Adding another copy uses the properties already saved for this item.</p>
+            }
+        }
+        else
+        {
+            <p class="form-text mb-1">Choose a template or enter a custom item name to preview its details.</p>
+        }
+        <div class="row g-2 mt-1">
+            <div class="col-sm">
+                <label class="form-label" for="@FieldId("new-kind")">Item type</label>
+                <select class="form-select" id="@FieldId("new-kind")" @bind="kind" @bind:after="ChangeKind">
+                    @foreach (var option in Enum.GetValues<ItemKind>())
+                    {
+                        <option value="@option">@EquipmentItems.KindLabel(option)</option>
+                    }
+                </select>
+            </div>
+            @if (UsesBaseItem)
+            {
+                <div class="col-sm">
+                    <label class="form-label" for="@FieldId("new-base")">Base @EquipmentItems.KindLabel(kind).ToLowerInvariant()</label>
+                    <select class="form-select" id="@FieldId("new-base")" @bind="baseItem">
+                        <option value="">Custom</option>
+                        @foreach (var option in BaseOptions)
+                        {
+                            <option value="@option">@option</option>
+                        }
+                    </select>
+                </div>
+            }
+            else
+            {
+                <div class="col-sm">
+                    <label class="form-label" for="@FieldId("new-slot")">Equipment slot</label>
+                    <select class="form-select" id="@FieldId("new-slot")" @bind="slot">
+                        <option value="">Carried</option>
+                        @foreach (var (position, label) in EquipmentItems.Slots.Where(entry => entry.Slot != EquipmentSlot.RingTwo))
+                        {
+                            <option value="@position">@(position == EquipmentSlot.RingOne ? "Ring" : label)</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="col-sm">
+                <label class="form-label" for="@FieldId("new-weight")">Weight per item (lb.)</label>
+                <input type="number" class="form-control" id="@FieldId("new-weight")" min="0" max="100000" step="0.01" @bind="weight" />
+            </div>
+        </div>
+
+        @if (kind == ItemKind.Weapon)
+        {
+            <fieldset class="border rounded p-2 mt-3">
+                <legend class="float-none w-auto px-2 fs-6">Weapon properties</legend>
+                <div class="row g-2">
+                    <div class="col-sm"><label class="form-label" for="@FieldId("damage")">Damage dice</label><input class="form-control" id="@FieldId("damage")" placeholder="@(baseItem.Length > 0 ? "Use base weapon" : "Example: 1d8")" @bind="damage" maxlength="8" /></div>
+                    <div class="col-sm"><label class="form-label" for="@FieldId("damage-type")">Damage type</label><select class="form-select" id="@FieldId("damage-type")" @bind="damageType"><option value="">@(baseItem.Length > 0 ? "Use base weapon" : "Choose a type")</option>@foreach (var type in PlayRules.DamageTypes) { <option value="@type.ToLowerInvariant()">@type</option> }</select></div>
+                    <div class="col-sm"><label class="form-label" for="@FieldId("versatile")">Versatile dice</label><input class="form-control" id="@FieldId("versatile")" placeholder="Example: 1d10" @bind="versatile" maxlength="8" /></div>
+                </div>
+                @if (baseItem.Length == 0)
+                {
+                    <div class="d-flex flex-wrap gap-3 mt-2">
+                        <label><input type="checkbox" @bind="simple" /> Simple weapon</label>
+                        <label><input type="checkbox" @bind="ranged" /> Ranged</label>
+                        <label><input type="checkbox" @bind="finesse" /> Finesse</label>
+                        <label><input type="checkbox" @bind="twoHanded" /> Two-handed</label>
+                    </div>
+                }
+                <div class="vstack gap-2 mt-3">
+                    @foreach (var row in extraDamage)
+                    {
+                        <div class="row g-2 align-items-end" @key="row">
+                            <div class="col-sm">
+                                <label class="form-label" for="@FieldId($"extra-damage-{row.Id}")">Extra dice or flat damage</label>
+                                <input id="@FieldId($"extra-damage-{row.Id}")" class="form-control" placeholder="Example: 1d6 or 3"
+                                       maxlength="8" @bind="row.Dice" @bind:event="oninput" />
+                            </div>
+                            <div class="col-sm">
+                                <label class="form-label" for="@FieldId($"extra-damage-type-{row.Id}")">Damage type</label>
+                                <select id="@FieldId($"extra-damage-type-{row.Id}")" class="form-select" @bind="row.Type">
+                                    <option value="">Choose a type</option>
+                                    @foreach (var type in PlayRules.DamageTypes) { <option value="@type.ToLowerInvariant()">@type</option> }
+                                </select>
+                            </div>
+                            <div class="col-auto">
+                                <button type="button" class="btn btn-outline-danger" disabled="@Busy"
+                                        aria-label="@($"Remove extra damage {extraDamage.IndexOf(row) + 1}")"
+                                        @onclick="() => extraDamage.Remove(row)">Remove</button>
+                            </div>
+                        </div>
+                    }
+                    <div><button type="button" class="btn btn-outline-primary" disabled="@Busy" @onclick="AddDamageRow">Add damage type</button></div>
+                    @if (extraDamage.Count > 0)
+                    {
+                        <p class="form-text mb-0">Extra damage applies on a hit with either grip. Ability and enhancement modifiers apply to the base damage.</p>
+                    }
+                </div>
+            </fieldset>
+        }
+        @if (kind == ItemKind.Armor && baseItem.Length == 0)
+        {
+            <div class="row g-2 mt-2">
+                <div class="col-sm"><label class="form-label" for="@FieldId("armor-type")">Armor category</label><select class="form-select" id="@FieldId("armor-type")" @bind="armorCategory"><option>Light</option><option>Medium</option><option>Heavy</option></select></div>
+                <div class="col-sm"><label class="form-label" for="@FieldId("base-ac")">Base AC</label><input class="form-control" id="@FieldId("base-ac")" type="number" min="1" max="30" @bind="baseAc" /></div>
+                <div class="col-sm"><label class="form-label" for="@FieldId("armor-str")">Required Strength</label><input class="form-control" id="@FieldId("armor-str")" type="number" min="0" max="30" @bind="requiredStrength" /></div>
+            </div>
+            <label class="d-block mt-2"><input type="checkbox" @bind="stealthDisadvantage" /> Disadvantage on Stealth</label>
+        }
+
+        <div class="d-flex flex-wrap gap-3 mt-3">
+            <label><input type="checkbox" @bind="consumable" /> Consumable</label>
+            <label><input type="checkbox" @bind="attunement" /> Requires attunement</label>
+        </div>
+        <details class="border rounded p-2 mt-3" open="@expandEffects">
+            <summary>Magic and passive effects</summary>
+            <div class="vstack gap-2 mt-2">
+                @foreach (var row in effectRows)
+                {
+                    <div class="border rounded p-2" @key="row">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-md">
+                                <label class="form-label" for="@FieldId($"effect-kind-{row.Id}")">Effect type</label>
+                                <select class="form-select" id="@FieldId($"effect-kind-{row.Id}")" @bind="row.Kind" @bind:after="() => ResetEffect(row)">
+                                    <option value="">Choose an effect type</option>
+                                    @foreach (var effect in Enum.GetValues<ItemEffectKind>().Where(effect => effect != ItemEffectKind.Enhancement || UsesBaseItem))
+                                    {
+                                        <option value="@effect">@EffectLabel(effect)</option>
+                                    }
+                                </select>
+                            </div>
+                            @if (row.Kind is { } effectKind)
+                            {
+                                @if (EffectTargets(effectKind) is { } targets)
+                                {
+                                    <div class="col-md">
+                                        <label class="form-label" for="@FieldId($"effect-target-{row.Id}")">@TargetLabel(effectKind)</label>
+                                        <select class="form-select" id="@FieldId($"effect-target-{row.Id}")" @bind="row.Target">
+                                            <option value="">@(effectKind == ItemEffectKind.SavingThrow ? "All saving throws" : "Choose an option")</option>
+                                            @foreach (var target in targets) { <option value="@target">@target</option> }
+                                        </select>
+                                    </div>
+                                }
+                                @if (EffectRange(effectKind) is { } range)
+                                {
+                                    <div class="col-md-3">
+                                        <label class="form-label" for="@FieldId($"effect-amount-{row.Id}")">@range.Label</label>
+                                        <input class="form-control" id="@FieldId($"effect-amount-{row.Id}")" type="number" step="1"
+                                               min="@range.Min" max="@range.Max" @bind="row.Amount" @bind:event="oninput" />
+                                    </div>
+                                }
+                                @if (effectKind == ItemEffectKind.PassiveTrait)
+                                {
+                                    <div class="col-md">
+                                        <label class="form-label" for="@FieldId($"effect-note-{row.Id}")">Rule text</label>
+                                        <input class="form-control" id="@FieldId($"effect-note-{row.Id}")" maxlength="300" @bind="row.Target" @bind:event="oninput" />
+                                    </div>
+                                }
+                            }
+                            <div class="col-auto">
+                                <button type="button" class="btn btn-outline-danger" aria-label="@($"Remove effect {effectRows.IndexOf(row) + 1}")"
+                                        disabled="@Busy" @onclick="() => effectRows.Remove(row)">Remove</button>
+                            </div>
+                        </div>
+                        @if (row.Kind is not null)
+                        {
+                            <label class="d-block mt-2"><input type="checkbox" @bind="row.UnarmoredOnly" /> Only without armor or a shield</label>
+                        }
+                    </div>
+                }
+                <div><button type="button" class="btn btn-outline-primary" disabled="@Busy" @onclick="AddEffectRow">Add magic effect</button></div>
+                <p class="form-text mb-0">Wear or wield the item and attune to it if required. A passive trait displays its rule text for you to resolve at the table.</p>
+            </div>
+        </details>
+        <details class="border rounded p-2 mt-2" open="@cursed">
+            <summary>Curse</summary>
+            <label class="d-block mt-2"><input type="checkbox" @bind="cursed" /> This item is cursed</label>
+            @if (cursed)
+            {
+                <label class="form-label mt-2" for="@FieldId("curse-trigger")">When the curse starts</label>
+                <select class="form-select" id="@FieldId("curse-trigger")" @bind="curseTrigger">
+                    <option value="Equipped">When equipped</option>
+                    <option value="Attuned">When attuned</option>
+                    <option value="EquippedAndAttuned">When equipped and attuned</option>
+                    <option value="Consumed">When consumed</option>
+                    <option value="Manual">When the player records it</option>
+                </select>
+                <div class="d-flex flex-wrap gap-3 mt-2">
+                    <label><input type="checkbox" @bind="curseLockEquipment" /> Prevent unequipping</label>
+                    <label><input type="checkbox" @bind="curseLockInventory" /> Prevent selling, discarding, or moving</label>
+                    <label><input type="checkbox" @bind="curseLockAttunement" /> Prevent ending attunement</label>
+                </div>
+                <label class="form-label mt-2" for="@FieldId("curse-hp")">Maximum HP reduction</label>
+                <input class="form-control" id="@FieldId("curse-hp")" type="number" min="0" max="9999" @bind="curseHp" />
+                <fieldset class="mt-2">
+                    <legend class="h6">Damage vulnerabilities</legend>
+                    <div class="d-flex flex-wrap gap-3">
+                        @foreach (var type in PlayRules.DamageTypes)
+                        {
+                            <label><input type="checkbox" checked="@curseTypes.Contains(type)" @onchange="e => SetCurseType(type, e.Value is true)" /> @type</label>
+                        }
+                    </div>
+                </fieldset>
+                <label class="form-label mt-2" for="@FieldId("curse-description")">Curse description and effects to resolve at the table</label>
+                <textarea class="form-control" id="@FieldId("curse-description")" rows="2" maxlength="1000" @bind="curseDescription"></textarea>
+                <label class="form-label mt-2" for="@FieldId("curse-removal")">Condition to lift the curse</label>
+                <textarea class="form-control" id="@FieldId("curse-removal")" rows="2" maxlength="500" @bind="curseRemoval"></textarea>
+            }
+        </details>
+        <details class="border rounded p-2 mt-2">
+            <summary>Activation and charges</summary>
+            <label class="d-block mt-2"><input type="checkbox" @bind="hasActivation" /> Add an item action</label>
+            @if (hasActivation)
+            {
+                <div class="row g-2 mt-1">
+                    <div class="col-md"><label class="form-label" for="@FieldId("activation-time")">Activation</label><select class="form-select" id="@FieldId("activation-time")" @bind="activationTiming"><option value="Action">Action</option><option value="BonusAction">Bonus action</option><option value="Reaction">Reaction</option></select></div>
+                    <div class="col-md"><label class="form-label" for="@FieldId("charges")">Charges (0 for unlimited)</label><input type="number" class="form-control" id="@FieldId("charges")" min="0" max="99" @bind="charges" /></div>
+                    <div class="col-md"><label class="form-label" for="@FieldId("effect-rounds")">Tracked rounds (0 for instant)</label><input type="number" class="form-control" id="@FieldId("effect-rounds")" min="0" max="14400" @bind="rounds" /></div>
+                </div>
+                @if (charges > 0)
+                {
+                    <label class="mt-2"><input type="checkbox" @bind="shortRest" /> Also recharge on a short rest</label>
+                }
+                <label class="form-label d-block mt-2" for="@FieldId("effect-text")">What happens when used</label>
+                <textarea class="form-control" id="@FieldId("effect-text")" maxlength="500" rows="2" @bind="activationEffect"></textarea>
+                <p class="form-text mb-0">The action tracks charges and duration. Resolve rolls, targets, and the written effect at the table.</p>
+            }
+        </details>
+        <label class="form-label mt-3" for="@FieldId("new-description")">Description or special properties</label>
+        <textarea class="form-control" id="@FieldId("new-description")" rows="2" maxlength="2000" @bind="description"></textarea>
+        <button type="submit" class="btn btn-primary mt-2" disabled="@(Busy || string.IsNullOrWhiteSpace(name))">Add to inventory</button>
+        @if (error.Length > 0)
+        {
+            <p class="text-danger mt-2 mb-0" role="alert">@error</p>
+        }
+    </form>
+</details>

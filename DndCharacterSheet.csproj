@@ -5,18 +5,14 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tools/ProgressionChecks/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Keep filenames stable for catalog loading in both browser and portable builds. -->
+    <EmbeddedResource Include="Data/*.json" LogicalName="%(Filename)%(Extension)" />
     <Compile Remove="tools/portable/**/*.cs" />
-    <EmbeddedResource Include="AdvancedLevelFeatures.json" LogicalName="AdvancedLevelFeatures.json" />
-    <EmbeddedResource Include="LegacyLevelFeatures.json" LogicalName="LegacyLevelFeatures.json" />
-    <EmbeddedResource Include="SubclassProgression.json" LogicalName="SubclassProgression.json" />
-    <EmbeddedResource Include="CreatureForms.json" LogicalName="CreatureForms.json" />
-    <EmbeddedResource Include="CharacterNames.json" LogicalName="CharacterNames.json" />
-    <EmbeddedResource Include="FeatDetails.json" LogicalName="FeatDetails.json" />
-    <EmbeddedResource Include="StoreItems.json" LogicalName="StoreItems.json" />
-    <EmbeddedResource Include="SpellDetails.json" LogicalName="SpellDetails.json" />
+    <InternalsVisibleTo Include="ProgressionChecks" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" PrivateAssets="all" />
   </ItemGroup>

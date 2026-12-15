@@ -1,0 +1,355 @@
+<div class="level-up-layout @(openSpell is null ? "" : "has-spell-info")">
+<CascadingValue Value="@(new Func<string, Func<ChoiceInfo>, Task>(ToggleSpellInfo))">
+<CascadingValue Name="ChoiceInfoPanelId" Value="@SpellPanelId">
+<CascadingValue Name="OpenChoiceInfo" Value="@openSpellId">
+@if (!CreatingCharacter && stage != LevelStage.Choices)
+{
+    <LevelUpDialog Title="@DialogTitle" OnCancel="OnCancel">
+        @if (stage == LevelStage.Class)
+        {
+            <p>Choose where to spend your new character level.</p>
+            <div class="d-grid gap-2">
+                @foreach (var entry in State.Classes.Where(entry => entry.Level < 20))
+                {
+                    <button type="button" class="btn btn-primary text-start" @onclick="() => ChooseClass(entry.Name)">
+                        @CharacterOptions.ClassLabel(entry.Name, Sheet.Advanced) · Level @entry.Level → @(entry.Level + 1)
+                    </button>
+                }
+                @if (NewMulticlassOptions.Length > 0)
+                {
+                    <button type="button" class="btn btn-outline-primary text-start" @onclick="() => stage = LevelStage.Multiclass">Choose a new multiclass</button>
+                }
+            </div>
+        }
+        else if (stage == LevelStage.Multiclass)
+        {
+            <p>Choose a class to start at level 1.</p>
+            <div class="d-grid gap-2">
+                @foreach (var option in NewMulticlassOptions)
+                {
+                    var name = option.DisplayName(Sheet.Advanced);
+                    <button type="button" class="btn btn-outline-primary text-start" @onclick="() => ChooseClass(name)">@CharacterOptions.ClassLabel(name, Sheet.Advanced)</button>
+                }
+            </div>
+            <button type="button" class="btn btn-outline-secondary mt-3" @onclick="ShowClassPicker">Back to classes</button>
+        }
+        else
+        {
+            <p>Character level @(Sheet.CharacterLevel + 1) · @CharacterOptions.ClassLabel(ClassName, Sheet.Advanced) level @NextLevel</p>
+            @if (NeedsArchetype)
+            {
+                <CharacterDropdown Id="@ArchetypeInfoId" Label="Archetype" Placeholder="Choose an archetype"
+                                   Info="DescribeArchetype"
+                                   Options="ArchetypeOptions" Value="@archetype" ValueChanged="SetArchetype" />
+            }
+            <ul class="level-gains mt-3">
+                <li>Increase maximum HP · choose fixed or rolled HP on the next step</li>
+                @foreach (var gain in KnownGains)
+                {
+                    <li>
+                        <button type="button" class="btn btn-link p-0 text-start level-gain-link"
+                                aria-expanded="@((openSpellId == $"gain-{gain}").ToString().ToLowerInvariant())"
+                                @onclick='() => ToggleSpellInfo($"gain-{gain}", () => DescribeGain(gain))'>@gain</button>
+                    </li>
+                }
+            </ul>
+            @if (openSpell is { } gainInfo)
+            {
+                <ChoiceInfoPanel @key="openSpellId" Id="@SpellPanelId" Info="gainInfo" OnClose="CloseSpellInfo" />
+            }
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <button type="button" class="btn btn-outline-secondary" @onclick="ShowClassPicker">Back to classes</button>
+                <button type="button" class="btn btn-primary" disabled="@(NeedsArchetype && !ArchetypeOptions.Contains(archetype))"
+                        @onclick="ContinueToChoices">Continue to choices</button>
+            </div>
+        }
+    </LevelUpDialog>
+}
+else
+{
+<form class="border rounded bg-light p-3 mb-3" @onsubmit="Save" @onsubmit:preventDefault>
+    <h3 class="h5">Level Up</h3>
+    @if (Sheet.CharacterLevel >= 20)
+    {
+        <p>This character is at level 20.</p>
+        <button type="button" class="btn btn-outline-secondary" @onclick="OnCancel">Close</button>
+    }
+    else
+    {
+        <p>Character level @Sheet.CharacterLevel → @(Sheet.CharacterLevel + 1)</p>
+        @if (CreatingCharacter)
+        {
+        <label class="form-label" for="level-class">Class to advance</label>
+        <select id="level-class" class="form-select mb-3" value="@ClassName" @onchange="SetClass">
+            @foreach (var option in Classes)
+            {
+                var name = option.DisplayName(Sheet.Advanced);
+                var existing = State.Classes.FirstOrDefault(entry => entry.Name == name);
+                <option value="@name">@CharacterOptions.ClassLabel(name, Sheet.Advanced) · @(existing is null ? "Multiclass to level 1" : $"Level {existing.Level + 1}")</option>
+            }
+        </select>
+        @if (KnownGains.Length > 0)
+        {
+            <div class="rounded border p-3 mb-3 bg-white">
+                <h4 class="h6 mb-2">Features for @CharacterOptions.ClassLabel(ClassName, Sheet.Advanced) level @NextLevel</h4>
+                <ul class="mb-0 list-unstyled">
+                    @foreach (var gain in KnownGains)
+                    {
+                        <li class="mb-2">
+                            <button type="button" class="btn btn-link p-0 text-start level-gain-link"
+                                    aria-expanded="@((openSpellId == $"gain-{gain}").ToString().ToLowerInvariant())"
+                                    @onclick='() => ToggleSpellInfo($"gain-{gain}", () => DescribeGain(gain))'>
+                                @gain
+                            </button>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+        }
+        else
+        {
+            <p class="mb-2"><strong>@CharacterOptions.ClassLabel(ClassName, Sheet.Advanced) · Level @NextLevel</strong></p>
+            <button type="button" class="btn btn-outline-secondary mb-3" @onclick="ReviewGains">Review level-up gains</button>
+        }
+        @if (IsNewClass)
+        {
+            @if (!MeetsMulticlassScores)
+            {
+                <p class="form-text">The ability scores do not meet the multiclass prerequisites for one or more classes.</p>
+                @if (Sheet.Advanced)
+                {
+                    <label class="d-block mb-3"><input type="checkbox" @bind="multiclassApproved" /> Our Narrator waives the optional A5E prerequisites</label>
+                }
+            }
+        }
+        @if (CreatingCharacter && NeedsArchetype)
+        {
+            <CharacterDropdown Id="@ArchetypeInfoId" Label="Archetype" Placeholder="Choose an archetype"
+                               Info="DescribeArchetype"
+                               Options="ArchetypeOptions" Value="@archetype" ValueChanged="SetArchetype" />
+        }
+        @if (ArcanaNextLevel > 0)
+        {
+            <ArcanaChoices Sheet="Sheet" Level="ArcanaNextLevel" Values="arcanaChoices" OnChanged="ClearClericError" />
+        }
+        @if (NeedsIllumination)
+        {
+            <CharacterDropdown Id="level-favored-illumination" Label="Favored Illumination" Placeholder="Choose a bonus cantrip"
+                Options="AdvancedClericArchetypes.Illumination" @bind-Value="favoredIllumination" />
+        }
+        @if (CasterChoices.Length > 0)
+        {
+            <CasterChoices Sheet="Sheet" Choices="CasterChoices" Values="casterValues" OnChanged="ClearClericError" />
+        }
+        @if (SupplementalDomainSkills.Length > 0)
+        {
+            <CharacterDropdown Id="level-supplemental-domain-skill" Label="Domain skill proficiency" Placeholder="Choose a skill"
+                               Options="SupplementalDomainSkills" @bind-Value="supplementalDomainSkill" />
+        }
+        @if (TakingPhbDomain)
+        {
+            @foreach (var (label, options) in DomainChoices)
+            {
+                <CharacterDropdown Id="@($"level-domain-{label.Replace(' ', '-')}")" Label="@label" Placeholder="Choose an option"
+                                   Options="options" Value="@(domainChoices.GetValueOrDefault(label, ""))"
+                                   ValueChanged="value => domainChoices[label] = value" />
+            }
+        }
+        <fieldset class="my-3">
+            <legend class="fs-6">Hit point gain · d@HitDie</legend>
+            <label class="me-3"><input type="radio" name="level-hp" checked="@(!rolled)" @onchange="() => rolled = false" /> Fixed (@FixedHp)</label>
+            <label><input type="radio" name="level-hp" checked="@rolled" @onchange="() => rolled = true" /> Rolled</label>
+            @if (rolled)
+            {
+                <div class="d-flex align-items-end flex-wrap gap-2 mt-2">
+                    <div><label for="level-hp-roll" class="form-label">Die result</label>
+                    <input id="level-hp-roll" type="number" min="1" max="@HitDie" class="form-control" @bind="roll" /></div>
+                    <button type="button" class="btn btn-outline-primary" @onclick="() => roll = Random.Shared.Next(1, HitDie + 1)">Roll d@HitDie</button>
+                </div>
+            }
+        </fieldset>
+
+        @if (GrantsImprovement)
+        {
+            <fieldset class="mb-3">
+                <legend class="fs-6">Ability Score Improvement or feat</legend>
+                <select aria-label="Improvement type" class="form-select mb-2" @bind="improvement">
+                    <option value="">Choose an improvement</option>
+                    <option value="asi">Ability Score Improvement</option>
+                    <option value="feat">Feat</option>
+                </select>
+                @if (improvement == "asi")
+                {
+                    <p class="form-text">Choose two +1 increases. You can choose the same ability twice, up to a normal score of 20. Permanent boons are added separately.</p>
+                    <div class="d-flex gap-2">
+                        <select aria-label="First ability increase" class="form-select" @bind="firstAbility">
+                            <option value="">Choose ability</option>
+                            @foreach (var ability in Enum.GetValues<Ability>()) { <option value="@ability">@AsiLabel(ability)</option> }
+                        </select>
+                        <select aria-label="Second ability increase" class="form-select" @bind="secondAbility">
+                            <option value="">Choose ability</option>
+                            @foreach (var ability in Enum.GetValues<Ability>()) { <option value="@ability">@AsiLabel(ability)</option> }
+                        </select>
+                    </div>
+                }
+                @if (improvement == "feat")
+                {
+                    @if (Sheet.Feats.Contains(SaveFeat) && NewSaveAbilities.Length > 0)
+                    {
+                        <label class="d-block mb-2">
+                            <input type="checkbox" @bind="allowRepeatSaveFeat" @bind:after="ValidateSelectedFeat" />
+                            Allow another @FeatLabel(SaveFeat) for a new saving throw (house rule)
+                        </label>
+                    }
+                    <CharacterDropdown Id="level-feat" Label="Feat" Placeholder="Choose a feat" Options="AvailableFeats"
+                                       OptionLabel="FeatLabel" @bind-Value="feat" @bind-Value:after="ResetFeatChoices" />
+                    @if (feat == SpellSniperRules.Feat)
+                    {
+                        <CharacterDropdown Id="spell-sniper-list" Label="Spell Sniper spell list" Placeholder="Choose a spell list"
+                            Options="SpellSniperRules.Classes.Where(name => SpellSniperRules.Cantrips(name, Books).Length > 0)" @bind-Value="sniperClass" @bind-Value:after='() => sniperCantrip = ""' />
+                        @if (sniperClass.Length > 0)
+                        {
+                            <CharacterDropdown Id="spell-sniper-cantrip" Label="Spell Sniper cantrip" Placeholder="Choose a cantrip"
+                                Options="SpellSniperRules.Cantrips(sniperClass, Books)" @bind-Value="sniperCantrip"
+                                Info="() => DescribeSpell(sniperCantrip)" />
+                        }
+                    }
+                    @foreach (var choice in FeatSpellChoices)
+                    {
+                        <CharacterDropdown @key="choice.Id" Id="@choice.Id" Label="@choice.Label" Placeholder="Choose an option"
+                            Options="choice.Options" Value="@(featSpellChoices.GetValueOrDefault(choice.Id, ""))"
+                            ValueChanged="value => SetFeatSpellChoice(choice.Id, value)"
+                            Info="() => DescribeFeatSpellChoice(choice)" />
+                    }
+                    @if (FeatAbilityOptions.Length > 0)
+                    {
+                        <CharacterDropdown Id="level-feat-ability" Label="Ability to increase" Placeholder="Choose an ability"
+                                           Options="FeatAbilityOptions.Select(ability => ability.ToString())"
+                                           OptionLabel="FeatAbilityLabel" @bind-Value="featAbility" />
+                    }
+                    @if (GrantsFeatSkill && FeatSkillOptions.Length > 0)
+                    {
+                        <CharacterDropdown Id="level-feat-skill" Label="New skill proficiency" Placeholder="Choose a skill"
+                                           Options="FeatSkillOptions" @bind-Value="featSkill" />
+                    }
+                    @if (GrantsFeatSkill && FeatExpertiseOptions.Length > 0)
+                    {
+                        <CharacterDropdown Id="level-feat-expertise" Label="Skill expertise" Placeholder="Choose a proficient skill"
+                                           Options="FeatExpertiseOptions" @bind-Value="featExpertise" />
+                    }
+                    @if (FeatCatalog.For(Sheet.Advanced, Books).FirstOrDefault(entry => entry.Name == feat) is { } entry)
+                    {
+                        <p class="form-text" style="white-space: pre-line">@entry.Text</p>
+                    }
+                }
+            </fieldset>
+        }
+        @if (Sheet.Advanced && ClassName == "Cleric")
+        {
+            <ClericChoices Sheet="Sheet" ClericLevel="NextLevel" Values="clericChoices" OnChanged="ClearClericError" />
+        }
+        @if (Profile is { } casting)
+        {
+            <section class="rounded border p-2 mb-3" aria-label="Spellcasting at next level">
+                <strong>Spellcasting at @ClassName level @NextLevel</strong>
+                <div>@(casting.MaxSpellLevel == 0 ? "Cantrips only" : $"You can choose spells up to level {casting.MaxSpellLevel}.")</div>
+                @if (Prior is { } before && casting.MaxSpellLevel > before.MaxSpellLevel)
+                {
+                    <div class="fw-semibold">New spell level unlocked · @casting.MaxSpellLevel</div>
+                }
+                <div>@SlotSummary</div>
+            </section>
+        }
+        @if (CantripGain > 0)
+        {
+            <LimitedChoicePicker Id="level-cantrips" SpellInfo="DescribeSpell" Title="New cantrips" Options="CantripOptions" Selected="cantrips"
+                                 Limit="CantripGain" OnToggle="choice => Toggle(cantrips, choice)" />
+        }
+        @if (SpellGain > 0)
+        {
+            <LimitedChoicePicker Id="level-spells" SpellInfo="DescribeSpell" Title="New spells" Options="SpellOptions" Selected="spells"
+                                 Limit="SpellGain" OnToggle="choice => Toggle(spells, choice)" />
+        }
+        @if (SignatureReplacements.Length > 0)
+        {
+            <CharacterDropdown Id="level-signature-replacement" Label="Replace one Signature Spell" Placeholder="Keep current Signature Spells"
+                               Options="SignatureReplacements.Select(spell => spell.Name)" @bind-Value="signatureReplacement" />
+        }
+        @if (CanSwapSorcererSpell)
+        {
+            <details class="mb-3">
+                <summary>Replace a known Sorcerer spell</summary>
+                <CharacterDropdown Id="sorcerer-spell-drop" Label="Spell to replace" Placeholder="Keep current spells"
+                    Options="Sheet.Magic.Known.Select(spell => spell.Name)" @bind-Value="dropSorcererSpell" @bind-Value:after="ClearSorcererReplacement" />
+                @if (dropSorcererSpell.Length > 0)
+                {
+                    <CharacterDropdown Id="sorcerer-spell-replacement" Label="Replacement spell" Placeholder="Choose a spell"
+                        Options="SorcererReplacementSpells" @bind-Value="replacementSorcererSpell" />
+                }
+            </details>
+        }
+        @if (Profile?.Selection is SpellcastingRules.SpellSelection.Prepared or SpellcastingRules.SpellSelection.Spellbook)
+        {
+            <LimitedChoicePicker Id="level-prepared" SpellInfo="DescribeSpell" Title="Additional prepared spells" Options="PrepareOptions" Selected="prepared"
+                                 Limit="PrepareGain" OnToggle="choice => Toggle(prepared, choice)"
+                                 Help="Keep your current prepared spells and fill any newly available preparation slots." />
+        }
+        @if (IsNewClass && MulticlassSkills.Length > 0)
+        {
+            <CharacterDropdown Id="level-skill" Label="Multiclass skill" Placeholder="Choose a proficiency"
+                               Options="MulticlassSkills" @bind-Value="newSkill" />
+        }
+        @if (ExpertisePickCount > 0 && ExpertiseOptions.Length > 0)
+        {
+            <LimitedChoicePicker Id="level-expertise" Title="Expertise" Options="ExpertiseOptions" Selected="expertisePicks"
+                                 Limit="Math.Min(ExpertisePickCount, ExpertiseOptions.Length)"
+                                 Help="Choose eligible proficiencies to gain expertise in them."
+                                 OnToggle="choice => Toggle(expertisePicks, choice)" />
+        }
+        @if (ClassChoice is { } classChoice && ClassChoiceOptions.Length > 0)
+        {
+            <LimitedChoicePicker Id="level-class-choice" Title="@classChoice.Label" Options="ClassChoiceOptions"
+                                 Selected="classPicks" Limit="Math.Min(classChoice.Count, ClassChoiceOptions.Length)"
+                                 SpellInfo="name => ClassKnackInfo.Describe(classChoice.Id, name)"
+                                 OnToggle="choice => Toggle(classPicks, choice)" />
+            @if (classPicks.Contains("Expertise Training"))
+            {
+                <CharacterDropdown Id="level-training" Label="Expertise Training skill or tool"
+                                   Placeholder="Choose a skill or tool" Options="TrainingOptions" @bind-Value="training" />
+            }
+        }
+        @if (AutomaticSaves.Length > 0)
+        {
+            <p><strong>New saving throw proficiencies</strong> · @string.Join(", ", AutomaticSaves)</p>
+        }
+        <label class="form-label" for="level-notes">Campaign notes (optional)</label>
+        <textarea id="level-notes" class="form-control mb-2" rows="2" maxlength="1200" @bind="notes"></textarea>
+        <p class="form-text">Record sourcebook decisions that don’t yet have a picker. Notes appear in your level history.</p>
+        <div class="border-top pt-2 mb-2">
+            <strong>Level-up preview</strong>
+            <div>@ClassName level @NextLevel · Max HP @NextMaxHp · Proficiency @CharacterStats.Signed(2 + Sheet.CharacterLevel / 4)</div>
+            @if (KnownGains.Length > 0) { <div>@string.Join(" · ", KnownGains)</div> }
+        </div>
+        <div class="form-check form-switch my-3">
+            <input type="checkbox" role="switch" class="form-check-input" id="level-full-refresh"
+                   @bind="refreshOnLevelUp" aria-describedby="level-full-refresh-help" />
+            <label class="form-check-label" for="level-full-refresh">Full refresh on level-up (house rule)</label>
+            <div class="form-text" id="level-full-refresh-help">Restore all HP, Hit Dice, spell slots, and spent uses or charges. Save this setting for this character.</div>
+        </div>
+        @if (error.Length > 0) { <p role="alert" class="text-danger">@error</p> }
+        <div class="d-flex justify-content-between">
+            <button type="button" class="btn btn-outline-secondary" @onclick="OnCancel">@(CreatingCharacter ? "Back to level 1 review" : "Cancel")</button>
+            <button type="submit" class="btn btn-primary">@(CreatingCharacter ? $"Confirm level {Sheet.CharacterLevel + 1}" : "Save Level Up")</button>
+        </div>
+    }
+</form>
+}
+</CascadingValue>
+</CascadingValue>
+</CascadingValue>
+@if ((CreatingCharacter || stage == LevelStage.Choices) && openSpell is { } info)
+{
+    <ChoiceInfoPanel @key="openSpellId" Id="@SpellPanelId" Info="info" FocusOnOpen="true" OnClose="CloseSpellInfo" />
+}
+</div>

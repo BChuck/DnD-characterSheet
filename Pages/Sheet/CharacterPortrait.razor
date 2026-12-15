@@ -1,0 +1,46 @@
+@inject IJSRuntime JS
+
+<div class="portrait">
+    @if (Character.Portrait is { } image && image.StartsWith("data:image/jpeg;base64,", StringComparison.Ordinal))
+    {
+        <img src="@image" width="112" height="112" alt="@($"{Character.Sheet.Name} portrait")" />
+    }
+    <label class="btn btn-outline-secondary btn-sm">
+        @(Character.Portrait is null ? "Add portrait" : "Change portrait")
+        <input class="visually-hidden" @ref="file" type="file" accept="image/png,image/jpeg,image/webp" disabled="@busy" @onchange="Choose" />
+    </label>
+    @if (Character.Portrait is not null)
+    {
+        <button type="button" class="btn btn-link btn-sm" disabled="@busy" @onclick="Remove">Remove portrait</button>
+    }
+    @if (error.Length > 0) { <small role="alert" class="text-danger">@error</small> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SavedCharacter Character { get; set; } = default!;
+    [Parameter] public EventCallback<SavedCharacter> OnChange { get; set; }
+    private ElementReference file;
+    private bool busy;
+    private string error = "";
+
+    private async Task Choose() => await Update(true);
+    private async Task Remove()
+    {
+        if (await JS.InvokeAsync<bool>("confirm", "Remove this portrait?")) await Update(false);
+    }
+
+    private async Task Update(bool upload)
+    {
+        if (busy) return;
+        busy = true;
+        error = "";
+        try
+        {
+            var image = upload ? await JS.InvokeAsync<string?>("characterPortrait", file) : null;
+            if (upload && image is null) { error = "Choose a PNG, JPEG or WebP image up to 10 MB."; return; }
+            await OnChange.InvokeAsync(Character with { Portrait = image });
+        }
+        catch (JSException ex) { error = $"Portrait not saved. {ex.Message}"; }
+        finally { busy = false; }
+    }
+}

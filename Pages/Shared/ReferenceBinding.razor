@@ -1,0 +1,18 @@
+@implements IDisposable
+@inject ReferenceScope Scope
+
+@code {
+    [Parameter] public bool Advanced { get; set; }
+    [Parameter, EditorRequired] public HashSet<string> Books { get; set; } = default!;
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    private ReferenceScope.Selection? selection;
+
+    protected override void OnParametersSet() =>
+        Scope.Current = selection = new(Advanced, new(Books), Label);
+
+    public void Dispose()
+    {
+        if (ReferenceEquals(Scope.Current, selection)) Scope.Current = null;
+    }
+}

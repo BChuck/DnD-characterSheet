@@ -1,0 +1,157 @@
+@page "/parties"
+@inject CharacterStore Store
+
+<PageTitle>Parties</PageTitle>
+<h1>Parties</h1>
+
+@if (loading)
+{
+    <p role="status">Loading parties…</p>
+}
+else if (hasParties)
+{
+    <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
+        <label>
+            Party
+            <select class="form-select" @bind="selected" @bind:after="ResetForm" disabled="@busy">
+                @foreach (var party in parties)
+                {
+                    <option value="@party">@Label(party)</option>
+                }
+            </select>
+        </label>
+        <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="DownloadAsync">Back up loot</button>
+        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="BeginRename">Rename party</button>
+        <button type="button" class="btn btn-outline-danger" disabled="@(busy || parties.Length < 2)" @onclick="BeginDelete">Delete party</button>
+    </div>
+    @if (parties.Length == 1)
+    {
+        <p class="form-text">At least one party must remain.</p>
+    }
+    @if (Members is { Length: > 0 } members)
+    {
+        <p class="small text-body-secondary">Members · @string.Join(", ", members.Select(character => character.Sheet.Name))</p>
+    }
+    @if (editing == Edit.Rename)
+    {
+        <form class="border rounded p-3 mb-3" @onsubmit="RenameAsync" @onsubmit:preventDefault>
+            <label for="rename-party" class="form-label">New party name</label>
+            <input id="rename-party" class="form-control mb-2" maxlength="60" required @bind="newName" disabled="@busy" />
+            <p class="form-text">The loot and all of this party’s characters will follow the new name.</p>
+            <button type="submit" class="btn btn-primary" disabled="@busy">Save party name</button>
+            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="ResetForm">Cancel</button>
+        </form>
+    }
+    @if (editing == Edit.Delete)
+    {
+        <form class="border rounded p-3 mb-3" @onsubmit="DeleteAsync" @onsubmit:preventDefault>
+            <h2 class="h5">Delete @Label(selected)?</h2>
+            <p>This removes the party’s group items and coins. Its characters will move to the party you select below.</p>
+            <label for="destination-party" class="form-label">Move characters to</label>
+            <select id="destination-party" class="form-select mb-2" @bind="destination" disabled="@busy" required>
+                <option value="">Choose a remaining party</option>
+                @foreach (var party in parties.Where(party => !CharacterStore.SameParty(party, selected)))
+                {
+                    <option value="@("party:" + party)">@Label(party)</option>
+                }
+            </select>
+            <button type="submit" class="btn btn-danger" disabled="@(busy || destination.Length == 0)">Confirm deletion</button>
+            <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="ResetForm">Cancel</button>
+        </form>
+    }
+    <GroupInventory @key="selected" Party="@(selected.Length == 0 ? null : selected)" Advanced="@(Members.FirstOrDefault()?.Sheet.Advanced == true)" />
+}
+@if (message is not null)
+{
+    <p class="mt-3" role="status">@message</p>
+}
+
+@code {
+    private enum Edit { None, Rename, Delete }
+    private Edit editing;
+    private bool busy, loading = true, hasParties;
+    private string[] parties = [];
+    private SavedCharacter[] characters = [];
+    private string selected = "", newName = "", destination = "";
+    private string? message;
+
+    private SavedCharacter[] Members => characters.Where(entry => CharacterStore.SameParty(entry.Sheet.Party, selected))
+        .OrderBy(entry => entry.Sheet.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private static string Label(string party) => party.Length == 0 ? CharacterStore.DefaultPartyLabel : party;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { await ReloadAsync(); }
+        catch (JSException) { message = "Couldn’t load parties. Reload the page to try again."; }
+        finally { loading = false; }
+    }
+
+    private async Task ReloadAsync()
+    {
+        (parties, characters) = await Store.ListPartiesAsync();
+        selected = parties.FirstOrDefault(party => CharacterStore.SameParty(party, selected)) ?? parties[0];
+        hasParties = true;
+    }
+
+    private void ResetForm()
+    {
+        editing = Edit.None;
+        message = null;
+    }
+
+    private void BeginRename()
+    {
+        message = null;
+        newName = Label(selected);
+        editing = Edit.Rename;
+    }
+
+    private void BeginDelete()
+    {
+        message = null;
+        destination = "";
+        editing = Edit.Delete;
+    }
+
+    private Task DownloadAsync() => RunAsync(async () =>
+    {
+        await Store.ExportPartyAsync(selected);
+        message = "Party loot backup download started. Restore it from My Characters → Backup and restore.";
+    });
+
+    private Task RenameAsync() => RunAsync(async () =>
+    {
+        var name = newName.Trim();
+        await Store.RenamePartyAsync(selected, name);
+        selected = name;
+        ResetForm();
+        await ReloadAsync();
+        message = $"Party renamed to {name}.";
+    });
+
+    private Task DeleteAsync() => RunAsync(async () =>
+    {
+        if (!destination.StartsWith("party:", StringComparison.Ordinal)) return;
+        var name = destination["party:".Length..];
+        await Store.DeletePartyAsync(selected, name);
+        selected = name;
+        ResetForm();
+        await ReloadAsync();
+        message = $"Party deleted. Its characters now belong to {Label(name)}.";
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (busy) return;
+        busy = true;
+        message = null;
+        try { await action(); }
+        catch (InvalidOperationException error) { message = error.Message; }
+        catch (Exception error) when (error is JSException or System.Text.Json.JsonException)
+        {
+            message = "Couldn’t finish the party operation. Reload the page and try again.";
+        }
+        finally { busy = false; }
+    }
+}

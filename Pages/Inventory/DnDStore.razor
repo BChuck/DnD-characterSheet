@@ -1,0 +1,210 @@
+@inject CharacterStore Store
+
+<section class="store-page" aria-labelledby="store-title">
+    <header>
+        <h2 id="store-title">DnD Store</h2>
+        <p>Standard equipment and magic items</p>
+        <div class="store-balances">
+            <span>Personal purse <strong>@Character.Sheet.Equipment.Wallet.FormatCoins()</strong></span>
+            <span>@(Character.Sheet.Party ?? "Default party") purse <strong>@(group is null ? "Unavailable" : group.Coins.FormatCoins())</strong></span>
+        </div>
+    </header>
+
+    <label class="store-shop">Store type
+        <select id="store-type" class="form-select" @bind="shop" @bind:after="ChangeShop" disabled="@busy">
+            <option value="">All shops</option>
+            <option value="smith">Blacksmith and armory</option>
+            <option value="magic">Magic shop</option>
+            <option value="provisions">Provisioner</option>
+            <option value="outfitter">General outfitter</option>
+            <option value="equipment">Starting equipment</option>
+            <option value="transport">Stable and transport</option>
+        </select>
+    </label>
+    <div class="store-filters">
+        <label>Search items <input class="form-control" type="search" placeholder="Item name" @bind="search" @bind:event="oninput" @bind:after="ResetPage" /></label>
+        <label>Category
+            <select class="form-select" @bind="category" @bind:after="ResetPage">
+                <option value="">All categories</option>
+                @foreach (var option in Categories) { <option>@option</option> }
+            </select>
+        </label>
+        <label>Rarity
+            <select class="form-select" @bind="rarity" @bind:after="ResetPage">
+                <option value="">All rarities</option>
+                @foreach (var option in Rarities.Where(value => ShopStock.Any(item => item.Rarity == value))) { <option>@option</option> }
+            </select>
+        </label>
+        <label>Attunement
+            <select class="form-select" @bind="attunement" @bind:after="ResetPage">
+                <option value="">Any</option>
+                <option value="required">Required</option>
+                <option value="none">None</option>
+            </select>
+        </label>
+        <label>Max listed price (gp)
+            <input class="form-control" type="number" min="0" step="0.01" @bind="maxPrice" @bind:after="ResetPage" />
+        </label>
+    </div>
+
+    @{
+        var results = Filtered.GroupBy(item => (item.VariantFamily, item.Category, item.IsMagic)).ToArray();
+        var lastPage = Math.Max(0, (results.Length - 1) / PageSize);
+    }
+    <p class="store-count" role="status">@results.Length matching item@(results.Length == 1 ? "" : "s")</p>
+    <div class="store-layout">
+        <div>
+            @if (results.Length > 0)
+            {
+                <ul class="store-results">
+                    @foreach (var listing in results.Skip(page * PageSize).Take(PageSize))
+                    {
+                        var item = listing.First();
+                        var variants = Variants(item);
+                        var grouped = variants.Length > 1;
+                        <li @key="listing.Key">
+                            <button type="button" class="store-result" aria-pressed="@(selected is not null && variants.Contains(selected) ? "true" : "false")"
+                                    @onclick="() => Select(item)" disabled="@busy">
+                                <span><strong>@(grouped ? item.VariantFamily : item.Name)</strong><small>@(grouped ? $"+{variants[0].EnhancementTier} to +{variants[^1].EnhancementTier}" : item.Rarity) · @item.Category@(item.Category == "Scroll" && item.Subtype.Length > 0 ? $" · {item.Subtype}" : "")</small></span>
+                                <span>@(item.Price is { } listed ? $"{(grouped && listing.Count() > 1 ? "From " : "")}{CoinPurse.FormatPrice(listed)}" : "DM price")</span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+                @if (lastPage > 0)
+                {
+                    <nav class="store-pagination" aria-label="Store results pages">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(page == 0)" @onclick="() => page--">Previous</button>
+                        <span>Page @(page + 1) of @(lastPage + 1)</span>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(page == lastPage)" @onclick="() => page++">Next</button>
+                    </nav>
+                }
+            }
+            else
+            {
+                <p>Try a different search or clear a filter.</p>
+            }
+        </div>
+
+        @if (selected is { } detail)
+        {
+            <article class="store-detail">
+                <h3>@detail.Name</h3>
+                <p class="store-meta">@detail.Rarity · @detail.Category@(detail.Attunement ? " · Requires attunement" : "")@(detail.Consumable ? " · Consumable" : "")</p>
+                <details open>
+                    <summary>Item details</summary>
+                    @if (detail.IsMagic)
+                    {
+                        <p>@(detail.Description.Length > 0 ? detail.Description : detail.Tags)</p>
+                        <p class="store-meta">Trials &amp; Treasures · p. @detail.Page</p>
+                    }
+                    else if (detail.Contents is { Length: > 0 } contents)
+                    {
+                        <ul>
+                            @foreach (var entry in contents.GroupBy(name => name))
+                            {
+                                <li>@entry.Key@(entry.Count() > 1 ? $" × {entry.Count()}" : "")</li>
+                            }
+                        </ul>
+                        <p class="store-meta">@detail.Tags</p>
+                    }
+                    else
+                    {
+                        var info = EquipmentItems.Describe(Character.Sheet.Advanced, detail.Name,
+                            detail.Definition(Character.Sheet.Advanced, basis, itemConfiguration.Trim()), detail.Price);
+                        @if (info.Benefits.Length > 0)
+                        {
+                            <ul>
+                                @foreach (var fact in info.Benefits) { <li>@fact</li> }
+                            </ul>
+                        }
+                        <p>@info.Description</p>
+                        <p class="store-meta">@detail.Tags</p>
+                    }
+                </details>
+                <form @onsubmit="Buy" @onsubmit:preventDefault>
+                    <fieldset disabled="@busy">
+                        <legend>Purchase</legend>
+                        @if (Variants(detail) is { Length: > 1 } variants)
+                        {
+                            <label>Enhancement
+                                <select id="store-enhancement" class="form-select" value="@detail.Name" @onchange="e => SelectVariant(detail, e)">
+                                    @foreach (var variant in variants)
+                                    {
+                                        <option value="@variant.Name">+@variant.EnhancementTier · @variant.Rarity · @(variant.Price is { } price ? CoinPurse.FormatPrice(price) : "DM price")</option>
+                                    }
+                                </select>
+                            </label>
+                        }
+                        @if (bases.Length > 1)
+                        {
+                            <label>Base item
+                                <select class="form-select" @bind="basis">
+                                    <option value="">Choose a base item</option>
+                                    @foreach (var option in bases) { <option>@option</option> }
+                                </select>
+                            </label>
+                        }
+                        @if (detail.Configuration is { } choice)
+                        {
+                            <label for="store-item-configuration">@choice.Label</label>
+                            @if (choice.FreeText)
+                            {
+                                <input id="store-item-configuration" class="form-control" maxlength="60" required
+                                       @bind="itemConfiguration" @bind:event="oninput" />
+                            }
+                            else
+                            {
+                                <select id="store-item-configuration" class="form-select" @bind="itemConfiguration" required>
+                                    <option value="">Choose an option</option>
+                                    @foreach (var option in choice.Options) { <option>@option</option> }
+                                </select>
+                            }
+                        }
+                        <div class="store-fields">
+                            <label>Pay with
+                                <select class="form-select" @bind="groupPaysSelection">
+                                    <option value="personal">Personal purse</option>
+                                    <option value="group">Group purse</option>
+                                </select>
+                            </label>
+                            <label>Send to
+                                <select class="form-select" @bind="toGroupSelection">
+                                    <option value="personal">Personal inventory</option>
+                                    <option value="group">Group inventory</option>
+                                </select>
+                            </label>
+                            <label>Quantity <input class="form-control" type="number" min="1" max="999" @bind="quantity" /></label>
+                            <label>Discount (%) <input class="form-control" type="number" min="0" max="100" step="0.01" disabled="@(overridePrice is not null)" @bind="discount" /></label>
+                            <label>DM unit price (gp) <input class="form-control" type="number" min="0" max="10000000" step="0.01" @bind="overridePrice"
+                                   placeholder="Use listed price" aria-describedby="store-override-help" /></label>
+                        </div>
+                        <p id="store-override-help" class="form-text">A DM price sets the final price per item. Items without a listed price require one.</p>
+                        <div class="store-checkout">
+                            <div>
+                                @if (Purchase?.Total is { } total)
+                                {
+                                    <strong>Total @CoinPurse.FormatPrice(total)</strong>
+                                    @if (total > AvailableGold)
+                                    {
+                                        <small>Insufficient funds</small>
+                                    }
+                                }
+                                else
+                                {
+                                    <strong>DM price required</strong>
+                                }
+                            </div>
+                            <button type="submit" class="btn btn-primary" disabled="@(!CanBuy)">Buy item</button>
+                        </div>
+                    </fieldset>
+                </form>
+            </article>
+        }
+    </div>
+    <p class="store-feedback" role="status">@feedback</p>
+    @if (error is not null)
+    {
+        <p class="text-danger" role="alert">@error</p>
+    }
+</section>

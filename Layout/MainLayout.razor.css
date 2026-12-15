@@ -7,6 +7,7 @@
 main {
     flex: 1;
     min-width: 0;
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
 }
 
 .sidebar {

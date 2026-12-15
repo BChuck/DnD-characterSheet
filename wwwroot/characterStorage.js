@@ -14,7 +14,72 @@ async function repository() {
     return { revision, records: await response.json() };
 }
 
+// Report the outcome of the actual storage transaction, including optimistic conflicts.
+let pending = 0;
+let lastWrite = "";
+let connected;
+function renderStatus() {
+    if (typeof document === "undefined") return;
+    const connection = mode === false ? "Local browser" :
+        connected === false ? "Disconnected" : connected ? "Connected" : "Checking…";
+    const action = pending ? "Saving…" : lastWrite;
+    for (const badge of document.querySelectorAll("save-status")) {
+        badge.textContent = [connection, action].filter(Boolean).join(" · ");
+        badge.dataset.state = (mode !== false && connected === false) || lastWrite === "Save failed" ? "error" :
+            pending ? "pending" : connected ? "ready" : "";
+    }
+}
+
+async function checkConnection() {
+    if (typeof document === "undefined" || document.hidden || mode === false || pending) return;
+    try {
+        if (mode === true) {
+            // A sleeping tablet can lose its host. Probe the launcher without fetching every save.
+            const response = await fetch(new URL("__portable", document.baseURI),
+                { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(8000) });
+            connected = response.ok;
+        } else {
+            mode = (await repository()) !== null;
+            connected = mode;
+        }
+    } catch { connected = false; }
+    renderStatus();
+}
+
+if (typeof customElements !== "undefined" && !customElements.get("save-status")) {
+    customElements.define("save-status", class extends HTMLElement {
+        connectedCallback() { renderStatus(); }
+    });
+    document.addEventListener("visibilitychange", checkConnection);
+    window.addEventListener("online", checkConnection);
+    window.addEventListener("offline", checkConnection);
+    setInterval(checkConnection, 60000);
+    checkConnection();
+}
+
+function checkAfterFailure() {
+    // Let the pending count settle before distinguishing a write rejection from a lost host.
+    setTimeout(checkConnection, 0);
+}
+
 async function run(operation, args, writes) {
+    if (writes) { pending++; renderStatus(); }
+    try {
+        const result = await transact(operation, args, writes);
+        connected = mode;
+        if (writes) lastWrite = result === null || result === false ? "Save failed" : "Saved";
+        return result;
+    } catch (error) {
+        if (writes) lastWrite = "Save failed";
+        if (mode !== false) void checkAfterFailure();
+        throw error;
+    } finally {
+        if (writes) pending--;
+        renderStatus();
+    }
+}
+
+async function transact(operation, args, writes) {
     let snapshot = mode === false ? null : await repository();
     mode = snapshot !== null;
     if (!snapshot) {
@@ -248,6 +313,33 @@ function downloadBackupFile(filename, records) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function partyRecordsLocal(characterPrefix, groupKey) {
+    return [...listLocal(characterPrefix), ...listLocal(groupKey).filter(([key]) =>
+        key === groupKey || key.startsWith(groupKey + ":"))];
+}
+
+function applyPartyChangeLocal(characterPrefix, groupKey, expected, updates, removals) {
+    const current = new Map(partyRecordsLocal(characterPrefix, groupKey));
+    if (current.size !== expected.length || expected.some(([key, raw]) => current.get(key) !== raw))
+        return false;
+    try {
+        for (const [key, raw] of updates) writeLocal(key, raw);
+    } catch (error) {
+        for (const [key] of updates) {
+            if (current.has(key)) writeLocal(key, current.get(key));
+            else removeLocal(key);
+        }
+        throw error;
+    }
+    for (const key of removals) removeLocal(key);
+    return true;
+}
+
+function downloadPartyBackupLocal(key, name, empty) {
+    const filename = name.trim().replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").slice(0, 80) || "unnamed";
+    downloadBackupFile("party-" + filename + ".json", { [key]: JSON.parse(storage.getItem(key) ?? empty) });
+}
+
 function restoreBackupLocal(records) {
     const added = [];
     try {
@@ -299,5 +391,11 @@ export const tryPurchaseInventory = (...args) => run(tryPurchaseInventoryLocal, 
 export const downloadBackup = (...args) => run(downloadBackupLocal, args, false);
 
 export const downloadCharacterBackup = (...args) => run(downloadCharacterBackupLocal, args, false);
+
+export const partyRecords = (...args) => run(partyRecordsLocal, args, false);
+
+export const applyPartyChange = (...args) => run(applyPartyChangeLocal, args, true);
+
+export const downloadPartyBackup = (...args) => run(downloadPartyBackupLocal, args, false);
 
 export const restoreBackup = (...args) => run(restoreBackupLocal, args, true);

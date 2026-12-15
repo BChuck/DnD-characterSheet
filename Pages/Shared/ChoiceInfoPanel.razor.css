@@ -1,0 +1,21 @@
+.wizard-info {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    scroll-margin-block: 1rem;
+}
+
+.wizard-info h2, .wizard-info h3 {
+    color: #7b3027;
+    font-family: Georgia, serif;
+}
+
+.wizard-info .btn-close { flex-shrink: 0; }
+
+@media (any-pointer: coarse) {
+    .wizard-info .btn-close {
+        min-width: 44px;
+        min-height: 44px;
+        box-sizing: border-box;
+    }
+}
+.wizard-info-description { white-space: pre-line; }

@@ -1,0 +1,289 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="gear-overview">
+<section class="gear-equipped">
+<h4 class="h6">Attacks and equipment</h4>
+<div class="equipment-controls mb-3">
+    <div>
+        <label class="form-label" for="gear-armor">Worn armor</label>
+        <select class="form-select form-select-sm" id="gear-armor" value="@Character.WornArmor" @onchange="e => EquipArmor(Value(e))" disabled="@busy">
+            <option value="">Unarmored</option>
+            @foreach (var armor in CharacterStats.OwnedArmor(Sheet))
+            {
+                <option value="@armor.Name">@armor.Name@(!CharacterStats.ArmorProficient(Sheet, armor) ? " (untrained)" : "")</option>
+            }
+        </select>
+    </div>
+    @foreach (var right in new[] { true, false })
+    {
+        var id = right ? "right-hand" : "left-hand";
+        <div>
+            <label class="form-label" for="@id">@(right ? "Right hand" : "Left hand")</label>
+            <select class="form-select form-select-sm" id="@id" value="@(right ? Gear.Right : Gear.Left)" @onchange="e => EquipHand(Value(e), right)" disabled="@busy">
+                <option value="">@(!right && Gear.TwoHanded ? $"Holding {Gear.Right}" : "Free")</option>
+                @foreach (var item in Items.Where(group => CanHold(group.Key)))
+                {
+                    <option value="@item.Key">@item.Key</option>
+                }
+            </select>
+        </div>
+    }
+</div>
+<details class="mb-3">
+    <summary>Worn accessories @if (Gear.WornItems?.Count is > 0 and var count) { <span>· @count equipped</span> }</summary>
+    <div class="equipment-controls mt-2">
+        @foreach (var (slot, label) in EquipmentItems.Slots)
+        {
+            var id = $"gear-slot-{slot}";
+            <div>
+                <label class="form-label" for="@id">@label</label>
+                <select class="form-select form-select-sm" id="@id" value="@Worn(slot)" disabled="@busy"
+                        @onchange="e => EquipAccessory(slot, Value(e))">
+                    <option value="">Empty</option>
+                    @foreach (var item in Items.Where(group => EquipmentItems.Fits(Item(group.Key)?.Slot, slot)))
+                    {
+                        <option value="@item.Key">@item.Key</option>
+                    }
+                </select>
+            </div>
+        }
+    </div>
+</details>
+@if (CharacterStats.VersatileDie(Sheet, Gear.Right) is { } die)
+{
+    <label class="d-block mb-3"><input type="checkbox" checked="@Gear.TwoHanded" disabled="@busy"
+          @onchange="e => SetGrip(e.Value is true)" />
+          Use @Gear.Right with two hands (@die)</label>
+}
+else if (CharacterStats.VersatileDie(Sheet, Gear.Left) is { } leftDie && !Gear.TwoHanded)
+{
+    <button type="button" class="btn btn-sm btn-outline-secondary mb-3" disabled="@busy"
+            @onclick="GripLeft">Use @Gear.Left with two hands (@leftDie)</button>
+}
+
+@if (CharacterStats.EquippedAttacks(Character).ToArray() is { Length: > 0 } attacks)
+{
+    <div class="responsive-table">
+        <table class="table table-sm mb-3">
+            <thead><tr><th scope="col">Equipped weapon</th><th scope="col">Attack</th><th scope="col">Damage</th></tr></thead>
+            <tbody>
+                @foreach (var attack in attacks)
+                {
+                    <tr><th scope="row">@attack.Name</th><td><details><summary>@attack.AttackRoll</summary><small>@attack.Breakdown</small></details></td><td>@attack.Damage</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+else if (!ItemSpellRules.Sources(Character).Any(source => source.Held && source.Available))
+{
+    <p class="form-text">Equip a weapon to see its attack and damage here.</p>
+}
+
+@if (ItemSpellRules.Sources(Character).Where(source => source.Held && source.Available).ToArray() is { Length: > 0 } heldSpells)
+{
+    <h5 class="h6">Spells from held items</h5>
+    <ul class="list-unstyled small">
+        @foreach (var source in heldSpells)
+        {
+            <li><strong>@source.Spell.Name</strong> · @source.Item ·
+                @(source.Consumed ? $"{source.Remaining} available to consume" : source.Spell.Cost == 0 ? "No charges required" :
+                    $"{source.Remaining} / {source.Capacity} charges left")</li>
+        }
+    </ul>
+    <p class="form-text">Cast from the Attack menu in combat or from Cast spell outside combat.</p>
+}
+
+@EquipmentWarning
+</section>
+@Proficiencies
+</div>
+
+<details open class="sheet-fold" data-jump="inventory">
+    <summary><sheet-memory>Inventory</sheet-memory></summary>
+<div @ref="inventoryList">
+    @if (ItemCurseRules.Active(Character.Play) is { Length: > 0 } activeCurses)
+    {
+        <section class="border rounded p-3 mb-3" id="active-item-curses" aria-label="Active item curses">
+            <h6>Active item curses</h6>
+            @foreach (var entry in activeCurses)
+            {
+                <div class="mb-2" @key="entry">
+                    <strong>@entry.Item</strong>
+                    <div>@entry.Curse.Description</div>
+                    @if (entry.Curse.MaxHpReduction > 0) { <div>Maximum HP reduced by @entry.Curse.MaxHpReduction</div> }
+                    @if (entry.Curse.Vulnerabilities.Length > 0) { <div>Vulnerable to @entry.Curse.Vulnerabilities</div> }
+                    @if (confirmCurse == entry)
+                    {
+                        <p class="my-2">@entry.Curse.RemovalCondition</p>
+                        <button type="button" class="btn btn-sm btn-primary me-2" disabled="@busy"
+                                @onclick="() => LiftCurse(entry)">Confirm condition met</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => confirmCurse = null">Cancel</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy"
+                                @onclick="() => confirmCurse = entry">Lift curse</button>
+                    }
+                </div>
+            }
+        </section>
+    }
+    <CoinControls Id="personal-coins" Label="Personal coin balances" Coins="Sheet.Equipment.Wallet" Busy="busy"
+                  OnChange="SaveCoins" Transfer="DepositCoins" TransferLabel="Move to group"
+                  Destination="@(string.IsNullOrWhiteSpace(Sheet.Party) ? CharacterStore.DefaultPartyLabel : Sheet.Party)" />
+    @if (Items is { Length: > 0 } items)
+    {
+        var firstColumn = (items.Length + 1) / 2;
+        <div class="gear-columns">
+            @foreach (var column in new[] { items.Take(firstColumn), items.Skip(firstColumn) })
+            {
+                @if (column.Any())
+                {
+                    <ul class="list-unstyled gear-list">
+                        @foreach (var group in column)
+                        {
+                            var name = group.Key;
+                            var equipped = Equipped(name);
+                            <li class="gear-item @(openItem == name ? "gear-open" : dismissedItem == name ? "gear-dismissed" : "")"
+                                data-item-name="@name" @onpointerleave="() => ResetDismissed(name)" @key="name">
+                                <div class="gear-item-header">
+                                    <button type="button" class="btn gear-item-name text-start p-0" aria-expanded="@(openItem == name ? "true" : "false")"
+                                            @onclick="() => ToggleItem(name)" @onblur="() => ResetDismissed(name)">@group.Count() × @name</button>
+                                    @if (equipped.Length > 0) { <small class="text-body-secondary"> · @equipped</small> }
+                                    @if (Item(name)?.Curse is not null) { <small class="text-body-secondary"> · Cursed</small> }
+                                    <div class="gear-menu">
+                                        <button class="btn btn-sm btn-outline-secondary" aria-expanded="@(selectedInfo == name ? "true" : "false")"
+                                                @onclick="() => ToggleInfo(name)">Details &amp; notes</button>
+                                        @if (equipped.Length > 0 || IsArmor(name) || CanHold(name) || Item(name)?.Slot is not null)
+                                        {
+                                            <button class="btn btn-sm btn-outline-primary" disabled="@busy" @onclick="() => ToggleEquipment(name)">
+                                                @(equipped.Length > 0 ? "Unequip" : "Equip")
+                                            </button>
+                                        }
+                                        @if (RequiresAttunement(name) || Gear.Attuned.Contains(name))
+                                        {
+                                            <button class="btn btn-sm btn-outline-primary" disabled="@busy" @onclick="() => ToggleAttunement(name)">
+                                                @(Gear.Attuned.Contains(name) ? "Unattune" : "Attune")
+                                            </button>
+                                        }
+                                        @if (IsConsumable(name) && !ItemSpellRules.HasSpells(name))
+                                        {
+                                            <button class="btn btn-sm btn-outline-success" disabled="@busy" @onclick="@(() => Remove(name, "use"))">Use</button>
+                                        }
+                                        @if (Item(name)?.Curse is { Trigger: CurseTrigger.Manual } manual &&
+                                            !ItemCurseRules.Active(Character.Play).Any(entry => entry.Item == name))
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-danger" disabled="@busy"
+                                                    @onclick="() => RecordCurse(name, manual)">Record curse</button>
+                                        }
+                                        <button class="btn btn-sm btn-outline-secondary" disabled="@(busy || ItemCurseRules.BlocksRemoval(Character, name))" @onclick="() => OfferSale(name)">Sell</button>
+                                        @if (MoveToGroup is not null)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(busy || ItemCurseRules.BlocksRemoval(Character, name))"
+                                                    @onclick="() => BeginMove(name)">Move to group</button>
+                                        }
+                                        <button class="btn btn-sm btn-outline-danger" disabled="@(busy || ItemCurseRules.BlocksRemoval(Character, name))" @onclick="() => discardItem = name">Discard</button>
+                                    </div>
+                                </div>
+                                @if (selectedInfo != name) { <div class="gear-brief">@ItemDetails(name)</div> }
+                                @if (attunementErrorItem == name)
+                                {
+                                    <p class="text-danger small mb-0" role="alert">Attunement limit reached (@Gear.Attuned.Length / @GearRules.AttunementLimit(Character)). Unattune another item first.</p>
+                                }
+                                @if (selectedInfo is { } info && info == name)
+                                {
+                                    <aside class="p-3 my-2 border rounded bg-light" aria-label="@($"Item information for {info}")">
+                                        <div class="d-flex justify-content-between"><h5>@info</h5><button class="btn-close" aria-label="Close item information" @onclick="() => selectedInfo = null"></button></div>
+                                        <p>@ItemDetails(info)</p>
+                                        <label class="form-label" for="gear-item-notes">Item properties or notes</label>
+                                        <textarea id="gear-item-notes" class="form-control mb-2" maxlength="2000" rows="2" @bind="itemNotes"></textarea>
+                                        <button class="btn btn-sm btn-outline-secondary mb-2" disabled="@busy" @onclick="() => SaveNotes(info)">Save item notes</button>
+                                        @if (CharacterStats.IsTwoHanded(Sheet, info))
+                                        {
+                                            <label class="d-block"><input type="checkbox" checked="@Gear.OneHandedExceptions.Contains(info)" disabled="@busy"
+                                                   @onchange="e => SetOneHandException(info, e.Value is true)" /> My character has permission to wield this weapon one-handed</label>
+                                        }
+                                        @if (!GearRules.UsuallyAttunable(info) && Item(info)?.Attunement != true)
+                                        {
+                                            <label class="d-block"><input type="checkbox" checked="@Gear.RequiresAttunement.Contains(info)" disabled="@busy"
+                                                   @onchange="e => SetAttunementRequirement(info, e.Value is true)" /> Requires attunement</label>
+                                        }
+                                        @if (!GearRules.UsuallyConsumable(info) && GearRules.HealingDice(info) is null && Item(info)?.Consumable != true)
+                                        {
+                                            <label class="d-block"><input type="checkbox" checked="@Gear.Consumables.Contains(info)" disabled="@busy"
+                                                   @onchange="e => SaveGear(Gear with { Consumables = SetFlag(Gear.Consumables, info, e.Value is true) })" /> Consumable</label>
+                                        }
+                                    </aside>
+                                }
+                            </li>
+                        }
+                    </ul>
+                }
+            }
+        </div>
+    }
+    else
+    {
+        <p class="text-body-secondary">Your inventory is empty.</p>
+    }
+</div>
+@if (sellItem is { } sale)
+{
+    <div class="p-2 mb-2 border rounded">
+        <label for="gear-price" class="form-label">Sell one @sale · price in gp</label>
+        <div class="d-flex flex-wrap gap-2">
+            <input type="number" id="gear-price" class="form-control w-auto" min="0" max="999999999" step="0.01" @bind="salePrice" />
+            <button class="btn btn-primary" disabled="@(busy || salePrice is null or < 0 or > 999999999)" @onclick="@(() => Remove(sale, "sell"))">Confirm sale</button>
+            <button class="btn btn-outline-secondary" @onclick="() => sellItem = null">Cancel</button>
+        </div>
+    </div>
+}
+@if (discardItem is { } discard)
+{
+    <div class="p-2 mb-2 border rounded">
+        <span class="me-2">Discard one @discard?</span>
+        <button class="btn btn-sm btn-danger" disabled="@busy" @onclick="@(() => Remove(discard, "discard"))">Confirm discard</button>
+        <button class="btn btn-sm btn-outline-secondary" @onclick="() => discardItem = null">Cancel</button>
+    </div>
+}
+@if (movingItem is { } moving && Sheet.Equipment.Items.Count(item => item == moving) is > 0 and var available)
+{
+    <form class="p-2 mb-2 border rounded" @onsubmit="ConfirmMoveAsync" @onsubmit:preventDefault>
+        <label for="personal-transfer-quantity" class="form-label">Quantity of @moving to move to group inventory</label>
+        <div class="d-flex flex-wrap gap-2">
+            <input id="personal-transfer-quantity" class="form-control w-auto" type="number" min="1" max="@available"
+                   step="1" @bind="moveQuantity" @bind:event="oninput" disabled="@busy" />
+            <button type="submit" class="btn btn-primary" disabled="@(busy || moveQuantity is not > 0 || moveQuantity > available)">Confirm move</button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="() => movingItem = null" disabled="@busy">Cancel</button>
+        </div>
+        @if (moveError is not null)
+        {
+            <p class="text-danger mt-2 mb-0" role="alert">@moveError</p>
+        }
+    </form>
+}
+<AddInventoryItem Advanced="Sheet.Advanced" Busy="busy" AddItem="AddItem" FindExisting="FindExistingItem" />
+
+</details>
+<h5>Attunement · @Gear.Attuned.Length / @GearRules.AttunementLimit(Character)</h5>
+@if (Gear.Attuned.Length == 0) { <p class="text-body-secondary">No items attuned.</p> }
+else
+{
+    <ul class="list-unstyled">
+        @foreach (var item in Gear.Attuned)
+        {
+            <li>@item <button class="btn btn-sm btn-link" disabled="@busy" @onclick="() => ToggleAttunement(item)">End attunement</button></li>
+        }
+    </ul>
+}
+<details>
+    <summary>Attunement limit adjustment</summary>
+    <label class="form-label mt-2" for="gear-attunement-bonus">Additional slots granted by the campaign</label>
+    <select class="form-select form-select-sm w-auto" id="gear-attunement-bonus" value="@Gear.AttunementBonus" disabled="@busy"
+            @onchange="e => SetAttunementLimit(Value(e))">
+        @for (var bonus = 0; bonus <= 5; bonus++) { <option value="@bonus">@bonus</option> }
+    </select>
+</details>
+@if (status.Length > 0) { <p class="mt-2 mb-0" role="status">@status</p> }

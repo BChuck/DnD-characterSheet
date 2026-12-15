@@ -1,0 +1,180 @@
+@inject IJSRuntime JS
+
+@if (dirty)
+{
+    <NavigationLock ConfirmExternalNavigation="true" OnBeforeInternalNavigation="CheckNavigation" />
+}
+<section class="journal" aria-label="Play Notes">
+    <header>
+        <h2>Play Notes</h2>
+        <span role="status">@status</span>
+        <button class="btn btn-primary" disabled="@(!dirty || busy)" @onclick="Save">Save notes</button>
+    </header>
+    <p>Saved with @Character.Sheet.Name. Anyone who opens this character can read these notes.</p>
+    <fieldset disabled="@busy">
+        <div class="tools">
+            <button class="btn btn-outline-secondary" @onclick='() => Add("Text")'>+ Note</button>
+            <button class="btn btn-outline-secondary" @onclick='() => Add("List")'>+ Checklist</button>
+            <button class="btn btn-outline-secondary" @onclick='() => Add("Table")'>+ Table</button>
+            <input type="search" class="form-control" aria-label="Search notes" placeholder="Search notes" @bind="query" @bind:event="oninput" />
+        </div>
+        @if (notes.Count == 0)
+        {
+            <p class="empty">Start a session log, track unfinished quests, or make a table of names and places.</p>
+        }
+        else if (!notes.Any(Matches))
+        {
+            <p class="empty">No matching notes.</p>
+        }
+        @foreach (var note in notes.Where(Matches))
+        {
+            <article @key="note">
+                <div class="tools">
+                    <input class="form-control title" aria-label="Note title" placeholder="@note.Kind title" @bind="note.Title" @bind:event="oninput" @bind:after="Changed" />
+                    <button class="btn btn-outline-danger" @onclick="() => Remove(note)">Delete</button>
+                </div>
+                @if (note.Kind == "Text")
+                {
+                    <textarea rows="6" class="form-control" aria-label="Note text" placeholder="What happened this session?" @bind="note.Text" @bind:event="oninput" @bind:after="Changed"></textarea>
+                }
+                else
+                {
+                    var table = note.Kind == "Table";
+                    <div class="rows">
+                        @foreach (var row in note.Rows)
+                        {
+                            var heading = table && row == note.Rows[0];
+                            <div @key="row" class="@(table ? "grid" : "check") @(heading ? "heading" : "")">
+                                @if (!table)
+                                {
+                                    <input type="checkbox" aria-label="Mark complete" checked="@(row[0] == "yes")"
+                                           @onchange='async e => { row[0] = e.Value is true ? "yes" : ""; await Changed(); }' />
+                                }
+                                @for (int i = table ? 0 : 1; i < row.Length; i++)
+                                {
+                                    var col = i;
+                                    var label = !table ? "List item" : heading ? $"Column {col+1}" : note.Rows[0][col];
+                                    <input class="form-control" aria-label="@label" placeholder="@label" @bind="row[col]" @bind:event="oninput" @bind:after="Changed" />
+                                }
+                                @if (!heading)
+                                {
+                                    <button class="btn btn-outline-secondary" aria-label="Remove row" @onclick="() => RemoveRow(note, row)">×</button>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <button class="btn btn-outline-secondary" @onclick="() => AddRow(note)">@(table ? "+ Row" : "+ Item")</button>
+                }
+            </article>
+        }
+    </fieldset>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public SavedCharacter Character { get; set; } = default!;
+    [Parameter] public EventCallback<SavedCharacter> OnSave { get; set; }
+    [Parameter] public EventCallback<bool> DirtyChanged { get; set; }
+
+    // Mutable draft rows never share arrays with the saved sheet.
+    private sealed class Draft(PlayNote note)
+    {
+        public string Kind => note.Kind;
+        public string Title = note.Title;
+        public string Text = note.Text;
+        public List<string[]> Rows = note.Rows.Select(row => row.ToArray()).ToList();
+        public PlayNote Snapshot() => new(Kind, Title, Text, Rows.Select(row => row.ToArray()).ToArray());
+    }
+
+    private List<Draft> notes = [];
+    private string query = "", status = "";
+    private bool dirty, busy;
+    private PlayNote[]? baseline;
+
+    protected override void OnParametersSet()
+    {
+        if (dirty || ReferenceEquals(baseline, Character.Notes)) return;
+        baseline = Character.Notes;
+        notes = (baseline ?? []).Select(n => new Draft(n)).ToList();
+    }
+
+    private bool Matches(Draft note) => string.IsNullOrWhiteSpace(query) ||
+        new[] { note.Title, note.Text }.Concat(note.Rows.SelectMany(r => r))
+            .Any(value => value.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private async Task Changed()
+    {
+        status = "Unsaved changes";
+        if (dirty) return;
+        dirty = true;
+        await DirtyChanged.InvokeAsync(true);
+    }
+
+    private async Task Add(string kind)
+    {
+        query = "";
+        notes.Insert(0, new Draft(new(kind, "", "", kind switch
+        {
+            "Table" => [["Name", "Location", "Notes"], ["", "", ""]],
+            "List" => [["", ""]],
+            _ => []
+        })));
+        await Changed();
+    }
+
+    private async Task AddRow(Draft note)
+    {
+        note.Rows.Add(note.Kind == "Table" ? ["", "", ""] : ["", ""]);
+        await Changed();
+    }
+
+    private async Task RemoveRow(Draft note, string[] row)
+    {
+        if (row.Any(v => v.Length > 0) && !await JS.InvokeAsync<bool>("confirm", "Remove this row?")) return;
+        note.Rows.Remove(row);
+        await Changed();
+    }
+
+    private async Task Remove(Draft note)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Delete this note and all its contents?")) return;
+        notes.Remove(note);
+        await Changed();
+    }
+
+    private async Task CheckNavigation(LocationChangingContext context)
+    {
+        if (busy || !await JS.InvokeAsync<bool>("confirm", "Leave this character and discard unsaved play notes?"))
+            context.PreventNavigation();
+    }
+
+    private async Task Save()
+    {
+        if (busy || !dirty) return;
+        if (!SameNotes(baseline ?? [], Character.Notes ?? []))
+        {
+            status = "Notes changed elsewhere. Copy your draft before reloading.";
+            return;
+        }
+        busy = true;
+        try
+        {
+            var snapshot = notes.Select(n => n.Snapshot()).ToArray();
+            await OnSave.InvokeAsync(Character with { Notes = snapshot });
+            baseline = snapshot;
+            dirty = false;
+            status = "Notes saved";
+            await DirtyChanged.InvokeAsync(false);
+        }
+        catch (JSException error)
+        {
+            status = $"Notes not saved. {error.Message}";
+        }
+        finally { busy = false; }
+    }
+
+    private static bool SameNotes(PlayNote[] left, PlayNote[] right) =>
+        left.Length == right.Length && left.Zip(right).All(pair =>
+            pair.First.Title == pair.Second.Title && pair.First.Kind == pair.Second.Kind &&
+            pair.First.Text == pair.Second.Text && pair.First.Rows.Length == pair.Second.Rows.Length &&
+            pair.First.Rows.Zip(pair.Second.Rows).All(rows => rows.First.SequenceEqual(rows.Second)));
+}

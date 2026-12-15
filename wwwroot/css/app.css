@@ -155,3 +155,89 @@ code {
 .responsive-table table {
     min-width: 15rem;
 }
+
+save-status { display: block; font-size: .84rem; color: #525961; margin-bottom: .35rem; }
+save-status::before { content: "●"; margin-right: .35rem; }
+save-status[data-state=ready] { color: #286144; }
+save-status[data-state=error] { color: #a22420; font-weight: bold; }
+save-status[data-state=pending] { color: #825300; }
+
+.sheet-fold > summary { font: 600 1.16rem/1.4 Georgia, serif; color: #78312a; padding-block: .6rem; min-height: 44px; }
+.sheet-fold > summary:hover { text-decoration: underline; }
+.sheet-fold .section-heading:empty, .sheet-fold .section-actions:empty { display: none; }
+.saved-character :is(input,select,textarea,button,summary,[tabindex]) { scroll-margin-top: 10rem; }
+.vitals {
+    position: sticky; top: var(--sheet-offset, 0); z-index: 12;
+    background: #602720; color: #fff9ee;
+    display: flex; flex-wrap: wrap; align-items: baseline;
+    gap: .2rem 1rem; padding: .6rem .85rem; border-radius: .45rem;
+    margin-bottom: 1rem; box-shadow: 0 2px 6px #38211326;
+    font-variant-numeric: tabular-nums;
+}
+.effect-strip { font-size: .88rem; color: #ffe5af; overflow-x: auto; white-space: nowrap; flex-basis: 100%; }
+@media (max-width: 600px) {
+    .vitals { font-size: .86rem; padding: .5rem; gap: .2rem .65rem; margin-inline: -.6rem; }
+}
+
+/* Shared rules cards. Wide wizard and spellbook grids already reserve a sticky column. */
+aside.wizard-info {
+    background: #fffaf2 !important;
+    border-color: #d8c8b4 !important;
+    border-top: 4px solid #78312a !important;
+    color: #302621;
+    text-align: left;
+    font: 1rem/1.5 system-ui, sans-serif;
+    overscroll-behavior: contain;
+}
+aside.wizard-info > div:first-child {
+    position: sticky; top: -1rem; margin-top: -1rem; padding-block: .8rem;
+    background: #fffaf2; z-index: 1;
+}
+aside.wizard-info h2 { margin: 0; }
+@media (min-width: 1280px) {
+    main:has(aside[data-dock="right"]:not([hidden] *)) { padding-right: 22rem; }
+    aside.wizard-info[data-dock="right"] {
+        position: fixed; top: 1rem; right: 1rem; width: 21rem;
+        max-height: calc(100dvh - 6rem); overflow: auto; z-index: 1010;
+        box-shadow: 0 6px 24px #43241520;
+    }
+}
+@media (max-width: 1279px) {
+    .wizard-with-info.has-info, .spell-tab-layout.with-info, .level-up-layout.has-spell-info {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+    aside.wizard-info {
+        position: fixed !important; top: .75rem !important; right: .75rem;
+        width: min(23rem, 45vw); max-height: calc(100dvh - 1.5rem) !important;
+        overflow: auto !important; z-index: 1030; box-shadow: 0 6px 32px #37261d40;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+        aside.wizard-info { animation: panel-entry .16s ease-out; }
+    }
+}
+@keyframes panel-entry { from { transform: translateX(.5rem); opacity: 0; } }
+@media (max-width: 680px) {
+    aside.wizard-info {
+        inset: auto 0 0 !important; width: 100%; max-height: 56dvh !important;
+        padding-bottom: calc(1rem + env(safe-area-inset-bottom)) !important;
+        border-radius: 1rem 1rem 0 0 !important;
+        animation-name: bottom-entry;
+    }
+    @keyframes bottom-entry { from { transform: translateY(1rem); opacity: 0; } }
+}
+
+/* Surface failed writes even when the page header has scrolled out of view. */
+.content > save-status[data-state=error] {
+    position: sticky; top: 0; z-index: 1015;
+    padding: .4rem .65rem; background: #fff0eb; border: 1px solid #c18477;
+}
+@media (max-width: 960px) {
+    .content:has(.mobile-views) > save-status[data-state=error] { position: static; }
+}
+
+.vitals .jump-to {
+    background: #fff7e9; color: #642b22; border: 0; border-radius: .3rem;
+    margin-left: auto; padding: .25rem; min-height: 36px; width: 7rem;
+}
+@media (any-pointer: coarse) { .vitals .jump-to { min-height: 44px; font-size: 1rem; } }
+@media (max-width: 480px) { .vitals .jump-to { width: 100%; } }

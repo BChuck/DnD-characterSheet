@@ -1,0 +1,44 @@
+.coin-balances {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.coin-balances > div {
+    background: #f3e8d8;
+    border: 1px solid #d8ccba;
+    border-radius: 0.35rem;
+    padding: .55rem;
+    min-width: 0;
+}
+
+.coin-balances dt { color: #78312a; font-size: 0.8rem; }
+.coin-balances dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.coin-amount { max-width: 8rem; }
+
+.coin-balances dd.exchange { display: grid; gap: .35rem; margin-top: .45rem; }
+.exchange-button {
+    background: #fffaf3;
+    color: #78312a;
+    border: 1px solid #b98c70;
+    border-radius: .35rem;
+    min-height: 44px;
+    padding: .25rem;
+    font-size: .86rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.exchange-button:enabled:hover, .exchange-button:focus-visible { background: #78312a; color: white; }
+.exchange-button:disabled { background: #eeeae4; color: #736f69; border-color: #d8d1c8; }
+.wallet-total { font-size: .9rem; color: #614839; margin-bottom: .65rem; }
+@media (max-width: 600px) {
+    .coin-balances { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.bulk-exchange { border: 1px solid #d8ccba; border-radius: .4rem; padding: 0 .7rem; }
+.bulk-exchange summary { padding: .65rem 0; color: #78312a; font-weight: 600; }
+.bulk-exchange form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; padding-bottom: .8rem; }
+.bulk-exchange label { flex: 1 1 9rem; min-width: 0; }
+.bulk-exchange output { flex-basis: 100%; overflow-wrap: anywhere; }
+.bulk-exchange :is(button,input,select) { min-height: 44px; }

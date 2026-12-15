@@ -1,0 +1,203 @@
+<div class="coin-purse mb-3">
+    <dl class="coin-balances" aria-label="@Label">
+        @foreach (var coin in Enum.GetValues<CoinDenomination>())
+        {
+            <div>
+                <dt><abbr title="@CoinName(coin)">@coin</abbr></dt>
+                <dd>@Coins.Count(coin).ToString("0.############################")</dd>
+                <dd class="exchange">
+                    @foreach (var target in Enum.GetValues<CoinDenomination>().Where(other => Math.Abs(other - coin) == 1))
+                    {
+                        var cost = coin > target ? 1 : 10;
+                        var received = coin > target ? 10 : 1;
+                        <button class="exchange-button" type="button"
+                                aria-label="@($"Exchange {cost} {coin} for {received} {target}")"
+                                disabled="@(Locked || Coins.Exchange(coin, target) is null)"
+                                @onclick="() => ExchangeAsync(coin, target)">
+                            @cost @coin <span aria-hidden="true">→</span> @received @target
+                        </button>
+                    }
+                </dd>
+            </div>
+        }
+    </dl>
+    <p class="wallet-total" aria-live="polite">Total value · <strong>@Coins.TotalGold.ToString("0.############################") GP</strong></p>
+    <details class="bulk-exchange mb-3">
+        <summary>Exchange multiple coins</summary>
+        <form @onsubmit="ExchangeMany" @onsubmit:preventDefault>
+            <label>Exchange
+                <select class="form-select" disabled="@Locked" @bind="routeIndex" @bind:after="ResetExchange">
+                    @for (var i = 0; i < Routes.Length; i++)
+                    {
+                        <option value="@i">@Routes[i].From → @Routes[i].To</option>
+                    }
+                </select>
+            </label>
+            <label>Amount in @Route.From
+                <input class="form-control" type="number" inputmode="numeric" required min="@Step" step="@Step"
+                       max="@Maximum" disabled="@Locked" @bind="spend" @bind:event="oninput" />
+            </label>
+            <button class="btn btn-outline-secondary" type="button" disabled="@(Locked || Maximum == 0)"
+                    @onclick="() => spend = Maximum.ToString()">Max</button>
+            <output aria-live="polite">
+                @if (Preview is { } result)
+                {
+                    <strong>@spend @Route.From → @(result.Count(Route.To) - Coins.Count(Route.To)) @Route.To</strong>
+                    <span> · @result.Count(Route.From) @Route.From left</span>
+                }
+                else if (Maximum == 0)
+                {
+                    <span>No exchange available. Each exchange needs @Step @Route.From.</span>
+                }
+                else
+                {
+                    <span>Enter @(Step == 10 ? "a multiple of 10" : "a whole number") from @Step to @Maximum @Route.From.</span>
+                }
+            </output>
+            <button class="btn btn-primary" type="submit" disabled="@(Locked || Preview is null)">Convert coins</button>
+        </form>
+    </details>
+    @if (Transfer is not null)
+    {
+        <details class="bulk-exchange mb-3" @key="Destination">
+            <summary>@TransferLabel · @Destination</summary>
+            <form @onsubmit="MoveCoins" @onsubmit:preventDefault>
+                <label>Coin
+                    <select class="form-select" @bind="movingCoin" @bind:after="ResetTransfer" disabled="@Locked">
+                        @foreach (var coin in Enum.GetValues<CoinDenomination>())
+                        {
+                            <option value="@coin">@coin · @Coins.Count(coin) available</option>
+                        }
+                    </select>
+                </label>
+                <label>Amount
+                    <input class="form-control" type="number" inputmode="numeric" required min="1" step="1" max="@Available"
+                           @bind="movingAmount" @bind:event="oninput" disabled="@Locked" />
+                </label>
+                <button type="button" class="btn btn-outline-secondary" disabled="@(Locked || Available == 0)"
+                        @onclick="() => movingAmount = Available.ToString()">Max</button>
+                <output aria-live="polite">
+                    @if (Quantity > 0)
+                    {
+                        <strong>@Quantity @movingCoin → @Destination</strong>
+                        <span> · @(Coins.Count(movingCoin) - Quantity) @movingCoin left</span>
+                    }
+                    else
+                    {
+                        <span>Choose whole coins. @Available @movingCoin available.</span>
+                    }
+                </output>
+                <button type="submit" class="btn btn-primary" disabled="@(Locked || Quantity == 0)">@TransferLabel</button>
+            </form>
+            @if (transferMessage.Length > 0)
+            {
+                <p role="status" class="small mb-2">@transferMessage</p>
+            }
+        </details>
+    }
+    <form class="d-flex gap-2 flex-wrap align-items-end" aria-label="@($"Adjust {Label.ToLowerInvariant()}")"
+          @onsubmit="ApplyAsync" @onsubmit:preventDefault>
+        <div>
+            <label class="form-label" for="@($"{Id}-coin")">Coin</label>
+            <select id="@($"{Id}-coin")" class="form-select" @bind="denomination" disabled="@Locked">
+                @foreach (var coin in Enum.GetValues<CoinDenomination>())
+                {
+                    <option value="@coin">@CoinName(coin) (@coin)</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="@($"{Id}-amount")">Amount</label>
+            <input id="@($"{Id}-amount")" class="form-control coin-amount" type="number" min="1" max="@int.MaxValue"
+                   step="1" @bind="amount" @bind:event="oninput" disabled="@Locked" />
+        </div>
+        <button type="submit" class="btn btn-outline-primary" disabled="@(!CanAdjust)">Add coins</button>
+        <button type="button" class="btn btn-outline-secondary" disabled="@(!CanAdjust || amount > Coins.Count(denomination))"
+                @onclick="SubtractAsync">Subtract coins</button>
+    </form>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public CoinPurse Coins { get; set; } = new();
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<CoinPurse> OnChange { get; set; }
+
+    [Parameter] public Func<CoinDenomination, long, Task<string?>>? Transfer { get; set; }
+    [Parameter] public string TransferLabel { get; set; } = "";
+    [Parameter] public string? Destination { get; set; }
+    private CoinDenomination movingCoin = CoinDenomination.GP;
+    private string movingAmount = "1", transferMessage = "";
+    private bool moving;
+    private bool Locked => Busy || moving;
+    private long Available => (long)Math.Clamp(decimal.Floor(Coins.Count(movingCoin)), 0, long.MaxValue);
+    private long Quantity => long.TryParse(movingAmount, out var n) && n > 0 && n <= Available ? n : 0;
+
+    private void ResetTransfer()
+    {
+        movingAmount = "1";
+        transferMessage = "";
+    }
+
+    private async Task MoveCoins()
+    {
+        if (Locked || Transfer is null || Quantity == 0) return;
+        var quantity = Quantity;
+        moving = true;
+        transferMessage = "";
+        try
+        {
+            var error = await Transfer(movingCoin, quantity);
+            transferMessage = error ?? $"Moved {quantity} {movingCoin} to {Destination}.";
+            if (error is null) movingAmount = "";
+        }
+        finally { moving = false; }
+    }
+
+    private CoinDenomination denomination = CoinDenomination.GP;
+    private int? amount = 1;
+    private bool CanAdjust => !Locked && amount is > 0;
+
+    private static readonly (CoinDenomination From, CoinDenomination To)[] Routes =
+        (from source in Enum.GetValues<CoinDenomination>()
+         from target in Enum.GetValues<CoinDenomination>()
+         where Math.Abs(source - target) == 1
+         orderby source == CoinDenomination.GP && target == CoinDenomination.PP descending
+         select (source, target)).ToArray();
+    private int routeIndex;
+    private string spend = "10";
+    private (CoinDenomination From, CoinDenomination To) Route => Routes[routeIndex];
+    private int Step => Route.From > Route.To ? 1 : 10;
+    private long Maximum => Coins.ExchangeMaximum(Route.From, Route.To);
+    private CoinPurse? Preview => long.TryParse(spend, out var count)
+        ? Coins.Exchange(Route.From, Route.To, count) : null;
+    private void ResetExchange() => spend = Step.ToString();
+
+    private async Task ExchangeMany()
+    {
+        if (Locked || Preview is not { } result) return;
+        await OnChange.InvokeAsync(result);
+        ResetExchange();
+    }
+
+    private Task ExchangeAsync(CoinDenomination from, CoinDenomination to) =>
+        !Locked && Coins.Exchange(from, to) is { } exchanged
+            ? OnChange.InvokeAsync(exchanged)
+            : Task.CompletedTask;
+
+    private Task ApplyAsync() => CanAdjust ? OnChange.InvokeAsync(Coins.Adjust(denomination, amount!.Value)) : Task.CompletedTask;
+
+    private Task SubtractAsync() => CanAdjust && amount <= Coins.Count(denomination)
+        ? OnChange.InvokeAsync(Coins.Adjust(denomination, -amount!.Value))
+        : Task.CompletedTask;
+
+    private static string CoinName(CoinDenomination coin) => coin switch
+    {
+        CoinDenomination.CP => "Copper Pieces",
+        CoinDenomination.SP => "Silver Pieces",
+        CoinDenomination.GP => "Gold Pieces",
+        CoinDenomination.PP => "Platinum Pieces",
+        _ => throw new ArgumentOutOfRangeException(nameof(coin))
+    };
+}
