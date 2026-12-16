@@ -161,8 +161,74 @@ public partial class PlayControls
         ? 2 * CharacterStats.Proficiency(Sheet) + ManeuverRules.AdeptBonusExertion(FocusLevel) : FocusLevel;
     private string PoolCount(string key, int limit) => limit == int.MaxValue ? "Unlimited" : $"{Math.Max(0, limit - Uses(key))} / {limit} remaining";
 
+    private IEnumerable<(string Timing, Move Move)> CannonMoves(int level)
+    {
+        const string cannon = "Eldritch Cannon";
+        var active = State.Effects.Where(e => e.Name.StartsWith(cannon + " · ")).ToArray();
+        if (active.Length < (level >= 15 ? 2 : 1))
+        {
+            var number = active.Any(e => e.Name.EndsWith("#1")) ? 2 : 1;
+            var costs = Uses(cannon) == 0 ? new[] { (Level: 0, Count: 1, Key: cannon) }.AsEnumerable() : Slots();
+            foreach (var style in new[] { "Force Ballista", "Flamethrower", "Protector" })
+            foreach (var cost in costs)
+            {
+                var payment = cost.Level == 0 ? "Free" : $"{(cost.Key.StartsWith("pact:") ? "Pact" : "Slot")} {cost.Level}";
+                yield return (Action, new($"Create {cannon} · {style} · {payment}", "resource", cost.Key, cost.Count,
+                    Effect:new($"{cannon} · {style} #{number}", 600, AffectsSelf:true), FeatureActivation:true,
+                    Instruction:"Requires smith’s or woodcarver’s tools. Activate within 60 ft. as a bonus action."));
+            }
+        }
+        if (active.Length == 0) yield break;
+        var dice = level >= 9 ? 3 : 2;
+        var descriptions = active.Select(e => e.Name.Contains("Protector") ?
+            $"Protector · 1d8{CharacterStats.Signed(CharacterStats.Modifier(Stats, Ability.Intelligence))} temporary HP within 10 ft." :
+            e.Name.Contains("Flamethrower") ? $"Flamethrower · DC {Stats.Magic.SaveDc} DEX save for half · {dice}d8 fire" :
+            $"Force Ballista · {CharacterStats.Signed(Stats.Magic.AttackBonus ?? 0)} to hit · {dice}d8 force and push 5 ft.");
+        var fire = new EffectAction(Bonus, "Activate", string.Join(" · ", descriptions), active.Any(e => e.Name.Contains("Ballista")));
+        yield return (Bonus, new("Activate Eldritch Cannon", "effect-use", FeatureActivation:true, Instruction:fire.Detail,
+            Source:active[0], FollowUp:fire));
+        foreach (var current in active)
+        {
+            var remove = new EffectAction(Action, "Dismiss", "Remove the cannon.", Ends:true);
+            yield return (Action, new($"Dismiss {current.Name}", "effect-use", FeatureActivation:true,
+                EndEffect:current.Name, Source:current, FollowUp:remove));
+            if (level >= 9)
+                yield return (Action, new($"Detonate {current.Name}", "effect-use", FeatureActivation:true,
+                    Instruction:$"DC {Stats.Magic.SaveDc} DEX save for half · 3d8 force within 20 ft.",
+                    EndEffect:current.Name, Source:current, FollowUp:remove));
+        }
+    }
+
+    private IEnumerable<EffectAction> ContinuingActions(ActiveEffect effect)
+    {
+        var ability = Enum.TryParse<Ability>(Stats.Magic.Ability, true, out var casting) ? casting : Ability.Wisdom;
+        return EffectActions.For(effect, Sheet.Advanced, Stats.Magic.AttackBonus, Stats.Magic.SaveDc,
+            CharacterStats.Modifier(Stats, ability), DruidLevel, ClassLevel("Warlock"));
+    }
+
     private IEnumerable<(string Timing, Move Move)> FeatureMoves()
     {
+        foreach (var effect in State.Effects)
+        {
+            foreach (var option in ContinuingActions(effect))
+            {
+                if (option.Spend > 0 && effect.EffectUses + option.Spend > option.Capacity) continue;
+                var remaining = option.Spend > 0 ? $" · {option.Capacity - effect.EffectUses} remaining" : "";
+                yield return (option.Timing, new($"{effect.Name} · {option.Name}", "effect-use",
+                    FeatureActivation: true, Instruction: option.Detail + remaining, MeleeAttack: option.Melee,
+                    EndEffect: option.Ends ? effect.Name : null, Source: effect, FollowUp: option));
+            }
+        }
+        if (State.Classes.FirstOrDefault(c => c.Name == "Warlock" && c.Archetype == "The Fathomless") is { } patron)
+        {
+            const string tentacle = "Tentacle of the Deeps";
+            yield return (Bonus, new("Summon Tentacle of the Deeps", "resource", tentacle, CharacterStats.Proficiency(Sheet),
+                Effect: new(tentacle, 10, AffectsSelf:true), FeatureActivation:true,
+                Instruction: $"Make a melee spell attack now for {(patron.Level >= 10 ? 2 : 1)}d8 cold. Move and attack again on later turns."));
+            if (patron.Level >= 6 && PlayRules.HasSelfEffect(State, tentacle))
+                yield return (Reaction, new("Guardian Coil", FeatureActivation:true,
+                    Instruction: $"Reduce damage to a visible creature within 10 ft. of your tentacle by {(patron.Level >= 10 ? 2 : 1)}d8."));
+        }
         if (!Sheet.Advanced && ClassLevel("Fighter") > 0)
             yield return (Bonus, new("Second Wind", "resource", "Second Wind", 1, FeatureActivation: true,
                 Instruction: $"Regain 1d10 + {ClassLevel("Fighter")} HP."));
@@ -173,6 +239,14 @@ public partial class PlayControls
                 new("Wild Shape", "resource", Key: TransformationRules.WildShape, Limit: WildShapeLimit,
                     Effect: new(TransformationRules.WildShape, rounds, AffectsSelf: true, AdvancedVersion: Sheet.Advanced),
                     FeatureActivation: true, Instruction: "Choose a creature preset or enter a form under Current Status Effects."));
+            if (DruidArchetype == "Circle of Stars" && !PlayRules.HasSelfEffect(State, "Starry Form (Archer)"))
+                yield return (Bonus, new("Starry Form (Archer)", "resource", TransformationRules.WildShape, WildShapeLimit,
+                    Effect: new("Starry Form (Archer)", 100, AffectsSelf: true), FeatureActivation: true,
+                    Instruction: "Make the initial archer attack now. Repeat as a bonus action on later turns."));
+            if (DruidArchetype == "Circle of Wildfire" && !PlayRules.HasSelfEffect(State, "Wildfire Spirit"))
+                yield return (Action, new("Summon Wildfire Spirit", "resource", TransformationRules.WildShape, WildShapeLimit,
+                    Effect: new("Wildfire Spirit", 600, AffectsSelf: true), FeatureActivation: true,
+                    Instruction: "Resolve the summoning burst. Command the spirit with a bonus action."));
             if (PlayRules.HasSelfEffect(State, TransformationRules.WildShape))
                 yield return (Bonus, new("Revert Wild Shape", FeatureActivation: true, EndEffect: TransformationRules.WildShape));
             if (Sheet.Advanced || PlayRules.Books(Sheet).Contains("tashas"))
@@ -197,8 +271,9 @@ public partial class PlayControls
         }
         if (FocusLimit > 0)
         {
-            yield return (Bonus, new(Sheet.Advanced ? "Long Step" : "Step of the Wind", "resource", FocusKey, FocusLimit, FeatureActivation: true,
-                Instruction: "Dash or Disengage. Double your jump distance for this turn."));
+            foreach (var movement in new[] { "Dash", "Disengage" })
+                yield return (Bonus, new($"{(Sheet.Advanced ? "Long Step" : "Step of the Wind")} · {movement}", "movement", FocusKey, FocusLimit,
+                    FeatureActivation: true, Instruction: "Double your jump distance for this turn."));
             yield return (Bonus, new("Patient Defense", "resource", FocusKey, FocusLimit, FeatureActivation: true,
                 Instruction: "Take the Dodge action."));
             if (State.InCombat)
@@ -244,6 +319,13 @@ public partial class PlayControls
 
         if (ArtificerSorcererRules.Artificer(Sheet, State) is { } specialist)
         {
+            if (specialist is { Level: >= 3, Archetype: "Artillerist" })
+            {
+                foreach (var option in CannonMoves(specialist.Level)) yield return option;
+            }
+            if (Infusions.ContainsKey("Homunculus Servant"))
+                yield return (Bonus, new("Command Homunculus Servant", FeatureActivation: true,
+                    Instruction: "Resolve the servant’s commanded action immediately after your turn."));
             if (specialist is { Level: >= 3, Archetype: "Battle Smith" })
                 yield return (Bonus, new("Command Steel Defender", FeatureActivation: true,
                     Instruction: "Your defender takes the commanded action on its turn, immediately after yours."));

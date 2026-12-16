@@ -13,6 +13,9 @@ public sealed record GroupItem(string Name, int Quantity, ItemDefinition? Defini
 
 public sealed record GroupInventoryState(GroupItem[] Items, CoinPurse Coins, string? PartyName = null)
 {
+    // Retain the last stop signal even after a new initiative lobby opens.
+    public Guid? CombatEndId { get; init; }
+    public InitiativeOrder? Initiative { get; init; }
     internal static GroupInventoryState Empty => new([], new());
 }
 

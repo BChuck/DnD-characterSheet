@@ -1,0 +1,424 @@
+@inject CharacterStore Store
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<dialog @ref="endDialog" class="rounded border p-4 shadow" style="width:min(26rem,92vw)" aria-labelledby="end-combat-title">
+    <h2 id="end-combat-title" class="h4">End combat for everyone?</h2>
+    <p>This ends combat for everyone in <strong>@(string.IsNullOrWhiteSpace(Character.Sheet.Party) ? "Default party" : Character.Sheet.Party)</strong> and clears the initiative order.</p>
+    <div class="d-flex gap-2 flex-wrap justify-content-end">
+        <button type="button" class="btn btn-outline-secondary" autofocus data-rest-done @onclick="CancelEnd">Cancel</button>
+        <button type="button" class="btn btn-danger" disabled="@(busy || Saving)" @onclick="EndForParty">End combat for everyone</button>
+    </div>
+</dialog>
+
+<Microsoft.AspNetCore.Components.Sections.SectionContent SectionName="paper-turn">
+    @if (Character.Play?.InCombat == true && Order.TableTurn is { } paperPlayer &&
+         Order.TurnKey is string key && dismissedPaper != key && !showRolls)
+    {
+        <div class="turn-notice paper-turn" role="alert" @key="key">
+            <div class="paper-title">
+                <strong>@paperPlayer.Name’s turn</strong>
+                <small>@(paperPlayer.IsNpc ? "NPC / Enemy" : "Paper player") · Round @Order.Round · Next @Order.Next?.Name</small>
+            </div>
+            <button type="button" class="btn btn-light" disabled="@(busy || Saving)" @onclick="() => EndTableTurn(key)">End turn</button>
+            @if (paperPlayer.IsNpc)
+            {
+                <button type="button" class="btn btn-outline-light" disabled="@(busy || Saving)"
+                        @onclick="() => Defeat(paperPlayer.Id, key)">Defeated</button>
+            }
+            <button type="button" class="btn-close btn-close-white" aria-label="Dismiss turn notification" @onclick="() => dismissedPaper = key"></button>
+        </div>
+    }
+</Microsoft.AspNetCore.Components.Sections.SectionContent>
+
+@if (turnNotice != null && turnNotice == Order.TurnKey && Character.Play is { InCombat: true, TurnActive: true })
+{
+    <div class="turn-notice" role="alert" aria-live="assertive">
+        <div><strong>Your turn, @Character.Sheet.Name!</strong>
+            <small>Round @Order.Round · Next @Order.Next?.Name</small>
+        </div>
+        <button type="button" class="btn btn-light" @onclick="() => turnNotice = null">Got it</button>
+    </div>
+}
+@if (showRolls)
+{
+    var roll = InitiativeRoll.For(Character);
+    var mine = Order.Entries.FirstOrDefault(p => p.Id == Character.Id);
+    <dialog class="initiative-dialog" @ref="dialog" aria-labelledby="initiative-title">
+        <div class="dialog-body">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+                <h3 id="initiative-title" class="mb-0">Roll initiative</h3>
+                <button type="button" class="btn-close" aria-label="Close initiative" data-rest-done @onclick="CloseRolls"></button>
+            </div>
+            <div class="my-roll">
+                <strong>@Character.Sheet.Name</strong>
+                @if (Order.IsSkipped(Character.Id))
+                {
+                    <div>Skipped for this encounter. Choose Undo skip below to roll.</div>
+                }
+                else if (mine == null)
+                {
+                    <div>Initiative @CharacterStats.Signed(roll.Bonus)@roll.Note</div>
+                    @if (roll.Blessing) { <small>Vigilant Blessing applies to this roll.</small> }
+                    @if (roll.FeralInstinct) { <small>Feral Instinct grants advantage.</small> }
+                    @if (roll.Disadvantage) { <small>Equipment or a condition imposes disadvantage.</small> }
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        <button class="btn btn-primary" disabled="@(busy || submitting)" @onclick="() => Submit(false)">Roll @(roll.TwoDice ? "2d20" : "d20")</button>
+                        <button class="btn btn-outline-secondary" aria-expanded="@physical" @onclick="() => physical = !physical">Physical dice</button>
+                    </div>
+                    @if (physical)
+                    {
+                        <small class="mt-2">Enter the numbers on the dice. The app adds your modifier.</small>
+                        <div class="d-flex flex-wrap align-items-end gap-2">
+                            <label>First d20<input class="form-control die" type="number" inputmode="numeric" min="1" max="20" @bind="first" @bind:event="oninput" /></label>
+                            @if (roll.TwoDice)
+                            {
+                                <label>Second d20<input class="form-control die" type="number" inputmode="numeric" min="1" max="20" @bind="second" @bind:event="oninput" /></label>
+                            }
+                            <button class="btn btn-primary" disabled="@(busy || submitting || first is not (>= 1 and <= 20) || roll.TwoDice && second is not (>= 1 and <= 20))" @onclick="() => Submit(true)">Use dice</button>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="fs-4">Initiative @mine.Score</div>
+                    <small>@mine.RollDetail</small>
+                }
+            </div>
+            <h4 class="h6 mt-3">Party rolls · @(Order.Current == null ? "Gathering rolls" : $"Round {Order.Round}")</h4>
+            @if (Order.Gathering)
+            {
+                <div role="status">@Party.Count(m => Order.HasRoll(m.Id)) ready · @Party.Count(m => Order.IsSkipped(m.Id)) skipped · @Waiting waiting</div>
+            }
+            <small>Anyone here can confirm a paper player’s initiative. Enter their final total, including modifiers.</small>
+            @foreach (var member in Party.OrderByDescending(m => Order.Entries.FirstOrDefault(p => p.Id == m.Id)?.Score))
+            {
+                var entry = Order.Entries.FirstOrDefault(p => p.Id == member.Id);
+                var self = member.Id == Character.Id;
+                var connected = self || online?.Contains(member.Id) == true;
+                var skipped = Order.IsSkipped(member.Id);
+                <div class="party-roll" @key="member.Id">
+                    <div class="member">
+                        <strong>@member.Sheet.Name</strong>
+                        <small class="@(connected ? "connected" : "")">@(self ? "You" : connected ? "● Connected" : online == null ? "Checking connection" : "○ Offline")</small>
+                        @if (!self && entry?.RollDetail != null) { <small>@entry.RollDetail</small> }
+                    </div>
+                    @if (entry != null)
+                    {
+                        <span class="connected">Ready</span>
+                        <strong class="score">@entry.Score</strong>
+                    }
+                    else if (skipped)
+                    {
+                        <strong>Skipped</strong>
+                    }
+                    else if (!connected)
+                    {
+                        <div class="paper-entry">
+                            <label>Paper initiative
+                                <input type="number" step="1" class="form-control" placeholder="Total" aria-label="Initiative total for @member.Sheet.Name"
+                                       disabled="@(busy || submitting)" value="@PaperValue(member.Id)" @oninput="e => PaperInput(member.Id, e.Value)" />
+                            </label>
+                            <button type="button" class="btn btn-primary" aria-label="Confirm initiative for @member.Sheet.Name"
+                                    disabled="@(busy || submitting || !paper.ContainsKey(member.Id))"
+                                    @onclick="() => SubmitPaper(member)">Confirm @PaperValue(member.Id)</button>
+                        </div>
+                    }
+                    else { <small>Waiting</small> }
+                    @if (entry == null && Order.Gathering)
+                    {
+                        <button type="button" class="btn btn-outline-secondary" disabled="@(busy || submitting)"
+                                aria-label="@($"{(skipped ? "Undo skip" : "Skip")} {member.Sheet.Name}")"
+                                @onclick="() => SetSkipped(member.Id, !skipped)">@(skipped ? "Undo skip" : "Skip")</button>
+                    }
+                </div>
+            }
+            @foreach (var npc in Order.Entries.Where(p => p.IsNpc))
+            {
+                <div class="party-roll" @key="npc.Id">
+                    <div class="member text-break"><strong>@npc.Name</strong><small>NPC / Enemy</small></div>
+                    <span class="score">@npc.Score</span>
+                    @if (Order.Gathering)
+                    {
+                        <button type="button" class="btn btn-outline-danger" disabled="@(busy || submitting)"
+                                aria-label="Remove NPC @npc.Name" @onclick="() => Write(Order.Remove(npc.Id))">Remove</button>
+                    }
+                </div>
+            }
+            @if (Order.Gathering)
+            {
+                @NpcEditor
+            }
+            @if (Order.Entries.Length > 0)
+            {
+                <details class="mt-2">
+                    <summary>New encounter</summary>
+                    <small>Clear the entire shared order, including guests and companions. This affects everyone.</small>
+                    <button class="btn btn-outline-danger mt-1" disabled="@(busy || submitting)" @onclick="ClearOrder">Clear party rolls</button>
+                </details>
+            }
+            @if (notice.Length > 0) { <div role="alert" class="alert alert-warning mt-2">@notice</div> }
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                @if (Order.Gathering)
+                {
+                    <button class="btn btn-primary" disabled="@(busy || submitting || addingNpc || !CanBegin)" @onclick="Begin">Begin combat</button>
+                }
+                else if (Order.Current != null && mine != null)
+                {
+                    <button class="btn btn-primary" disabled="@(busy || submitting)" @onclick="Join">Join combat</button>
+                }
+                <button class="btn btn-outline-secondary" disabled="@(busy || submitting)" @onclick="CloseRolls">Close</button>
+            </div>
+            <small class="mt-1">One player can begin for everyone once all players have rolled or been skipped. At least one player must roll. Closing keeps your roll.</small>
+        </div>
+    </dialog>
+}
+
+<details class="table-play mb-2">
+    <summary>Party initiative
+        @if (Order.Current is { } id)
+        {
+            <strong> · Round @Order.Round · @Order.Entries.FirstOrDefault(p => p.Id == id)?.Name</strong>
+            <small> · Next @Order.Next?.Name</small>
+            @if (Unlisted.Any(r => r.Owner.Id == id))
+            {
+                <small class="d-block">With this turn · @string.Join(", ", Unlisted.Where(r => r.Owner.Id == id).Select(r => r.Turn.Name))</small>
+            }
+        }
+        else { <small> · @Order.Entries.Length participants</small> }
+    </summary>
+    @if (Order.Entries.FirstOrDefault(p => p.Id == Order.Current) is { OwnerId: not null } acting)
+    {
+        <div class="focus-reminder">
+            <strong>Companion turn · @acting.Name</strong>
+            <div>@Roster.FirstOrDefault(r => r.Owner.Id == acting.OwnerId && r.Turn.Key == acting.CompanionKey).Turn?.Reminder</div>
+            <button class="btn btn-success" disabled="@busy" @onclick="() => Write(Order.Advance())">Finish companion turn</button>
+        </div>
+    }
+    <div class="d-flex flex-wrap gap-2 my-2">
+        @if (Order.Gathering)
+        {
+            <button class="btn btn-primary" disabled="@busy" @onclick="OpenRolls">Party rolls · @Waiting waiting</button>
+        }
+        else if (Order.TableTurn is { } paperEntry && Order.TurnKey is string paperKey)
+        {
+            <button type="button" class="btn btn-primary text-wrap text-break" disabled="@(busy || Saving)"
+                    @onclick="() => EndTableTurn(paperKey)">End turn · @paperEntry.Name</button>
+        }
+        else
+        {
+        <button type="button" class="btn btn-primary text-wrap text-break" disabled="@(busy || Order.Entries.Length == 0)" @onclick="() => Write(Order.Advance())">
+            @(Order.Current == null ? "Begin" : $"Skip turn · {Order.Entries.FirstOrDefault(p => p.Id == Order.Current)?.Name}")
+        </button>
+        }
+        <button class="btn btn-outline-secondary" disabled="@busy" @onclick="Load">Refresh</button>
+        @if (reset)
+        {
+            <button class="btn btn-danger" disabled="@busy" @onclick="() => Write(new([]))">Confirm reset</button>
+            <button class="btn btn-outline-secondary" @onclick="() => reset = false">Cancel</button>
+        }
+        else if (Order.Entries.Length > 0 || Order.Gathering)
+        {
+            <button class="btn btn-outline-secondary" @onclick="() => reset = true">Reset order</button>
+        }
+    </div>
+    @if (!Order.Gathering && Character.Play?.InCombat == true)
+    {
+        @NpcEditor
+    }
+    @foreach (var entry in Order.Entries)
+    {
+        <div class="d-flex flex-wrap gap-2 align-items-center border-bottom py-1" @key="entry.Id">
+            <input type="number" style="width:5rem" class="form-control" aria-label="Initiative for @entry.Name" value="@entry.Score" disabled="@busy"
+                   @onchange="e => ChangeScore(entry, e.Value?.ToString())" />
+            <span class="flex-fill" style="min-width:0">@(entry.Id == Order.Current ? "▶ " : "")@entry.Name</span>
+            @if (entry.IsNpc && Order.Current != null)
+            {
+                <button type="button" class="btn btn-outline-danger" disabled="@(busy || Saving)"
+                        aria-label="Mark @entry.Name defeated" @onclick="() => Defeat(entry.Id)">Defeated</button>
+            }
+            else
+            {
+                <button class="btn btn-outline-secondary" disabled="@busy" aria-label="Remove @entry.Name" @onclick="() => Write(Order.Remove(entry.Id))">×</button>
+            }
+        </div>
+    }
+    <div class="d-flex gap-2 flex-wrap my-2">
+        <select class="form-select" aria-label="Participant" @bind="selected">
+            <option value="@Guid.Empty">Guest or enemy</option>
+            @foreach (var member in Available)
+            {
+                <option value="@member.Id">@member.Sheet.Name</option>
+            }
+        </select>
+        @if (selected == Guid.Empty)
+        {
+            <input class="form-control" placeholder="Guest name" aria-label="Guest name" maxlength="60" @bind="guest" @bind:event="oninput" />
+        }
+        <input class="form-control" style="width:6rem" type="number" placeholder="Score" aria-label="Initiative score" @bind="score" />
+        <button class="btn btn-outline-primary" disabled="@(busy || score == null || (selected == Guid.Empty && string.IsNullOrWhiteSpace(guest)))" @onclick="Add">Add</button>
+    </div>
+    @if (Unlisted.Any())
+    {
+        <details class="my-2">
+            <summary>Separate companion initiative</summary>
+            <small>For creatures that roll independently, enter their initiative. Remove their row to return to owner reminders.</small>
+            @foreach (var pair in Unlisted)
+            {
+                <div class="d-flex gap-2 align-items-center my-1" @key="(pair.Owner.Id, pair.Turn.Key)">
+                    <label class="flex-fill">@pair.Turn.Name · @pair.Owner.Sheet.Name
+                        <input class="form-control" type="number" placeholder="Score" value="@scores.GetValueOrDefault(pair.Key)" @onchange="e => SetScore(pair.Key, e.Value)" />
+                    </label>
+                    <button class="btn btn-outline-primary" disabled="@(busy || !scores.ContainsKey(pair.Key))"
+                            @onclick="() => AddCompanion(pair.Owner, pair.Turn, pair.Key)">Add turn</button>
+                </div>
+            }
+        </details>
+    }
+    <small>Enter rolled totals. Ties follow entry order. End turn advances the tracker for the current player.
+        For paper players, use Skip turn after they act. They stay in the order for next round and their sheet stays unchanged.</small>
+</details>
+@if (notice.Length > 0) { <div role="status">@notice</div> }
+
+@code {
+    private RenderFragment NpcEditor => @<div>
+        @if (addingNpc)
+        {
+            <form class="my-roll" @onsubmit="AddNpc" @onsubmit:preventDefault>
+                <div class="d-flex flex-wrap gap-2">
+                    <label class="member">NPC / Enemy name
+                        <input class="form-control" maxlength="80" required @bind="npcName" @bind:event="oninput" />
+                    </label>
+                    <label>Initiative
+                        <input class="form-control die" type="number" required @bind="npcScore" @bind:event="oninput" />
+                    </label>
+                </div>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <button class="btn btn-primary" type="submit" disabled="@(busy || submitting || npcScore == null || string.IsNullOrWhiteSpace(npcName))">Add to initiative</button>
+                    <button class="btn btn-outline-secondary" type="button" disabled="@submitting" @onclick="ResetNpc">Cancel</button>
+                </div>
+            </form>
+        }
+        else
+        {
+            <button class="btn btn-outline-primary mt-2" type="button" @onclick="() => addingNpc = true">+ NPC / Enemy</button>
+        }
+    </div>;
+
+    [Parameter] public bool Saving { get; set; }
+    [Parameter, EditorRequired] public Func<InitiativeOrder, Task<bool>> FollowTurn { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<InitiativeOrder, Task<bool>> EnterCombat { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<Task<bool>> ConsumeBlessing { get; set; } = default!;
+    [Parameter] public SavedCharacter Character { get; set; } = default!;
+    [CascadingParameter] public SavedCharacter[] Members { get; set; } = [];
+    private IEnumerable<SavedCharacter> Available => Members.Where(m => CharacterStore.SameParty(Character.Sheet.Party, m.Sheet.Party)
+        && !Order.Entries.Any(p => p.Id == m.Id));
+    private SavedCharacter[]? seen;
+    private GroupInventoryState group = GroupInventoryState.Empty;
+    [Parameter] public EventCallback<InitiativeOrder> OnLinked { get; set; }
+    private readonly Dictionary<string, int> scores = [];
+    private IEnumerable<SavedCharacter> Party => Members.Where(m => m.Id != Character.Id &&
+        CharacterStore.SameParty(Character.Sheet.Party, m.Sheet.Party)).Prepend(Character);
+    private IEnumerable<(SavedCharacter Owner, CompanionTurn Turn, string Key)> Roster =>
+        Party.Where(m => m.Play != null).SelectMany(m => CompanionTurns.For(m.Play!).Where(turn => CompanionCreature.CanAct(m.Play!, turn.Key))
+            .Select(turn => (m, turn, $"{m.Id}:{turn.Key}")));
+    private InitiativeOrder Order => CompanionTurns.AvailableOrder(group.Initiative ?? new([]), Party);
+    private IEnumerable<(SavedCharacter Owner, CompanionTurn Turn, string Key)> Unlisted =>
+        Roster.Where(r => !Order.Entries.Any(p => p.OwnerId == r.Owner.Id && p.CompanionKey == r.Turn.Key));
+
+    private void SetScore(string key, object? value)
+    {
+        if (int.TryParse(value?.ToString(), out var total)) scores[key] = total;
+        else scores.Remove(key);
+    }
+
+    private async Task AddCompanion(SavedCharacter owner, CompanionTurn turn, string key)
+    {
+        if (scores.TryGetValue(key, out var total) &&
+            await Write(Order.Put(new(Guid.NewGuid(), $"{turn.Name} ({owner.Sheet.Name})", total, true, owner.Id, turn.Key))))
+            scores.Remove(key);
+    }
+
+    private Task PublishLinks() => OnLinked.InvokeAsync(Order);
+    private string? snapshot;
+    private Guid selected;
+    private int? score;
+    private string guest = "", notice = "";
+    private bool busy, reset;
+    private int revision;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(seen, Members) || busy) return;
+        if (seen == null) selected = Character.Id;
+        seen = Members;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        var request = ++revision;
+        try
+        {
+            var result = await Store.LoadGroupInventoryAsync(Character.Sheet.Party);
+            if (request != revision) return;
+            (group, snapshot) = result;
+            loaded = true;
+            attemptedTurn = null;
+            await PublishLinks();
+            if (!Available.Any(m => m.Id == selected)) selected = Guid.Empty;
+        }
+        catch (Microsoft.JSInterop.JSException) { notice = "Could not refresh initiative. Retry when connected."; }
+    }
+
+    private Task ChangeScore(Participant entry, string? value) =>
+        int.TryParse(value, out var total) ? Write(Order.Put(entry with { Score = total, Paper = entry.IsPaper, RollDetail = "Adjusted total" })) : Task.CompletedTask;
+
+    private async Task Add()
+    {
+        var member = Available.FirstOrDefault(m => m.Id == selected);
+        if (score is not int total || member == null && (selected != Guid.Empty || string.IsNullOrWhiteSpace(guest))) return;
+        if (await Write(Order.Put(new(member?.Id ?? Guid.NewGuid(), member?.Sheet.Name ?? guest.Trim(), total, member == null))))
+            (selected, score, guest) = (Guid.Empty, null, "");
+    }
+
+    public async Task AdvancePlayer(string? endingTurn)
+    {
+        turnNotice = null;
+        if (Order.Current == Character.Id && Order.TurnKey == endingTurn)
+        {
+            // A concurrent loot edit can invalidate the snapshot. Retry only the exact same turn.
+            if (!await Write(Order.Advance()) && !busy && Order.TurnKey == endingTurn)
+                await Write(Order.Advance());
+            StateHasChanged();
+        }
+    }
+
+    private async Task<bool> Write(InitiativeOrder order, bool endCombat = false)
+    {
+        if (busy) return false;
+        busy = true;
+        revision++;
+        reset = false;
+        notice = "";
+        try
+        {
+            var next = group with
+            {
+                Initiative = order, PartyName = group.PartyName ?? Character.Sheet.Party,
+                CombatEndId = endCombat ? Guid.NewGuid() : group.CombatEndId
+            };
+            if (await Store.TrySaveGroupInventoryAsync(next, snapshot, Character.Sheet.Party) is { } saved)
+            {
+                (group, snapshot) = (next, saved);
+                await PublishLinks();
+                return true;
+            }
+            notice = "Party data changed. Check the refreshed order before retrying.";
+            await Load();
+        }
+        catch (Microsoft.JSInterop.JSException) { notice = "Initiative could not be saved. Refresh and retry."; }
+        finally { busy = false; }
+        return false;
+    }
+}

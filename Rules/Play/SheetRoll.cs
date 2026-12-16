@@ -26,6 +26,27 @@ public sealed class SheetRoll
         return roll;
     }
 
+    internal bool DiceOnly { get; private init; }
+
+    // Creature attack lines may contain several damage types. Only double dice on a critical hit.
+    internal static SheetRoll CreatureDice(string expression, bool critical = true)
+    {
+        var roll = new SheetRoll { Damage = critical, DiceOnly = !critical };
+        foreach (var part in System.Text.RegularExpressions.Regex.Split(expression, @"\s+\+\s+(?=\d+d)"))
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(part.Trim(),
+                @"^(\d+)(?:d(\d+))?(?:\s*([+−-])\s*(\d+))?(?:\s+(.+))?$");
+            if (!match.Success) return new();
+            var first = int.Parse(match.Groups[1].Value);
+            var dice = match.Groups[2].Success;
+            var modifier = match.Groups[4].Success ? int.Parse(match.Groups[4].Value) *
+                (match.Groups[3].Value == "+" ? 1 : -1) : 0;
+            roll.Terms.Add(new(match.Groups[5].Value, dice ? first : 0, dice ? int.Parse(match.Groups[2].Value) : 0,
+                (dice ? 0 : first) + modifier));
+        }
+        return roll;
+    }
+
     internal static SheetRoll Weapon(CharacterStats.Attack attack)
     {
         var roll = new SheetRoll { Damage = true };

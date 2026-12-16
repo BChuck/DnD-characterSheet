@@ -9,6 +9,210 @@ var titles = new[] { "Tasha’s Cauldron of Everything", "Xanathar’s Guide to 
 var paths = new HashSet<(bool, string, string)>();
 var missing = new SortedSet<string>();
 var failures = new SortedSet<string>();
+// Initiative is party-scoped. Removing the active participant must not skip the next turn.
+var firstPlayer = new Participant(Guid.NewGuid(), "First", 18);
+var secondPlayer = new Participant(Guid.NewGuid(), "Second", 12);
+var guestTurn = new Participant(Guid.NewGuid(), "Guest", 12, true);
+var order = new InitiativeOrder([]).Put(secondPlayer).Put(firstPlayer).Put(guestTurn).Advance();
+Verify(order.Current == firstPlayer.Id && order.Round == 1 && order.Next == secondPlayer, "Initiative order and ties");
+Verify(order.Advance().Remove(secondPlayer.Id).Current == guestTurn.Id, "Current participant removed");
+Verify(order.Advance().Advance().Advance() == order with { Round = 2 }, "Initiative round wraps");
+Verify(order.Remove(secondPlayer.Id).Remove(firstPlayer.Id).Remove(guestTurn.Id).Round == 0, "Empty initiative resets");
+var oldPlay = System.Text.Json.JsonSerializer.Deserialize<PlayState>("{}")!;
+Verify(oldPlay.Checks.Length + oldPlay.Frequent.Length + oldPlay.HandledOffers.Length == 0, "Legacy play defaults");
+// A summon can share its owner's reminders or take an independent place in the order.
+var familiarEffect = SpellStatusRules.FromSpell("Find Familiar", new("Find Familiar", "", ["Duration: Instantaneous"]), false);
+var beastEffect = SpellStatusRules.FromSpell("Summon Beast", new("Summon Beast", "", ["Duration: Concentration, up to 1 hour"]), false);
+Verify(familiarEffect is { Rounds: 0 } && beastEffect is { Concentration: true, Rounds: 600 }, "Summon durations");
+var summoner = state with { Effects = [familiarEffect!, beastEffect!, new("Conjure Barrage", 1),
+    new("Wildfire Spirit", 5) { ControlledByOther = true }], Classes = [new("Artificer", 3, "Battle Smith")] };
+var allies = CompanionTurns.For(summoner).ToArray();
+Verify(allies.Length == 3 && allies.Any(c => c.Name == "Steel Defender"), "Only controlled companions get turns");
+var summonOwner = new SavedCharacter(1, firstPlayer.Id, DateTimeOffset.UtcNow, empty, "", "", summoner);
+var lobbyOrder = new InitiativeOrder([firstPlayer]) { LobbyId = Guid.NewGuid() };
+Guid[] lobbyMembers = [firstPlayer.Id, secondPlayer.Id];
+Verify(!lobbyOrder.CanBegin(lobbyMembers), "All party members must respond");
+var withSkip = lobbyOrder.SetSkipped(secondPlayer.Id, true);
+Verify(withSkip.CanBegin(lobbyMembers) && !withSkip.SetSkipped(secondPlayer.Id, false).CanBegin(lobbyMembers),
+    "Skip and undo before party combat");
+Verify(!withSkip.Advance().CanBegin(lobbyMembers) && withSkip.Advance().Current == firstPlayer.Id,
+    "Only one shared start and skipped participants excluded");
+Verify(!lobbyOrder.Remove(firstPlayer.Id).SetSkipped(firstPlayer.Id, true).SetSkipped(secondPlayer.Id, true).CanBegin(lobbyMembers),
+    "At least one roll required");
+var inFight = state with { InCombat = true };
+var playerTurn = lobbyOrder.Advance();
+var alreadyStarted = inFight with { SharedTurn = playerTurn.TurnKey };
+Verify(playerTurn.ShouldStart(firstPlayer.Id, inFight) && !playerTurn.ShouldStart(secondPlayer.Id, inFight),
+    "Only current participant starts");
+Verify(!playerTurn.ShouldStart(firstPlayer.Id, alreadyStarted) &&
+    playerTurn.Advance().ShouldStart(firstPlayer.Id, alreadyStarted), "Turn refresh once per round");
+Verify(!playerTurn.ShouldStart(firstPlayer.Id, state), "Initiative cannot reopen ended combat");
+var paperOrder = new InitiativeOrder([firstPlayer with { Paper = true }, secondPlayer]).Advance();
+Verify(paperOrder.TableTurn?.Id == firstPlayer.Id && paperOrder.Advance().TableTurn == null &&
+    paperOrder.Advance().Advance().TurnKey != paperOrder.TurnKey, "Paper handoff is scoped to one turn");
+Verify((firstPlayer with { RollDetail = "Paper total · confirmed by another player" }).IsPaper &&
+    !guestTurn.IsPaper, "Recognize earlier paper rolls without marking NPCs");
+var enemyOrder = new InitiativeOrder([guestTurn, firstPlayer]).Advance();
+Verify(enemyOrder.TableTurn == guestTurn && enemyOrder.Advance().TableTurn == null &&
+    !(guestTurn with { OwnerId = firstPlayer.Id }).IsNpc, "NPCs share turn controls, companions retain their own");
+var reinforcement = guestTurn with { Id = Guid.NewGuid(), Score = int.MinValue };
+var midRound = playerTurn.Put(reinforcement);
+Verify(midRound.TurnKey == playerTurn.TurnKey && midRound.Remove(reinforcement.Id).TurnKey == playerTurn.TurnKey,
+    "Adding or defeating another NPC preserves the current turn");
+var lastEnemy = midRound with { Current = reinforcement.Id };
+Verify(lastEnemy.Remove(reinforcement.Id).Round == midRound.Round + 1 &&
+    lastEnemy.Remove(reinforcement.Id).Current == midRound.Entries[0].Id, "Last NPC defeat wraps once");
+Verify(DndCharacterSheet.Pages.Play.PlayControls.PartyTargetLimit(new("Aid", 0), 6) == 3 &&
+    DndCharacterSheet.Pages.Play.PlayControls.PartyTargetLimit(new("Bless", 0), 3) == 5 &&
+    DndCharacterSheet.Pages.Play.PlayControls.PartyTargetLimit(new("Vigilant Blessing", 0), 0) == 1,
+    "Aid scales HP, Bless scales recipients, and Vigilant Blessing is single-target");
+foreach (var race in new[] { "Dragonborn", "Gnome", "Elf (Drow)", "Tiefling", "Human" })
+{
+    var parts = CharacterNameSuggestions.SuggestParts(race, "", false, []);
+    foreach (var part in parts)
+    {
+        var locked = part with { Locked = true };
+        var reroll = CharacterNameSuggestions.SuggestParts(race, "", false, [locked]);
+        Verify(reroll.Contains(locked), $"Keep {race} {part.Label} when rolling names");
+    }
+}
+var blessedInitiative = new InitiativeRoll(3, true, false, false);
+Verify(blessedInitiative.TwoDice && blessedInitiative.Resolve(summonOwner, 2, 17, true).Score == 20 &&
+    blessedInitiative.Resolve(summonOwner, 17, 2, false).Score == 20, "Vigilant Blessing keeps higher d20");
+var slowedRoll = new InitiativeRoll(-1, false, false, true);
+Verify(slowedRoll.Resolve(summonOwner, 10, 2, false).Score == 1, "Initiative disadvantage keeps lower d20");
+var cancelledRoll = blessedInitiative with { Disadvantage = true };
+Verify(!cancelledRoll.TwoDice && cancelledRoll.Resolve(summonOwner, 4, null, true).Score == 7, "Initiative modifiers cancel");
+foreach (var invalid in new int?[] { null, 0, 21 })
+{
+    try { blessedInitiative.Resolve(summonOwner, 5, invalid, true); Verify(false, "Invalid physical die accepted"); }
+    catch (ArgumentOutOfRangeException) { }
+}
+var independent = new Participant(Guid.NewGuid(), "Familiar", 20, true, summonOwner.Id, allies.First().Key);
+var linkedOrder = new InitiativeOrder([]).Put(firstPlayer).Put(independent).Advance();
+Verify(CompanionTurns.AvailableOrder(linkedOrder, [summonOwner]).Current == independent.Id, "Independent companion turn");
+Verify(CompanionTurns.AvailableOrder(linkedOrder, [summonOwner with { Play = state }]).Current == firstPlayer.Id, "Expired companion leaves initiative");
+var trackedWolf = new CompanionCreature(Guid.NewGuid(), allies[0].Key, "Wolf", "Wolf", 11, 11);
+Verify(trackedWolf.Adjust(-99).Hp == 0 && trackedWolf.Adjust(-2).Adjust(int.MaxValue).Hp == 11, "Companion HP limits");
+var woundedGroup = summoner with { Creatures = [trackedWolf.Adjust(-11)] };
+Verify(!CompanionCreature.CanAct(woundedGroup, trackedWolf.TurnKey) &&
+    CompanionCreature.CanAct(woundedGroup with { Creatures = [trackedWolf.Adjust(-11), trackedWolf] }, trackedWolf.TurnKey), "Group acts while one creature remains");
+var spiritForms = CompanionPresets.For(allies.Single(c => c.Name == "Summon Beast"),
+    summoner with { Effects = [beastEffect! with { CastSlot = 4 }] }, empty).ToArray();
+Verify(spiritForms.Length == 3 && spiritForms.All(c => c.ArmorClass == 15) &&
+    spiritForms.Single(c => c.HasFlight).HitPoints == 30 && spiritForms.Single(c => c.HasSwim).HitPoints == 40, "Bestial Spirit scales");
+Verify(CreatureFormCatalog.All.All(c => c.ChallengeRating >= 0 && c.Scores.Length == 6 && c.HitPoints > 0), "Creature stat blocks");
+foreach (var (summon, minimumLevel, forms) in new (string, int, int)[]
+{
+    ("Summon Aberration", 4, 3), ("Summon Beast", 2, 3), ("Summon Celestial", 5, 2),
+    ("Summon Construct", 4, 3), ("Summon Elemental", 4, 4), ("Summon Fey", 3, 3),
+    ("Summon Fiend", 6, 3), ("Summon Shadowspawn", 3, 3), ("Summon Undead", 3, 3)
+})
+{
+    for (int slotLevel = minimumLevel; slotLevel <= 9; slotLevel++)
+    {
+        var cast = new ActiveEffect(summon, 600, true, CastSlot: slotLevel) { SourceAttack = 11, SourceDc = 19 };
+        var activeSummon = state with { Effects = [cast] };
+        var choices = CompanionPresets.For(CompanionTurns.For(activeSummon).Single(), activeSummon, empty).ToArray();
+        Verify(choices.Select(c => c.Name).Distinct().Count() == forms &&
+            choices.All(c => c.HitPoints > 0 && c.ArmorClass >= 11 + slotLevel && c.Scores.Length == 6 &&
+                c.Attacks.Single().Bonus == 11 && c.Notes.Contains($"Multiattack: {slotLevel / 2} ")), $"{summon} slot {slotLevel}");
+        foreach (var form in choices)
+        {
+            var actions = CompanionActions.List(form, false).ToArray();
+            Verify(actions.Where(a => a.Attack != null && a.Timing != "Reaction").Sum(a => a.Limit) == slotLevel / 2,
+                $"{form.Name} slot {slotLevel} attacks");
+            Verify(actions.All(a => a.Dice == null || SheetRoll.CreatureDice(a.Dice).Terms.Count > 0),
+                $"{form.Name} slot {slotLevel} dice");
+        }
+        if (summon == "Summon Celestial")
+        {
+            var avenger = choices.Single(c => c.Name.Contains("Avenger"));
+            var defender = choices.Single(c => c.Name.Contains("Defender"));
+            Verify(defender.HitPoints == 40 + 10 * (slotLevel - 5) && defender.ArmorClass == 13 + slotLevel &&
+                avenger.ArmorClass == 11 + slotLevel && avenger.Attacks.Single().Damage == $"2d6 + {slotLevel+2} radiant" &&
+                defender.Attacks.Single().Damage == $"1d10 + {slotLevel+3} radiant", $"Celestial variants {slotLevel}");
+        }
+    }
+}
+foreach (var preset in CreatureFormCatalog.All)
+{
+    var moves = CompanionActions.List(preset, false).ToArray();
+    Verify(moves.All(m => m.Dice == null || SheetRoll.CreatureDice(m.Dice).Terms.Count > 0), $"{preset.Name} rollable dice");
+    Verify(!CompanionActions.List(preset, true).Any(m => m.Attack != null), $"{preset.Name} familiar attack restriction");
+}
+var mixedDamage = SheetRoll.CreatureDice("1d6 + 6 piercing + 1d6 force");
+Verify(mixedDamage.Resolve("Normal", true, _ => 3).Total == 18, "Critical doubles dice but not bonuses");
+var scorpionMoves = CompanionActions.List(CreatureFormCatalog.Find("Giant Scorpion")!, false).ToArray();
+var clawMove = scorpionMoves.Single(m => m.Name == "Claw");
+var afterClaws = clawMove.Spend(clawMove.Spend(trackedWolf));
+Verify(clawMove.Remaining(afterClaws) == 0 && scorpionMoves.Single(m => m.Name == "Sting").Remaining(afterClaws) == 1
+    && scorpionMoves.Single(m => m.Name == "Dodge").Remaining(afterClaws) == 0, "Mixed Multiattack limits");
+var apeMoves = CompanionActions.List(CreatureFormCatalog.Find("Ape")!, false).ToArray();
+var rockMove = apeMoves.Single(m => m.Name == "Rock");
+Verify(apeMoves.Single(m => m.Name == "Fist").Remaining(rockMove.Spend(trackedWolf)) == 0, "Rock replaces Multiattack");
+var webMove = CompanionActions.List(CreatureFormCatalog.Find("Giant Spider")!, false).Single(m => m.Name == "Web");
+var spentWeb = webMove.Spend(trackedWolf).NewTurn();
+var failedRecharge = webMove.RechargeRoll(spentWeb, 4);
+Verify(webMove.Remaining(webMove.RechargeRoll(failedRecharge, 6)) == 0 &&
+    webMove.Remaining(webMove.RechargeRoll(failedRecharge.NewTurn(), 5)) == 1, "Web recharge once per turn");
+var pantherMoves = CompanionActions.List(CreatureFormCatalog.Find("Panther")!, false).ToArray();
+var pounce = pantherMoves.Single(m => m.Timing == "Bonus");
+var clawed = pantherMoves.Single(m => m.Name == "Claw").Spend(trackedWolf.ForTurn("test:1"));
+Verify(pounce.Remaining(trackedWolf) == 0 && pounce.Remaining(clawed) == 1, "Pounce follows Claw");
+Verify(clawed.ForTurn("test:1").Moves?.Length == 1 && clawed.ForTurn("test:2").Moves == null, "Independent companion turn reset");
+// Off-hand damage omits only a positive ability bonus unless the character has the style.
+var pairedGear = new GearState("Scimitar", "Dagger", false, [], [], [], []);
+var pairedSheet = empty with { Equipment = new(["Scimitar", "Dagger"], 0, null) };
+var pairedCharacter = new SavedCharacter(1, Guid.Empty, DateTimeOffset.MinValue, pairedSheet, "", "", state, pairedGear);
+Verify(CharacterStats.CanPair(pairedCharacter, "Scimitar", "Dagger"), "Light weapon pair");
+Verify(!CharacterStats.CanPair(pairedCharacter, "Rapier", "Dagger"), "PHB requires light weapons");
+Verify(CharacterStats.CanPair(pairedCharacter with { Sheet = pairedSheet with { Feats = ["Dual Wielder"] } }, "Rapier", "Dagger"), "Dual Wielder");
+var advancedPair = pairedCharacter with { Sheet = pairedSheet with { Advanced = true } };
+Verify(CharacterStats.CanPair(advancedPair, "Longsword", "Dagger") && !CharacterStats.CanPair(advancedPair, "Dagger", "Longsword"), "A5E off-hand property");
+var enchantedDagger = new CharacterStats.Attack("Dagger", 7, [new("1d4", "piercing", 4), new("1d6", "fire")], true) { AttackAbility = Ability.Dexterity };
+Verify(CharacterStats.OffHandDamage(pairedSheet, enchantedDagger).Damage == "1d4+2 piercing + 1d6 fire", "Off-hand enhancement and extra damage");
+Verify(CharacterStats.OffHandDamage(pairedSheet with { Features = [new("Fighting Style", "Two-Weapon Fighting")] }, enchantedDagger) == enchantedDagger, "Two-Weapon Fighting damage");
+Verify(CharacterStats.OffHandDamage(pairedSheet with { Scores = [8,8,8,8,8,8] }, enchantedDagger) == enchantedDagger, "Negative modifiers remain");
+
+// Active spell actions use the original cast rank and the correct action economy.
+foreach (var advancedRules in new[] { false, true })
+{
+    var weaponEffect = new ActiveEffect("Spiritual Weapon", 9, AdvancedVersion: advancedRules, CastSlot: 4);
+    EffectAction[] Options(ActiveEffect active) => EffectActions.For(active, advancedRules, 9, 17, 4, 0).ToArray();
+    Verify(Options(weaponEffect) is [{ Timing: "Bonus action", Attack: true, Ends: false, Spend: 0 } repeatAttack]
+        && repeatAttack.Detail.Contains("2d8+4") && repeatAttack.Detail.Contains("+9"), "Spiritual Weapon repeated attack");
+    Verify(Options(weaponEffect with { ControlledByOther = true }).Length == 0, "Another caster controls the effect");
+    Verify(Options(weaponEffect with { CastThisTurn = true }).Length == 0, "No immediate repeat attack");
+    Verify(Options(new("Call Lightning", 99, true, CastSlot: 5)) is [{ Timing: "Action" } bolt] &&
+        bolt.Detail.Contains("5d10"), "Upcast Call Lightning");
+    Verify(Options(new("Heat Metal", 9, true)) is [{ Timing: "Bonus action" }], "Repeat Heat Metal");
+    Verify(Options(new("Crown of Stars", 599, CastSlot: 8)) is [{ Capacity: 9, Spend: 1 }], "Star count");
+    Verify(Options(new("Primordial Ward", 9, true)) is [{ Timing: "Reaction", Ends: true }], "Ward reaction");
+    Verify(Options(new("Bless", 9, true)).Length == 0, "Passive effects have no action");
+}
+
+// Reminders fire on transitions, never on a passive reload or an unrelated save.
+var noticeTime = DateTimeOffset.UtcNow;
+var firstTurn = state with { InCombat = true, Round = 1, TurnActive = true };
+CustomReminder Prompt(ReminderTrigger when, bool repeat = true, int number = 0, string filter = "") =>
+    new(Guid.NewGuid(), "Test", when, repeat, number, filter);
+bool Fires(CustomReminder rule, PlayState from, PlayState to, ReminderTrigger? action = null, string detail = "") =>
+    ReminderRules.Evaluate([rule], from, to, noticeTime, action, detail)![0].Pending.HasValue;
+var single = ReminderRules.Evaluate([Prompt(ReminderTrigger.CombatStart, false)], state, firstTurn, noticeTime)![0];
+Verify(!single.Enabled && single.Pending == noticeTime && !Fires(single with { Pending = null }, state, firstTurn), "Single reminder");
+Verify(Fires(Prompt(ReminderTrigger.TurnStart), state, firstTurn) && !Fires(Prompt(ReminderTrigger.TurnStart), firstTurn, firstTurn), "Turn start");
+Verify(Fires(Prompt(ReminderTrigger.TurnEnd), firstTurn, firstTurn with { TurnActive = false }) &&
+    !Fires(Prompt(ReminderTrigger.TurnEnd), firstTurn, state), "Turn end distinct from combat end");
+Verify(Fires(Prompt(ReminderTrigger.Round, number: 2), firstTurn, firstTurn with { Round = 2 }), "Numbered round");
+var lowRule = Prompt(ReminderTrigger.LowHp, number: 5);
+Verify(Fires(lowRule, state, state with { HitPoints = 5 }) &&
+    !Fires(lowRule, state with { HitPoints = 5 }, state with { HitPoints = 4 }), "HP threshold crossing");
+Verify(Fires(Prompt(ReminderTrigger.EffectEnded, filter: "bles"), With("Bless"), state) &&
+    !Fires(Prompt(ReminderTrigger.EffectEnded, filter: "Haste"), With("Bless"), state), "Named effect filter");
+Verify(Fires(Prompt(ReminderTrigger.Spell, filter: "fireball"), state, state, ReminderTrigger.Spell, "Fireball") &&
+    !Fires(Prompt(ReminderTrigger.ShortRest), state, state, ReminderTrigger.LongRest), "Distinct action triggers");
+
 // Fixed dice isolate rule changes from randomness in the sheet dialog.
 var blessedRoll = SheetRoll.Check(5, Conditions.Roll(true, false), effects: With("Bless"));
 var testFaces = new Queue<int>([3, 17, 2]);

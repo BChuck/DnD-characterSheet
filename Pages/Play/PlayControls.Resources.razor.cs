@@ -90,9 +90,13 @@ public partial class PlayControls
     private IEnumerable<MagicItemCharges.Recharge> ItemRechargeEvents => ChargedItems
         .Select(entry => entry.Pool.Event).Where(moment => moment is MagicItemCharges.Recharge.Dawn or MagicItemCharges.Recharge.Dusk or MagicItemCharges.Recharge.Moonrise)
         .Concat(ItemSpellRules.Sources(Character).Any(source => ItemSpellRules.RechargesAtDawn(source.Key)) ? [MagicItemCharges.Recharge.Dawn] : [])
+        .Concat(DawnReminder ? [MagicItemCharges.Recharge.Dawn] : [])
         .Distinct().Order();
 
-    private bool HasItemRecharge(MagicItemCharges.Recharge moment) => ChargedItems.Any(entry =>
+    private bool DawnReminder => Character.Reminders?.Any(r => r.Enabled && r.Trigger == ReminderTrigger.Dawn) == true;
+
+    private bool HasItemRecharge(MagicItemCharges.Recharge moment) =>
+        moment == MagicItemCharges.Recharge.Dawn && DawnReminder || ChargedItems.Any(entry =>
         entry.Pool.Event == moment && Uses(EquipmentItems.ChargeKey(entry.Name)) > 0) ||
         moment == MagicItemCharges.Recharge.Dawn && State.Uses.Any(entry => ItemSpellRules.RechargesAtDawn(entry.Key) && entry.Value > 0);
 
@@ -142,7 +146,8 @@ public partial class PlayControls
             uses[key] = spent - restored;
             results.Add($"{item.Name} regained {restored}, {item.Pool.Capacity - uses[key]}/{item.Pool.Capacity} charges");
         }
-        return Commit(State with { Uses = uses }, $"{moment} · {string.Join(" · ", results)}.");
+        return Commit(State with { Uses = uses }, results.Count == 0 ? $"{moment} recorded." : $"{moment} · {string.Join(" · ", results)}.",
+            trigger: moment == MagicItemCharges.Recharge.Dawn ? ReminderTrigger.Dawn : null);
     }
 
     private record Pool(string Key, string Name, int Left, int Max, string Reset);

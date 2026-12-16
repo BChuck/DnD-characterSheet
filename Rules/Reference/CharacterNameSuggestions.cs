@@ -10,29 +10,50 @@ internal static class CharacterNameSuggestions
     public static bool CanSuggestName(string origin, string culture, bool advanced) =>
         OriginPool(origin) is { } pool && Names.Value.ContainsKey(pool);
 
-    public static string SuggestName(string origin, string culture, bool advanced)
+    internal sealed record Part(string Label, string Value, bool Locked = false)
+    {
+        public override string ToString() => Label switch
+        {
+            "Nickname" => $"“{Value}”",
+            "House" => $"of House {Value}",
+            _ => Value
+        };
+    }
+
+    public static string SuggestName(string origin, string culture, bool advanced) =>
+        string.Join(" ", SuggestParts(origin, culture, advanced, []).Select(p => p.ToString()));
+
+    internal static Part[] SuggestParts(string origin, string culture, bool advanced, Part[] previous)
     {
         if (OriginPool(origin) is not { } personalKey || !Names.Value.TryGetValue(personalKey, out var personal))
-            return "";
+            return [];
 
         // A culture can supply a family or clan name while the given name reflects the heritage.
         var familyKey = advanced ? CulturePool(culture) ?? personalKey : personalKey;
         var family = Names.Value.GetValueOrDefault(familyKey) ?? personal;
-        var firstName = Pick(personal.FirstNames);
-        var lastName = Pick(family.LastNames);
-        var additional = personal.AdditionalNames is { Length: > 0 } names ? Pick(names) : "";
+        // Keep multi-word names intact and lock by role, even when the clan comes first.
+        Part Roll(string label, string[] pool)
+        {
+            var old = previous.FirstOrDefault(p => p.Label == label);
+            if (old?.Locked == true) return old;
+            var options = pool.Where(value => value != old?.Value).ToArray();
+            return options.Length == 0 ? new(label, pool[0]) : new(label, options[Random.Shared.Next(options.Length)]);
+        }
+
+        var first = Roll("First name", personal.FirstNames);
+        var last = Roll("Surname", family.LastNames);
+        var nickname = personal.AdditionalNames is { Length: > 0 } names ? Roll("Nickname", names) : null;
         return personalKey switch
         {
-            "Dragonborn" when familyKey == "Dragonborn" => $"{lastName} {firstName} “{additional}”",
-            "Dragonborn" => $"{firstName} {lastName} “{additional}”",
-            "Gnome" => $"{firstName} {lastName} “{additional}”",
-            "Drow" when familyKey == "Drow" => $"{firstName} of House {lastName}",
-            "Tiefling" when Random.Shared.Next(2) == 0 => $"{firstName} “{additional}”",
-            _ => $"{firstName} {lastName}"
+            "Dragonborn" when familyKey == "Dragonborn" && nickname != null =>
+                [Roll("Clan", family.LastNames), first, nickname],
+            "Dragonborn" or "Gnome" when nickname != null => [first, last, nickname],
+            "Drow" when familyKey == "Drow" => [first, Roll("House", family.LastNames)],
+            "Tiefling" when nickname != null && (nickname.Locked || !last.Locked && Random.Shared.Next(2) == 0)
+                => [first, nickname],
+            _ => [first, last]
         };
     }
-
-    private static string Pick(string[] names) => names[Random.Shared.Next(names.Length)];
 
     private static string? OriginPool(string origin) => origin switch
     {

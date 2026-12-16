@@ -18,6 +18,8 @@ public partial class CharacterReview
     [Parameter] public EventCallback<SavedCharacter> OnSheetChange { get; set; }
     [Parameter] public Func<CoinDenomination, long, Task<string?>>? DepositCoins { get; set; }
     [Parameter] public Func<string, int, Task<string?>>? MoveToGroup { get; set; }
+    [Parameter] public bool SpellbookOpen { get; set; }
+    [Parameter] public EventCallback<Dictionary<string, Play.CastingStatus>> StatusChanged { get; set; }
     [Parameter] public EventCallback OnPrepareAfterRest { get; set; }
 
     private readonly Guid saveId = Guid.NewGuid();

@@ -52,6 +52,7 @@ public partial class PlayControls
         reset.Add(ElfBladesingerRules.FeyStep);
         reset.Add("Glance the Future");
         reset.Add("Mental Discipline");
+        reset.Add("Quickling Sprint");
         reset.Add("Ki");
         reset.Add("Exertion");
         if (BardLevel >= 5)
@@ -112,7 +113,12 @@ public partial class PlayControls
         };
         var benefits = RestBenefits(before, longRest ? after with { HitPoints = PlayRules.MaxHp(Stats, after) } :
             HitPointEffects.Reconcile(before, after, Stats), longRest);
-        if (!await Commit(after, longRest ? "Long rest completed." : "Short rest completed.", refillHp: longRest))
+        after = after with { Creatures = after.Creatures?.Select(c => c.NewTurn() with
+        {
+            Spent = longRest ? null : c.Spent, Waiting = null
+        }).ToArray() };
+        if (!await Commit(after, longRest ? "Long rest completed." : "Short rest completed.", refillHp: longRest,
+            trigger: longRest ? ReminderTrigger.LongRest : ReminderTrigger.ShortRest))
             return;
 
         openMenu = null;

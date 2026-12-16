@@ -95,14 +95,27 @@
             <div class="col-12">
                 <label for="character-name" class="form-label">Character name (optional)</label>
                 <div class="input-group">
-                    <input id="character-name" class="form-control" @bind="characterName" @bind:event="oninput" />
+                    <input id="character-name" class="form-control" @bind="characterName" @bind:event="oninput" @bind:after="() => nameParts = []" />
                     <button type="button" class="btn btn-outline-secondary" 
-                            disabled="@(!CanSuggestCharacterName())"
+                            disabled="@(!CanSuggestCharacterName() || HasSuggestion && nameParts.All(p => p.Locked))"
                             title="@(CanSuggestCharacterName() ? "Suggest a random name" : "Select a heritage/race first")"
                             @onclick="SuggestCharacterName">
                         💫 Suggest
                     </button>
                 </div>
+                @if (HasSuggestion)
+                {
+                    <div class="form-text">Lock any part you want to keep, then tap Suggest again.</div>
+                    <div class="d-flex flex-wrap gap-2 mt-1" role="group" aria-label="Name locks">
+                        @foreach (var part in nameParts)
+                        {
+                            <button type="button" class="btn @(part.Locked ? "btn-secondary" : "btn-outline-secondary") text-break"
+                                    aria-pressed="@(part.Locked ? "true" : "false")" @onclick="() => ToggleNameLock(part)">
+                                <span aria-hidden="true">@(part.Locked ? "🔒" : "🔓")</span> @part.Label · @part.Value
+                            </button>
+                        }
+                    </div>
+                }
             </div>
             <div class="col-sm-6">
                 <label for="starting-level" class="form-label">Starting level</label>

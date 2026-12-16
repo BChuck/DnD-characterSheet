@@ -11,13 +11,33 @@ public partial class PlayControls
     private string? openMenu;
     private const string ExplorationFeatures = "Use features";
     private const string ExplorationItems = "Use items";
-    private static readonly string[] MenuCategories = ["Attack", "Spells", "Rituals", "Items", "Features", "Other", "Item spells"];
+    private static readonly string[] MenuCategories = ["Active effects", "Attack", "Movement", "Spells", "Rituals", "Items", "Features", "Other", "Item spells"];
     private string openCategory = "", actionSearch = "";
     private PinnedAction[] Pins => State.QuickActions ?? [];
+
+    private static string? ReactionTrigger(Move move) => SpellRowName(move) switch
+    {
+        "Shield" or "Uncanny Dodge" or "Defensive Duelist" => "Hit",
+        "Absorb Elements" or "Hellish Rebuke" or "Song of Defense" => "Damage",
+        "Counterspell" => "Nearby spell",
+        "Feather Fall" => "Falling",
+        "Silvery Barbs" => "Successful roll",
+        "Opportunity attack" => "Leaving reach",
+        _ => null
+    };
+
+    private void ReviewReaction(Move move)
+    {
+        openMenu = Reaction;
+        SelectCategory(Category(move));
+        actionSearch = SpellRowName(move);
+        readyOnly = true;
+    }
 
     private void ToggleMenu(string timing)
     {
         if (Focused) CloseHpAction();
+        readyOnly = false;
         openMenu = openMenu == timing ? null : timing;
         SelectCategory("");
     }
@@ -35,6 +55,9 @@ public partial class PlayControls
 
     private static string Category(Move move) => move switch
     {
+        { Kind: "movement" } => "Movement",
+        { Kind: "off-hand" } => "Attack",
+        { FollowUp: not null } => "Active effects",
         { Kind: "item-activation" } => "Items",
         { Kind: "item-spell" } => "Item spells",
         { IsRitual: true } => "Rituals",
@@ -48,6 +71,10 @@ public partial class PlayControls
     };
 
     private static bool InCategory(Move move, string category) => Category(move) == category ||
+        category == "Movement" && (move.FollowUp?.Name == "Dash" || move.Label is "Dash" or "Disengage" or "Hide") ||
+        category == "Features" && move.Kind == "movement" ||
+        move.FollowUp is not null && (category == "Features" || category == "Spells" && move.Source?.CastSlot > 0 ||
+            category == "Attack" && move.FollowUp.Attack) ||
         category == "Attack" && (move.ItemSpell is { Held: true } ||
             move.ActivationItem is { } item && WandActions.IsWand(item));
 
@@ -67,10 +94,15 @@ public partial class PlayControls
         _ => []
     };
 
-    private bool CanUseMenu(string timing, Move move) => move.Kind == "haste" ? CanUseHasteAction(move.Label) :
-        CanUse(move.OriginalTiming ?? timing, move);
-    private async Task UseMenu(string timing, Move move, bool closePicker = false)
+    private bool readyOnly;
+    private string? MenuBlock(string timing, Move move) => move.Kind == "haste"
+        ? CanUseHasteAction(move.Label) ? null : State.HasteActionUsed ? "Haste action spent" :
+            !State.TurnActive ? "Wait for your turn" : "Haste action restricted"
+        : BlockReason(move.OriginalTiming ?? timing, move);
+
+    private async Task UseMenu(string timing, Move move, bool closePicker = false, bool confirmed = false)
     {
+        if (!confirmed && ChooseTargets(timing, move, closePicker)) return;
         var used = await (move.Kind == "haste" ? UseHasteAction(move.Label) : Use(move.OriginalTiming ?? timing, move));
         if (used && move.Effect?.Name == "Eyes of Night")
             eyesRecipients = "";
@@ -153,7 +185,7 @@ public partial class PlayControls
     private const string Reaction = "Reaction";
     private const string HasteAction = "Haste action";
     private static readonly string[] Timings = [Action, Bonus, Reaction];
-    private sealed record Move(string Label, string Kind = "general", string Key = "", int Limit = 0, int SpellLevel = -1, int Cost = 1, ActiveEffect? Effect = null, string? Item = null, bool TwoHandedAttack = false, bool FeatureActivation = false, string? SecondaryUse = null, string? Instruction = null, string? EndEffect = null, int SecondaryLimit = 1, bool MeleeAttack = false, string? CastingTime = null, bool RacialSpell = false, string? OriginalTiming = null, bool IsRitual = false, string? ActivationItem = null, ItemSpellRules.Source? ItemSpell = null, bool BreakItem = false);
+    private sealed record Move(string Label, string Kind = "general", string Key = "", int Limit = 0, int SpellLevel = -1, int Cost = 1, ActiveEffect? Effect = null, string? Item = null, bool TwoHandedAttack = false, bool FeatureActivation = false, string? SecondaryUse = null, string? Instruction = null, string? EndEffect = null, int SecondaryLimit = 1, bool MeleeAttack = false, string? CastingTime = null, bool RacialSpell = false, string? OriginalTiming = null, bool IsRitual = false, string? ActivationItem = null, ItemSpellRules.Source? ItemSpell = null, bool BreakItem = false, ActiveEffect? Source = null, EffectAction? FollowUp = null, string? WeaponName = null, CharacterStats.Attack? OffHand = null);
 
     private IEnumerable<Move> Actions(string timing)
     {
@@ -176,7 +208,7 @@ public partial class PlayControls
             if (CurrentForm is null && AlterSelfAttack() is { } natural)
                 yield return new($"Attack · {natural}", "attack", MeleeAttack: true);
             foreach (var attack in TransformationRules.CanUseEquipment(State) ? CharacterStats.EquippedAttacks(Character) : [])
-                yield return new($"Attack · {attack.Name} ({attack.AttackRoll}, {attack.Damage})", "attack", TwoHandedAttack: gear.TwoHanded && attack.Name == gear.Right,
+                yield return new($"Attack · {attack.Name} ({attack.AttackRoll}, {attack.Damage})", "attack", WeaponName: attack.Name, TwoHandedAttack: gear.TwoHanded && attack.Name == gear.Right,
                     MeleeAttack: !CharacterStats.IsRangedWeapon(Sheet, attack.Name),
                     Instruction: attack.Parts.Length > 1 ? $"Weapon damage on a critical hit: {attack.CriticalDamage}." : null);
             if (CurrentForm is null)
@@ -184,6 +216,7 @@ public partial class PlayControls
                     Instruction: EquipmentBlocksCasting ? "Disadvantage from untrained armor or shield." : null);
             yield return new("Dash");
             yield return new("Disengage");
+            yield return new("Hide");
             yield return new("Dodge");
             yield return new("Help");
             foreach (var item in Sheet.Equipment.Items.Where(name => GearRules.IsConsumable(Character, name) && !ItemSpellRules.HasSpells(name)).GroupBy(name => name))
@@ -194,13 +227,16 @@ public partial class PlayControls
         {
             if (RageLimit is > 0 and var rageLimit)
                 yield return new("Rage", "resource", "Rage", rageLimit);
-            if (ClassLevel("Rogue") >= 2)
-                foreach (var name in new[] { "Cunning Action · Dash", "Cunning Action · Disengage", "Cunning Action · Hide" })
-                    yield return new(name);
+            foreach (var attack in OffHandMoves()) yield return attack;
+            foreach (var movement in BonusMovement()) yield return movement;
             yield return new("Other bonus action");
         }
         else
         {
+            if ((!Sheet.Advanced && ClassLevel("Rogue") >= 5) ||
+                Sheet.Features.Any(choice => choice.Value == "Uncanny Dodge"))
+                yield return new("Uncanny Dodge", FeatureActivation: true,
+                    Instruction: "When an attacker you can see hits you, enter half the attack damage, rounded down.");
             yield return new("Opportunity attack");
             yield return new("Other reaction");
         }
@@ -219,99 +255,118 @@ public partial class PlayControls
     private Move TrackedMove(TrackedResource resource) =>
         new($"{resource.Name} · {Remaining(resource)}/{Limit(resource)}", "tracked", ResourceKey(resource), Limit(resource), FeatureActivation: true);
 
-    private bool CanUse(string timing, Move move)
+    private string? BlockReason(string timing, Move move)
     {
-        if (ConditionsNow.NoActions || timing == Reaction && ConditionsNow.NoReaction ||
-            ConditionsNow.Level("Strife") >= 6 && (move.SpellLevel > 0 || move.ItemSpell?.Spell.Level > 0) ||
-            State.InCombat && ConditionsNow.OneAction &&
-                (timing == Action && State.BonusUsed || timing == Bonus && (State.ActionUsed || State.HasteActionUsed)))
-            return false;
+        if (move.Source is { } source && !State.Effects.Contains(source)) return "Effect ended";
+        if (ConditionsNow.NoActions) return "Condition prevents actions";
+        if (timing == Reaction && ConditionsNow.NoReaction) return "Condition prevents reactions";
+        if (ConditionsNow.Level("Strife") >= 6 && (move.SpellLevel > 0 || move.ItemSpell?.Spell.Level > 0))
+            return "Strife blocks leveled spells";
+        if (State.InCombat && ConditionsNow.OneAction &&
+            (timing == Action && State.BonusUsed || timing == Bonus && (State.ActionUsed || State.HasteActionUsed)))
+            return "Only one action or bonus action";
         if (EquipmentBlocksCasting && (move.SpellLevel >= 0 || CastsSpell(move)))
-            return false;
+            return "Untrained armor or shield";
         if (move.ItemSpell is { Consumed: true } expendable &&
             (!Sheet.Equipment.Items.Contains(expendable.Item) || ItemCurseRules.BlocksRemoval(Character, expendable.Item)))
-            return false;
+            return "Item missing or cursed";
         if (move.Kind == "inspiration" && (string.IsNullOrWhiteSpace(inspirationRecipient) ||
             inspirationRecipient.Trim().Equals(Sheet.Name, StringComparison.OrdinalIgnoreCase) ||
             State.Effects.Any(effect => effect.Name.Equals(InspirationEffect, StringComparison.OrdinalIgnoreCase))))
-            return false;
+            return "Choose another ally without inspiration";
         if (move.Kind is "lay-self" or "lay-ally" && move.Cost < 1)
-            return false;
+            return "Choose a healing amount";
         if (move.Kind == "lay-self" && (!PlayRules.CanRegainHp(State) ||
             TransformationRules.CurrentHp(State) >= TransformationRules.MaximumHp(State, MaxHp)))
-            return false;
+            return "Full HP or healing blocked";
         if (move.Kind == "flurry" && State.AttacksMade == 0 && !State.AttackCantripUsed)
-            return false;
+            return "Attack first";
         if (move.Effect?.Name == "Eyes of Night" && EyesRecipientNames.Length > EyesRecipientLimit)
-            return false;
+            return "Too many recipients";
         if (move.RacialSpell && (inDirectSunlight && Sheet.Origin == RaceSpellRules.Duergar || State.HitPoints <= 0))
-            return false;
+            return "Direct sunlight or no HP";
         if (CurrentForm is { } form)
         {
             if (!TransformationRules.CanUseEquipment(State) && (move.Item is not null || move.Kind == "item-activation" || move.Label == "Use a non-consumable item"))
-                return false;
+                return "Form blocks equipment";
             if (TransformationRules.ReplacesFeatures(form) && (move.FeatureActivation || move.SpellLevel >= 0))
-                return false;
+                return "Form replaces features";
             if (form.Name == TransformationRules.WildShape && form.AdvancedVersion != true && DruidLevel < 18 && move.SpellLevel >= 0)
-                return false;
+                return "Wild Shape blocks casting";
         }
         if (PlayRules.HasSelfEffect(State, TransformationRules.GaseousForm) &&
             (move.SpellLevel >= 0 || move.MeleeAttack || Category(move) is "Attack" or "Items" || move.FeatureActivation))
-            return false;
-        var outsideCast = timing == ExplorationCasting;
-        if (outsideCast)
-            return !State.InCombat && State.HitPoints > 0 && !PlayRules.IsLethargic(State) &&
-                !State.Effects.Any(effect => effect.Name == "Rage") &&
-                (move.Key.Length == 0 || Uses(move.Key) + move.Cost <= move.Limit);
-
-        if (PlayRules.IsLethargic(State) || (timing is not (Reaction or PhbDomainRules.Trigger) && !State.TurnActive && (State.InCombat || !move.FeatureActivation)) ||
-            (move.FeatureActivation && State.HitPoints <= 0))
-            return false;
+            return "Gaseous Form";
+        if (PlayRules.IsLethargic(State)) return "Haste lethargy";
+        if (timing == ExplorationCasting)
+        {
+            if (State.InCombat) return "Use the combat menu";
+            if (State.HitPoints <= 0) return "No HP remaining";
+            if (State.Effects.Any(effect => effect.Name == "Rage")) return "Raging";
+            return ResourceBlock(move);
+        }
+        if (timing is not (Reaction or PhbDomainRules.Trigger) && !State.TurnActive && (State.InCombat || !move.FeatureActivation))
+            return "Wait for your turn";
+        if (move.FeatureActivation && State.HitPoints <= 0) return "No HP remaining";
         if (timing == Reaction && PlayRules.HasSelfEffect(State, "Shocking Grasp"))
-            return false;
+            return "Shocking Grasp";
         if (State.InCombat && PlayRules.IsSlowed(State) &&
             (timing == Reaction || timing == Action && State.BonusUsed || timing == Bonus && (State.ActionUsed || State.HasteActionUsed) ||
             move.Kind is "attack" or "form-attack" or "attack-cantrip" && State.AttacksMade > 0))
-            return false;
+            return "Slowed";
         if (move.Effect?.Name == SubclassFeatureRules.Bladesong &&
             (!SubclassFeatureRules.AllowsBladesong(Character) || PlayRules.HasSelfEffect(State, SubclassFeatureRules.Bladesong)))
-            return false;
+            return "Bladesong active or gear incompatible";
         if (move.SpellLevel >= 0 && State.Effects.Any(effect => effect.Name == "Rage"))
-            return false;
+            return "Raging";
         if (move.Kind == "intervention" && State.Intervention is { } intervention &&
             (intervention.NeedsLongRest || intervention.DaysRemaining > 0))
-            return false;
+            return "Divine Intervention recharging";
         if (move.SecondaryUse is { } secondary && Uses(secondary) >= move.SecondaryLimit)
-            return false;
-        if (move.Key.Length > 0 && Uses(move.Key) + move.Cost > move.Limit)
-            return false;
+            return "Secondary resource spent";
+        if (ResourceBlock(move) is { } reason) return reason;
         if (move.Key == "Action Surge")
-            return State.ActionUsed && State.AttacksRemaining == 0 && Uses($"surge-turn:{State.Round}") == 0;
+            return State.ActionUsed && State.AttacksRemaining == 0 && Uses($"surge-turn:{State.Round}") == 0 ? null : "Finish your action first or surge already used";
         if (move.Kind == "form-attack")
-            return !State.ActionUsed;
+            return !State.ActionUsed ? null : "Action spent";
         if (move.Kind == "attack")
-            return !State.ActionUsed || State.AttacksRemaining > 0;
+            return !State.ActionUsed || State.AttacksRemaining > 0 ? null : "Action spent";
         if (move.Kind == "attack-cantrip")
-            return (!State.ActionUsed || State.AttacksRemaining > 0) && !State.AttackCantripUsed;
+            return (!State.ActionUsed || State.AttacksRemaining > 0) && !State.AttackCantripUsed ? null : "No cantrip attack left";
         if (move.Label == "Channel Divinity: Blessed Proficiency" && !AdvancedClericArchetypes.BlessedWeapons.Contains(blessedWeapon))
-            return false;
+            return "Choose a weapon";
         if (move.Key == SupplementalClericDomains.Keeper && keeperDice < 1)
-            return false;
+            return "Choose hit dice";
         if (move.Label == "Protective Bond" && (!CanInterceptDamage || PlayRules.HasSelfEffect(State, "Protective Bond transfer")))
-            return false;
+            return "Protective Bond unavailable";
         if (move.Key == PhbDomainRules.WarPriest && !(State.AttacksMade > 0 || State.AttackCantripUsed))
-            return false;
+            return "Attack first";
         if (move.Effect?.Name == "Knowledge of the Ages" && string.IsNullOrEmpty(knowledgeProficiency))
-            return false;
+            return "Choose a proficiency";
         if (move.Label == "Master of Nature" && !State.Effects.Any(effect => effect.Name == "Charm Animals and Plants"))
-            return false;
+            return "Charm animals or plants first";
         if (move.Effect?.Name == "Corona of Light" && PlayRules.HasSelfEffect(State, "Corona of Light"))
-            return false;
+            return "Already active";
+        if (move.Kind == "off-hand")
+        {
+            if (State.SecondOffHand == move.WeaponName) return null;
+            if (State.OffHandOptions?.Contains(move.WeaponName!) != true) return "Attack with the other weapon first";
+        }
         if (timing != PhbDomainRules.Trigger && (State.InCombat || !move.FeatureActivation) && Used(timing))
-            return false;
+            return $"{timing} spent";
         if (!CastsSpell(move) || !State.TurnActive)
-            return true;
-        return timing == Bonus ? !State.OtherLeveledSpellCast : !State.BonusSpellCast || (timing == Action && move.SpellLevel == 0);
+            return null;
+        if (timing == Bonus) return State.OtherLeveledSpellCast ? "Leveled spell already cast" : null;
+        return !State.BonusSpellCast || (timing == Action && move.SpellLevel == 0) ? null : "Bonus spell already cast";
+    }
+
+    private string? ResourceBlock(Move move)
+    {
+        if (move.Key.Length == 0 || Uses(move.Key) + move.Cost <= move.Limit) return null;
+        if (move.Key.StartsWith("slot:") || move.Key.StartsWith("pact:")) return "No slots left";
+        if (move.ItemSpell is not null || move.ActivationItem is not null) return "Insufficient charges";
+        if (move.Key == SorceryKey) return "Insufficient sorcery points";
+        return "No uses left";
     }
 
     private static bool CastsSpell(Move move) => move.Kind == "spell" ||
@@ -319,13 +374,18 @@ public partial class PlayControls
 
     private Task<bool> Use(string timing, Move move)
     {
-        if (!CanUse(timing, move))
+        if (BlockReason(timing, move) is not null)
             return Task.FromResult(false);
+        Task<bool> SaveMove(PlayState result, string message, CharacterReviewData? sheet = null, SavedCharacter? owner = null) =>
+            Commit(CountAction(result, PinFor(timing, move)), message, sheet, owner, trigger: CastsSpell(move) || move.SpellLevel >= 0 ? ReminderTrigger.Spell :
+                move.FollowUp?.Attack == true || move.Kind is "attack" or "off-hand" or "form-attack" || move.Label == "Opportunity attack" ? ReminderTrigger.Attack : null,
+                detail: move.Label);
+
         if (move.Item is { } item)
         {
             var (updated, message) = GearRules.Consume(Character, item);
             if (updated?.Play is { } play)
-                return Commit(play, message, updated.Sheet, updated);
+                return SaveMove(play, message, updated.Sheet, updated);
             status = message;
             return Task.FromResult(false);
         }
@@ -344,10 +404,15 @@ public partial class PlayControls
             {
                 ConcentrationSpellLevel = castEffect.Concentration ? slot : null,
                 CastSlot = slot,
+                SourceAttack = move.ItemSpell?.Spell.AttackBonus,
+                SourceDc = move.ItemSpell?.Spell.Dc,
                 AffectsSelf = castEffect.AffectsSelf || castEffect.Name is TransformationRules.Shapechange or TransformationRules.AlterSelf,
                 MaxHpBonus = HitPointEffects.Source(castEffect.Name) == HitPointEffects.Feast
                     ? HitPointEffects.RollFeast() : castEffect.MaxHpBonus
             };
+            if (move.ItemSpell is { StoredIndex: >= 0 } ring &&
+                ItemSpellRules.StoredSpells(Character, ring.Item).ElementAtOrDefault(ring.StoredIndex) is { } storedCastingStats)
+                appliedEffect = appliedEffect with { SourceAttack = storedCastingStats.AttackBonus, SourceDc = storedCastingStats.SaveDc };
             if (castEffect.Concentration && concentrationMethod.Length > 0 && ConcentrationRules.Active(State).Length == 1)
             {
                 pair = ConcentrationRules.Options(Sheet, State).FirstOrDefault(option => option.Key == concentrationMethod);
@@ -374,7 +439,7 @@ public partial class PlayControls
         if (move.Key == "Action Surge")
         {
             state.Uses[$"surge-turn:{state.Round}"] = 1;
-            return Commit(state with { ActionUsed = false, AttackCantripUsed = false }, "Action Surge granted another action.");
+            return SaveMove(state with { ActionUsed = false, AttackCantripUsed = false }, "Action Surge granted another action.");
         }
 
         if (State.InCombat && timing != PhbDomainRules.Trigger)
@@ -385,16 +450,16 @@ public partial class PlayControls
                 _ => state with { ReactionUsed = true }
             };
         if (move.Kind == "lay-self")
-            return Commit(TransformationRules.Heal(state, cost, MaxHp), $"Lay on Hands restored {cost} HP.");
+            return SaveMove(TransformationRules.Heal(state, cost, MaxHp), $"Lay on Hands restored {cost} HP.");
         if (move.Kind == "lay-ally")
-            return Commit(state, $"Lay on Hands spent {cost} points. Record the healing on the recipient’s sheet.");
+            return SaveMove(state, $"Lay on Hands spent {cost} points. Record the healing on the recipient’s sheet.");
         if (move.Kind == "elf-future-roll")
         {
             var future = Random.Shared.Next(1, 21);
-            return Commit(state with { ElfPrescientRoll = future }, $"Glance the Future recorded {future}.");
+            return SaveMove(state with { ElfPrescientRoll = future }, $"Glance the Future recorded {future}.");
         }
         if (move.Kind == "elf-future-use" && state.ElfPrescientRoll is { } stored)
-            return Commit(state with { ElfPrescientRoll = null }, $"Replace the eligible roll with {stored}.");
+            return SaveMove(state with { ElfPrescientRoll = null }, $"Replace the eligible roll with {stored}.");
         if (move.Kind == "intervention")
         {
             var previous = State.Intervention ?? new();
@@ -404,12 +469,22 @@ public partial class PlayControls
             var next = succeeded ? new DivineInterventionState(DaysRemaining: 7) :
                 new DivineInterventionState(Sheet.Advanced ? previous.ConsecutiveFailures + 1 : 0, NeedsLongRest: true);
             var summary = roll == 0 ? "Divine Intervention succeeded automatically." : $"Divine Intervention rolled {roll} against {threshold}.";
-            return Commit(state with { Intervention = next }, succeeded
+            return SaveMove(state with { Intervention = next }, succeeded
                 ? $"{summary} The GM determines the effect. Recharge in seven in-game days."
                 : $"{summary} The appeal failed. Try again after a long rest.");
         }
         if (move.Kind == "form-attack")
             state = state with { AttacksRemaining = 0, AttacksMade = State.AttacksMade + 1 };
+        if (move.Kind == "off-hand")
+        {
+            state = state with
+            {
+                AttacksMade = state.AttacksMade + 1,
+                SecondOffHand = State.SecondOffHand is null && Sheet.Advanced && PlayRules.AttackCount(State, true) > 1
+                    ? move.WeaponName : null
+            };
+        }
+        if (move.Kind == "attack") state = RecordLeadWeapon(state, move.WeaponName);
         if (move.Kind is "attack" or "attack-cantrip")
         {
             var remaining = PlayRules.IsSlowed(State) ? 1 : State.ActionUsed ? State.AttacksRemaining : PlayRules.AttackCount(State, Sheet.Advanced);
@@ -421,20 +496,26 @@ public partial class PlayControls
                 OtherLeveledSpellCast = state.OtherLeveledSpellCast || timing != Bonus && move.SpellLevel > 0 };
         if (move.ActivationItem == "Wind Fan" && Random.Shared.Next(1, 101) <= 20 * Uses(move.Key) &&
             GearRules.RemoveOne(Character with { Play = state }, "Wind Fan") is { Play: { } afterFan } ruinedFan)
-            return Commit(afterFan, "The Wind Fan tore apart and Gust of Wind failed.", ruinedFan.Sheet, ruinedFan);
+            return SaveMove(afterFan, "The Wind Fan tore apart and Gust of Wind failed.", ruinedFan.Sheet, ruinedFan);
         if (move.Kind == "keeper-self")
         {
             var hp = PlayRules.CanRegainHp(state) ? Math.Min(MaxHp, state.HitPoints + keeperDice) : state.HitPoints;
-            return Commit(state with { HitPoints = hp }, $"Keeper of Souls restored {hp - state.HitPoints} HP.");
+            return SaveMove(state with { HitPoints = hp }, $"Keeper of Souls restored {hp - state.HitPoints} HP.");
         }
         if (move.Kind == "keeper-ally")
-            return Commit(state, $"Keeper of Souls restores {keeperDice} HP to an eligible creature.");
+            return SaveMove(state, $"Keeper of Souls restores {keeperDice} HP to an eligible creature.");
         var precision = move.MeleeAttack && state.ClericalPrecision;
         if (precision)
             state = state with { ClericalPrecision = false };
+        if (move.FollowUp is { Spend: > 0 } use && move.Source is { } origin)
+        {
+            var spent = origin.EffectUses + use.Spend;
+            state = state with { Effects = state.Effects.Where(e => e != origin || spent < use.Capacity)
+                .Select(e => e == origin ? e with { EffectUses = spent } : e).ToArray() };
+        }
         if (move.EndEffect is { } ended)
             state = state with { Effects = state.Effects.Where(effect => effect.Name != ended).ToArray() };
-        if (move.Kind is "attack" or "form-attack" or "attack-cantrip" || CastsSpell(move) || move.Key == PhbDomainRules.WarPriest || move.EndEffect == "Read Thoughts")
+        if (move.FollowUp?.Attack == true || move.Kind is "attack" or "off-hand" or "form-attack" or "attack-cantrip" || CastsSpell(move) || move.Key == PhbDomainRules.WarPriest || move.EndEffect == "Read Thoughts")
             state = EndAttackInvisibility(state);
         if (appliedEffect is { } effect)
         {
@@ -444,6 +525,8 @@ public partial class PlayControls
                 if (pair.Uses > 0)
                     state = state with { Uses = new(state.Uses) { [pair.Key] = state.Uses.GetValueOrDefault(pair.Key) + 1 } };
             }
+            if (State.InCombat && State.TurnActive)
+                effect = effect with { CastThisTurn = true };
             state = TrackCombatEffect(state, effect, pair is not null);
             if (effect.Concentration)
                 concentrationMethod = "";
@@ -453,9 +536,9 @@ public partial class PlayControls
         if (move.Key == "Second Wind")
         {
             if (!PlayRules.CanRegainHp(state))
-                return Commit(state, "Second Wind was used. Chill Touch prevented healing.");
+                return SaveMove(state, "Second Wind was used. Chill Touch prevented healing.");
             var healing = Random.Shared.Next(1, 11) + ClassLevel("Fighter");
-            return Commit(TransformationRules.Heal(state, healing, MaxHp), $"Second Wind restored up to {healing} HP.");
+            return SaveMove(TransformationRules.Heal(state, healing, MaxHp), $"Second Wind restored up to {healing} HP.");
         }
         var featureMessage = move.Label switch
         {
@@ -471,6 +554,7 @@ public partial class PlayControls
             (move.Label == CharacterStats.Feature(Sheet, "Favored Illumination") ||
                 SpellCatalog.For("Cleric", Sheet.Advanced, PlayRules.Books(Sheet)).Any(spell => spell.Level == 0 && spell.Name == move.Label)))
             featureMessage += $" If the cantrip dealt damage, apply Harness the Flame: {CharacterStats.Signed(CharacterStats.Modifier(Stats, Ability.Wisdom))} {flame.ToLowerInvariant()}.";
+        if (move.OffHand is { } rolled) featureMessage += $" {rolled.AttackRoll} to hit · {rolled.Damage}.";
         if (precision) featureMessage += " Clerical Precision granted advantage on the attack.";
         if (RollReminder(move) is { Length: > 0 } reminder) featureMessage += $" {reminder}.";
         if (move.Key == AdvancedClericArchetypes.Fury) featureMessage += $" Add {Random.Shared.Next(1, 9)} radiant damage.";
@@ -483,7 +567,7 @@ public partial class PlayControls
         if (move.BreakItem && move.ActivationItem is { } breaking)
         {
             return GearRules.RemoveOne(Character with { Play = state }, breaking) is { Play: { } afterBreak } broken
-                ? Commit(afterBreak, featureMessage, broken.Sheet, broken) : Task.FromResult(false);
+                ? SaveMove(afterBreak, featureMessage, broken.Sheet, broken) : Task.FromResult(false);
         }
         if (move.ItemSpell is { Consumed: true } expendable)
         {
@@ -491,7 +575,7 @@ public partial class PlayControls
                 return Task.FromResult(false);
             if (EquipmentItems.Find(Sheet, expendable.Item)?.Curse is { Trigger: CurseTrigger.Consumed } curse)
                 removed = ItemCurseRules.Apply(removed, expendable.Item, curse);
-            return Commit(removed.Play ?? after, featureMessage, removed.Sheet, removed);
+            return SaveMove(removed.Play ?? after, featureMessage, removed.Sheet, removed);
         }
         if (move.ItemSpell is { StoredIndex: >= 0 } ringSpell)
         {
@@ -503,7 +587,7 @@ public partial class PlayControls
                 return Task.FromResult(false);
             var changed = ItemSpellRules.UpdateStored(Character, ringSpell.Item,
                 contents.Where((_, index) => index != ringSpell.StoredIndex).ToArray());
-            return Commit(state, $"{featureMessage} The stored spell was expended.", changed.Sheet, changed);
+            return SaveMove(state, $"{featureMessage} The stored spell was expended.", changed.Sheet, changed);
         }
         if (move.ActivationItem is { } wand && move.Cost > 0 && ItemSpellRules.DestructionThreshold(wand) is > 0 and var breakThreshold &&
             state.Uses.GetValueOrDefault(move.Key) >= move.Limit)
@@ -512,13 +596,13 @@ public partial class PlayControls
             if (roll <= breakThreshold && wand == "Wand of Elocution")
             {
                 state.Uses[ItemSpellRules.IndependentItemPrefix(wand) + "manual:Magic lost"] = 1;
-                return Commit(state, $"{featureMessage} Last-charge roll: {roll}. The wand lost its magic.");
+                return SaveMove(state, $"{featureMessage} Last-charge roll: {roll}. The wand lost its magic.");
             }
             if (roll <= breakThreshold && GearRules.RemoveOne(Character with { Play = state }, wand) is { Play: { } after } removed)
-                return Commit(after, $"{featureMessage} Last-charge roll: {roll}. The item was destroyed.", removed.Sheet, removed);
+                return SaveMove(after, $"{featureMessage} Last-charge roll: {roll}. The item was destroyed.", removed.Sheet, removed);
             featureMessage += $" Last-charge roll: {roll}. The item survived.";
         }
-        return Commit(state, featureMessage);
+        return SaveMove(state, featureMessage);
     }
 
     private static PlayState EndAttackInvisibility(PlayState state) =>

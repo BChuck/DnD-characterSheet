@@ -1,0 +1,8 @@
+.reminders { overflow-wrap:anywhere; }
+.rule, .prompt { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:.5rem; padding:.65rem 0; border-bottom:1px solid var(--ui-rule,#d8ccba); }
+.prompt { border:1px solid var(--ui-rule,#d8ccba); border-left:4px solid var(--ui-accent,#813527); border-radius:.4rem; padding:.55rem .8rem; margin-bottom:.5rem; background:var(--ui-raised,#f4eadb); }
+.reminders strong,.reminders small { display:block; }
+.reminders summary small { display:inline; }
+.editor { display:grid; gap:.7rem; padding:.75rem 0; max-width:36rem; grid-template-columns:minmax(0,1fr); }
+.editor input,.editor select { margin-top:.25rem; }
+@media(pointer:coarse) { button, select, input:not([type=checkbox]) { min-height:44px; } }

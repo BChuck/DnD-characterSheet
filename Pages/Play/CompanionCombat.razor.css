@@ -1,0 +1,7 @@
+.pet-actions { margin-top:.65rem; overflow-wrap:anywhere; }
+.move { border-top:1px solid var(--ui-border,#d5c4b1); padding:.45rem 0; }
+strong,summary { color:var(--ui-accent,#80372b); }
+summary { cursor:pointer; padding:.45rem 0; }
+.rolls { display:flex; gap:.3rem .65rem; flex-wrap:wrap; align-items:center; }
+small { display:block; margin:.35rem 0; }
+button, .rolls ::deep button { min-height:44px; max-width:100%; white-space:normal; }

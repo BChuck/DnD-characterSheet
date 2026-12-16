@@ -20,6 +20,8 @@ internal static partial class SpellStatusRules
 
     internal static ActiveEffect? FromSpell(string name, ChoiceInfo info, bool advanced)
     {
+        if (advanced && name == "Mass Heal")
+            return new(name, 10, Summary: "Distribute any remaining healing over the next minute.", AdvancedVersion: true);
         switch (HitPointEffects.Source(name))
         {
             case HitPointEffects.Aid:
@@ -64,6 +66,9 @@ internal static partial class SpellStatusRules
             duration?.Contains("special", StringComparison.OrdinalIgnoreCase) == true)
             return new(name, 0, concentration, Summary: Summary(name, info, advanced), AdvancedVersion: advanced);
 
+        // Instantaneous summons can remain in play after casting, until dismissed at the table.
+        if (CompanionTurns.Reminder(name, advanced) is { } reminder)
+            return new(name, 0, Summary: reminder, AdvancedVersion: advanced);
         if (TurnRider().IsMatch(info.Description ?? ""))
             return new(name, 1, Summary: Summary(name, info, advanced), AdvancedVersion: advanced);
         return null;

@@ -7,7 +7,7 @@
 }
 else
 {
-    <button type="button" class="roll-trigger" aria-haspopup="dialog" title="Roll @Label" aria-label="Roll @Label @Text" @onclick="Open">@Text</button>
+    <button type="button" class="roll-trigger" disabled="@Disabled" aria-haspopup="dialog" title="Roll @Label" aria-label="Roll @Label @Text" @onclick="Open">@Text</button>
 }
 @if (active is not null)
 {
@@ -21,7 +21,7 @@ else
         {
             <label><input type="checkbox" @bind="critical" @bind:after="Reset" /> Critical hit · double the dice</label>
         }
-        else
+        else if (!active.DiceOnly)
         {
             <select aria-label="Roll mode" class="form-select" @bind="mode" @bind:after="Reset">
                 <option>Normal</option><option>Advantage</option><option>Disadvantage</option>
@@ -62,6 +62,9 @@ else
 }
 
 @code {
+    [Parameter] public EventCallback OnRolled { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    private bool recorded;
     [Parameter] public SheetRoll? Roll { get; set; }
     [Parameter] public string Label { get; set; } = "";
     [Parameter] public string Text { get; set; } = "";
@@ -77,6 +80,7 @@ else
 
     private void Open()
     {
+        recorded = false;
         active = Roll!;
         caption = Text;
         mode = active.Mode;
@@ -94,11 +98,16 @@ else
         inputs = new string[faces.Length];
     }
 
-    private void Resolve()
+    private async Task Resolve()
     {
-        if (physical && !Valid) return;
+        if ((Disabled && !recorded) || (physical && !Valid)) return;
         int i = 0;
         result = active!.Resolve(mode, critical, sides => physical ? int.Parse(inputs[i++]) : Random.Shared.Next(1, sides + 1));
+        if (!recorded && OnRolled.HasDelegate)
+        {
+            recorded = true;
+            await OnRolled.InvokeAsync();
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)

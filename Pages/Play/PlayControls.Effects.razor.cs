@@ -42,10 +42,15 @@ public partial class PlayControls
         var guessed = StatusFor(effectName.Trim(), EffectRulesAdvanced);
         rounds = guessed?.Rounds ?? 1;
         effectSummary = guessed?.Summary ?? "";
-        effectSlot = 2;
+        manualActions = guessed is not null && ContinuingActions(guessed with { AffectsSelf = true }).Any();
+        controlEffect = true;
+        manualBaseLevel = manualActions ? SpellDetails.LevelFor(guessed!.Name, EffectRulesAdvanced, PlayRules.Books(Sheet)) ?? 0 : 0;
+        effectSlot = manualActions ? manualBaseLevel : 2;
         effectHpBonus = 0;
         hpEffectEndsOnLongRest = guessed?.EndsOnLongRest == true;
     }
+    private bool manualActions, controlEffect;
+    private int manualBaseLevel;
     private int effectSlot = 2, effectHpBonus;
     private bool hpEffectEndsOnLongRest;
     private string EffectHpSource => HitPointEffects.Source(effectName);
@@ -61,13 +66,8 @@ public partial class PlayControls
     private Task RecordOverclockedConcentration(ChangeEventArgs args) =>
         Commit(State with { OverclockedConcentrationKnown = args.Value is true }, "Invocation selection updated.");
 
-    private Task LoseConcentration()
-    {
-        var effects = State.Effects.Where(effect => !effect.Concentration).ToList();
-        if (PlayRules.IsHasted(State) && !PlayRules.IsHasted(State with { Effects = effects.ToArray() }))
-            effects.Add(new(PlayRules.HasteLethargy, State.TurnActive ? 2 : 1, AffectsSelf: true));
-        return Commit(State with { Effects = effects.ToArray() }, "Concentration ended.");
-    }
+    private Task LoseConcentration() =>
+        Commit(RemoveEffects(ConcentrationRules.Active(State)), "Concentration ended.");
 
     private Task RefreshSpellmaster() => Commit(State with
     {
@@ -100,7 +100,8 @@ public partial class PlayControls
             Rounds = rounds,
             Concentration = false,
             AffectsSelf = newEffectAppliesToSelf,
-            CastSlot = EffectHpSource == HitPointEffects.Aid ? effectSlot : effect?.CastSlot ?? 0,
+            CastSlot = manualActions || EffectHpSource == HitPointEffects.Aid ? effectSlot : effect?.CastSlot ?? 0,
+            ControlledByOther = manualActions && !controlEffect,
             MaxHpBonus = EffectHpSource == HitPointEffects.Aid ? 0 : effectHpBonus,
             EndsOnLongRest = hpEffectEndsOnLongRest
         };
@@ -161,9 +162,18 @@ public partial class PlayControls
 
     private static PlayState TrackCombatEffect(PlayState state, ActiveEffect added, bool keepConcentration = false)
     {
+        // Recasting a summon must not inherit the previous creature’s initiative or completed turn.
+        if (!added.ControlledByOther && added.CompanionId == null &&
+            CompanionTurns.Reminder(added.Name, added.AdvancedVersion == true) != null)
+            added = added with { CompanionId = Guid.NewGuid() };
         var dropsConcentration = added.Name == "Rage" || (added.Concentration && !keepConcentration);
         var effects = state.Effects.Where(existing =>
             (!existing.Name.Equals(added.Name, StringComparison.OrdinalIgnoreCase) || added.Name == HitPointEffects.LifeDrain ||
+                // Keep outbound casts independent from incoming effects. Aid can cover
+                // several groups at once. HP reconciliation only applies the strongest.
+                (existing.DirectTargets && added.ReceivedOffer.HasValue) ||
+                (existing.ReceivedOffer.HasValue && added.DirectTargets) ||
+                (added.Name == HitPointEffects.Aid && (added.DirectTargets || added.ReceivedOffer.HasValue)) ||
                 HitPointEffects.ChangesMaximum(added) && (existing.AffectsSelf != added.AffectsSelf ||
                     existing.AffectsSelf && HitPointEffects.Bonus(existing) != HitPointEffects.Bonus(added))) &&
             !(dropsConcentration && existing.Concentration)).ToList();

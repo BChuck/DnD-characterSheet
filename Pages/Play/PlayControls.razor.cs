@@ -61,7 +61,7 @@ public partial class PlayControls
     // All play panels use this save boundary. Resolve dependent effects before notifying
     // the parent so the repository never sees a half-applied action.
     private async Task<bool> Commit(PlayState state, string message, CharacterReviewData? sheet = null, SavedCharacter? updated = null,
-        bool refillHp = false)
+        bool refillHp = false, ReminderTrigger? trigger = null, string detail = "")
     {
         if (Busy)
             return false;
@@ -73,6 +73,16 @@ public partial class PlayControls
                 state = state with { Effects = state.Effects.Where(e => !e.Concentration).ToArray() };
                 message += " Concentration ended.";
             }
+            if (state.Creatures is { Length: > 0 } creatures)
+            {
+                var keys = CompanionTurns.For(state).Select(c => c.Key).ToHashSet();
+                state = state with { Creatures = creatures.Where(c => keys.Contains(c.TurnKey)).ToArray() };
+            }
+            if (state.CompletedCompanions is { Length: > 0 } completed)
+                state = state with { CompletedCompanions = completed.Intersect(CompanionTurns.For(state).Select(c => c.Key)).ToArray() };
+            if (state.Checks.Length > 0)
+                state = state with { Checks = state.Checks.Where(check => state.Effects.Any(e =>
+                    e.Concentration && e.ConcentrationId is Guid id && check.Spells.Contains(id))).ToArray() };
             var next = (updated ?? Character) with { Sheet = sheet ?? Sheet, Play = state, SavedAt = DateTimeOffset.UtcNow };
             var effective = EquipmentItems.EffectiveSheet(next);
             if (refillHp)
@@ -85,6 +95,7 @@ public partial class PlayControls
             await OnChange.InvokeAsync(next with
             {
                 Play = state,
+                Reminders = ReminderRules.Evaluate(next.Reminders, State, state, next.SavedAt, trigger, detail),
                 RecentActivity = [entry, .. (Character.RecentActivity ?? []).Take(59)]
             });
             status = message;

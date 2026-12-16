@@ -154,13 +154,16 @@ internal static class PortableLauncher
                         ServeShutdown(stream, client, request[0], header);
                         return;
                     }
-                    if (path == "/__repository")
+                    if (path == "/__repository" || path == "/__presence")
                     {
                         var host = Header(header, "Host");
                         var local = (IPEndPoint)client.Client.LocalEndPoint;
                         if (host == local.Address + ":" + Port ||
                             IPAddress.IsLoopback(local.Address) && host.Equals("localhost:" + Port, StringComparison.OrdinalIgnoreCase))
-                            ServeRepository(stream, request[0], header);
+                        {
+                            if (path == "/__presence") ServePresence(stream, request[0], header);
+                            else ServeRepository(stream, request[0], header);
+                        }
                         else
                             SendText(stream, "403 Forbidden", "Use the launcher address.", head);
                         return;
@@ -198,6 +201,30 @@ internal static class PortableLauncher
             catch (ArgumentException) { }
             catch (SocketException) { }
         }
+    }
+
+    // Per-tab leases are intentionally separate from the repository and its backup history.
+    private static readonly Dictionary<Guid, Tuple<Guid, DateTime>> Presence = new Dictionary<Guid, Tuple<Guid, DateTime>>();
+    private static void ServePresence(Stream stream, string method, string header)
+    {
+        Guid tab, character;
+        if (method != "POST" || !Guid.TryParse(Header(header, "X-Table-Tab"), out tab) ||
+            !Guid.TryParse(Header(header, "X-Table-Sheet"), out character))
+        {
+            SendText(stream, "400 Bad Request", "Invalid presence request.", false);
+            return;
+        }
+        var ids = new HashSet<Guid>();
+        lock (Presence)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var key in new List<Guid>(Presence.Keys))
+                if (Presence[key].Item2 <= now) Presence.Remove(key);
+            if (character == Guid.Empty) Presence.Remove(tab);
+            else Presence[tab] = Tuple.Create(character, now.AddSeconds(16));
+            foreach (var value in Presence.Values) ids.Add(value.Item1);
+        }
+        SendText(stream, "200 OK", "online:" + string.Join(",", ids), false);
     }
 
     private static string Header(string header, string name)

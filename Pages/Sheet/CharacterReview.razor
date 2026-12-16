@@ -13,7 +13,7 @@
     @{
         // Use the same calculation for the summary and the expandable explanation.
         var initBonus = CharacterStats.Initiative(EffectiveData) + ItemEffectRules.Total(ItemEffects, ItemEffectKind.Initiative);
-        var initNote = Conditions.Roll(PlayRules.HasSelfEffect(SheetRecord?.Play, SubclassFeatureRules.VigilantBlessing), UntrainedArmorPenalty || CurrentConditions.Check(Ability.Dexterity));
+        var initNote = Conditions.Roll(PlayRules.HasSelfEffect(SheetRecord?.Play, SubclassFeatureRules.VigilantBlessing) || InitiativeRoll.Feral(Data, SheetRecord?.Play), UntrainedArmorPenalty || CurrentConditions.Check(Ability.Dexterity));
         var steps = new List<string>();
         var acTotal = CharacterStats.DisplayedArmorClass(EffectiveData, EquippedArmor, armorName, shield, SheetRecord, steps);
     }
@@ -42,6 +42,7 @@
                 @if (!Focused) { <option value="overview">Overview</option> }
                 <option value="combat">Combat and actions</option>
                 <option value="resources">Resources</option>
+                <option value="reminders">Custom reminders</option>
                 <option value="health">Damage and healing</option>
                 <option value="effects">Status effects</option>
                 <option value="abilities">Abilities and skills</option>
@@ -51,6 +52,13 @@
                 <option value="features">Features and traits</option>
                 <option value="magic">Spells and maneuvers</option>
             </select>
+            @if (live.Reminders?.Where(r => r.Pending.HasValue).OrderByDescending(r => r.Pending).ToArray() is { Length: > 0 } pendingReminders)
+            {
+                <button type="button" class="reminder-shortcut" data-show-reminders title="Go to pending reminders">
+                    <strong>@pendingReminders.Length @(pendingReminders.Length == 1 ? "reminder" : "reminders")</strong>
+                    <span>@pendingReminders[0].Message</span>
+                </button>
+            }
             @if (active.Any()) { <div class="effect-strip" tabindex="0">@string.Join(" • ", active)</div> }
         </div>
     }
@@ -281,7 +289,7 @@
                             + (Data.Saves.Contains("Constitution") ? CharacterStats.Proficiency(Data) : 0)
                             + (ArtificerSorcererRules.Artificer(Data, playable.Play)?.Level >= 20 ? GearState.From(playable).Attuned.Length : 0);
                         @if (!Focused) { @PinnedPanel(playable) }
-                        <PlayControls Focused="Focused" ConstitutionSave="conSave" Character="playable" OnChange="OnSheetChange" OnPrepareAfterRest="OnPrepareAfterRest" CombatSaves="CombatSaves()" />
+                        <PlayControls SpellbookOpen="SpellbookOpen" StatusChanged="StatusChanged" Focused="Focused" ConstitutionSave="conSave" Character="playable" OnChange="OnSheetChange" OnPrepareAfterRest="OnPrepareAfterRest" CombatSaves="CombatSaves()" />
                         @if (Focused) { @PinnedPanel(playable) }
                     }
                     break;

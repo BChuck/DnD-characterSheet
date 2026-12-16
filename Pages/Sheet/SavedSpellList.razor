@@ -16,7 +16,13 @@
     @if (Magic.Cantrips.Length > 0)
     {
         <h3 class="h6">Cantrips</h3>
-        <SpellInfoList Id="sheet-cantrips" Names="Magic.Cantrips.Select(spell => spell.Name).ToArray()" Read="Describe" />
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var spell in Magic.Cantrips)
+            {
+                <span><SpellInfoLink Name="@spell.Name" Id="@($"sheet-cantrips-{spell.Name}")" Read="Describe" />
+                    @ShowStatus(spell.Name, "Unavailable")</span>
+            }
+        </div>
     }
 
     @{
@@ -145,6 +151,7 @@
             @foreach (var grant in raceSpells)
             {
                 <li><SpellInfoLink Id="@grant.EffectName" Name="@grant.Label" Read="_ => RaceSpellRules.Describe(grant)" />
+                    @ShowStatus(grant.Label)
                     · @(State.Uses.GetValueOrDefault(grant.Resource) == 0 ? "Available" : "Used until long rest")</li>
             }
         </ul>
@@ -185,6 +192,10 @@
                     · @(source.Spell.ReadOnly ? source.Item == "Wand of Wonder" ? "Possible random outcome" : "Follow item rules" : source.Consumed ? $"{source.Remaining} available to consume" :
                         source.StoredIndex >= 0 ? "1 stored casting" : source.Spell.Cost == 0 ? "No charges required" :
                         $"{source.Remaining} / {source.Capacity} charges left")
+                    @if (!source.Spell.ReadOnly && source.Available)
+                    {
+                        @ShowStatus(PlayControls.ItemKey(source), "Unavailable")
+                    }
                     @if (!source.Available && !source.Spell.ReadOnly && !source.Spell.NeedsUnlock) { <span>· Equip and attune if required</span> }
                     @if (source.Spell.Note is { Length: > 0 } note) { <span>· @note</span> }
                     @if (source.CastingStats.Length > 0) { <span>· @source.CastingStats</span> }
@@ -267,6 +278,19 @@
 </div>
 
 @code {
+    [Parameter] public Dictionary<string, CastingStatus>? Statuses { get; set; }
+
+    private RenderFragment ShowStatus(string key, string fallback = "") => @<text>
+        @if (Statuses?.GetValueOrDefault(key) is { } status)
+        {
+            <small class="cast-status @(status.Ready ? "ready" : "")">@status.Text</small>
+        }
+        else if (Statuses is not null && fallback.Length > 0)
+        {
+            <small class="cast-status">@fallback</small>
+        }
+    </text>;
+
     private RenderFragment SpellGroup(string title, int level, string group, string[] names, HashSet<string>? eligibleToPrepare = null) => @<text>
         @if (names.Length > 0)
         {
@@ -279,6 +303,16 @@
                         var isPrepared = selected.Contains(name);
                         <li @key="name">
                             <SpellInfoLink Name="@name" Id="@($"level-{level}-{group}-{name}")" Read="Describe" />
+                            @if (group == "ritual")
+                            {
+                                @ShowStatus("ritual:" + name, State.InCombat ? "Outside combat" : "Ritual unavailable")
+                            }
+                            else
+                            {
+                                @ShowStatus(name, group == "favorite" && !isPrepared ? "Not prepared" :
+                                    dirty && isPrepared && !Magic.Prepared.Any(spell => spell.Name == name) ? "Pending preparation" :
+                                    State.InCombat ? "Unavailable in combat" : "Unavailable")
+                            }
                             @if (canPrepare)
                             {
                                 <button type="button" class="btn btn-sm btn-outline-primary spell-row-action"

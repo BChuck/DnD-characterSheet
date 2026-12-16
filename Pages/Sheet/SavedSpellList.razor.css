@@ -193,3 +193,6 @@
 .spell-level-group li + li { border-top: 1px solid #ece2d5; }
 
 .spell-row-action { --bs-btn-padding-y: 0.02rem; --bs-btn-padding-x: 0.3rem; }
+
+.cast-status { display:inline-block; padding:.15rem .45rem; border-radius:.5rem; background:#f7e6d4; color:#763412; font-size:.76rem; font-weight:600; }
+.cast-status.ready { background:#def2e6; color:#15543a; }

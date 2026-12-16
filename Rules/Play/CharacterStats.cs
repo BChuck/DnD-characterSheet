@@ -311,6 +311,40 @@ internal static class CharacterStats
     internal static IEnumerable<Attack> Attacks(CharacterReviewData data) =>
         data.Equipment.Items.Distinct().Select(name => WeaponAttack(data, name, false)).OfType<Attack>();
 
+    // PHB p. 195 and Adventurer’s Guide p. 446. Either hand can lead.
+    internal static bool CanPair(SavedCharacter character, string first, string other)
+    {
+        var data = character.Sheet;
+        var gear = GearState.From(character);
+        if (gear.TwoHanded || string.IsNullOrEmpty(first) || string.IsNullOrEmpty(other) ||
+            GearRules.RequiresBothHands(character, gear, first) || GearRules.RequiresBothHands(character, gear, other) ||
+            !IsWeapon(data, first) || !IsWeapon(data, other) || IsRangedWeapon(data, other) ||
+            first == other && data.Equipment.Items.Count(name => name == other) < 2)
+            return false;
+        var main = ItemBase(data, first);
+        var off = ItemBase(data, other);
+        if (data.Advanced)
+        {
+            if (main is "Heavy crossbow" or "Longbow" or "Composite bow" or "Halberd" or "Pike" or "Scythe" or "Greataxe" or "Greatsword" or "Maul") return false;
+            return off is "Brass knuckles" or "Dagger" or "Dueling dagger" or "Light hammer" or "Punching dagger" or
+                "Sickle" or "Throwing dagger" or "Handaxe" or "Scimitar" or "Boot dagger" ||
+                !IsRangedWeapon(data, first) && data.Feats.Contains("Dual-Wielding Expert");
+        }
+        static bool Light(string name) => name is "Club" or "Dagger" or "Handaxe" or "Light hammer" or
+            "Sickle" or "Scimitar" or "Shortsword" or "Belaying pin (club)";
+        return !IsRangedWeapon(data, first) && (data.Feats.Contains("Dual Wielder") || Light(main) && Light(off));
+    }
+
+    internal static Attack OffHandDamage(CharacterReviewData sheet, Attack attack)
+    {
+        var modifier = Modifier(sheet, attack.AttackAbility);
+        if (modifier <= 0 || HasStyle(sheet, "Two-Weapon Fighting") || attack.Parts.Length == 0) return attack;
+        // Change only the ability component. Enhancement and extra damage still apply.
+        var parts = attack.Parts.ToArray();
+        parts[0] = parts[0] with { Modifier = parts[0].Modifier - modifier };
+        return attack with { Parts = parts };
+    }
+
     internal static IEnumerable<Attack> EquippedAttacks(SavedCharacter character)
     {
         var sheet = EquipmentItems.EffectiveSheet(character);

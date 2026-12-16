@@ -52,9 +52,18 @@ document.addEventListener("keydown", event => {
 document.addEventListener("change", event => {
     const select = event.target;
     if (!select.matches(".jump-to") || !select.value) return;
-    const sheet = select.closest(".character-sheet");
-    const target = sheet.querySelector('[data-jump="' + CSS.escape(select.value) + '"]');
+    const key = select.value;
     select.selectedIndex = 0;
+    jumpToSection(select.closest(".character-sheet"), key);
+});
+
+document.addEventListener("click", event => {
+    const button = event.target.closest("[data-show-reminders]");
+    if (button) jumpToSection(button.closest(".character-sheet"), "reminders");
+});
+
+function jumpToSection(sheet, key) {
+    const target = sheet.querySelector('[data-jump="' + CSS.escape(key) + '"]');
     if (!target) return;
     if (target.matches("details")) target.open = true;
     const bar = sheet.querySelector(".vitals");
@@ -63,7 +72,7 @@ document.addEventListener("change", event => {
     const focus = target.querySelector(":scope > summary") ?? target;
     if (focus === target) focus.tabIndex = -1;
     focus.focus({preventScroll:true});
-});
+}
 
 window.focusCombatSheet = sheet => {
     requestAnimationFrame(() => {

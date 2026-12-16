@@ -54,6 +54,7 @@ public partial class CharacterReview
             try { await LayoutJs.InvokeVoidAsync("focusCombatSheet", sheetElement); }
             catch (JSException) { /* The sheet is still usable without scrolling. */ }
         }
+        if (!inCombat) fullSheet = false;
         wasInCombat = inCombat;
         if (!inCombat) fullSheet = false;
         if (Saved is null || loadedLayout == Saved.Id) return;

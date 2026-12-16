@@ -7,6 +7,7 @@ public sealed record SavedCharacter(int Version, Guid Id, DateTimeOffset SavedAt
     PlayNote[]? Notes = null, string? Portrait = null)
 {
     public bool SharePartyStatus { get; init; }
+    public CustomReminder[]? Reminders { get; init; }
     public PlayEvent[]? RecentActivity { get; init; }
     public string[]? PinnedFeatures { get; init; }
 }

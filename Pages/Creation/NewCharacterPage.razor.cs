@@ -369,5 +369,20 @@ public partial class NewCharacterPage
 
     private bool CanSuggestCharacterName() => CharacterNameSuggestions.CanSuggestName(origin, culture, useAdvancedRules);
 
-    private void SuggestCharacterName() => characterName = CharacterNameSuggestions.SuggestName(origin, culture, useAdvancedRules);
+    private CharacterNameSuggestions.Part[] nameParts = [];
+    private (string Origin, string Culture, bool Advanced) nameSource;
+    private bool HasSuggestion => nameParts.Length > 0 && nameSource == (origin, culture, useAdvancedRules);
+
+    private void SuggestCharacterName()
+    {
+        nameParts = CharacterNameSuggestions.SuggestParts(origin, culture, useAdvancedRules, HasSuggestion ? nameParts : []);
+        nameSource = (origin, culture, useAdvancedRules);
+        characterName = string.Join(" ", nameParts.Select(part => part.ToString()));
+    }
+
+    private void ToggleNameLock(CharacterNameSuggestions.Part part)
+    {
+        var index = Array.IndexOf(nameParts, part);
+        if (index >= 0) nameParts[index] = part with { Locked = !part.Locked };
+    }
 }

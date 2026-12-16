@@ -1,6 +1,80 @@
 @inject CharacterStore Store
+@inject IJSRuntime TargetJs
+
+@if (targeting is { } pick)
+{
+    var name = pick.Move.Effect!.Name;
+    <dialog class="party-targets rounded border shadow p-3" style="width:min(26rem,94vw);max-height:85dvh" @ref="targetDialog" aria-labelledby="target-title">
+        <h2 id="target-title" class="h4">@name</h2>
+        <p>Choose up to @pick.Limit · @selectedTargets.Count selected</p>
+        @if (name == HitPointEffects.Aid)
+        {
+            <p>+@HitPointEffects.AidBonus(CastRank(pick.Move)) current and maximum HP for 8 hours</p>
+        }
+        @foreach (var member in Allies.Prepend(Character))
+        {
+            if (name == SubclassFeatureRules.VigilantBlessing && member.Id == Character.Id) continue;
+            var chosen = selectedTargets.Contains(member.Id);
+            <label class="d-flex gap-2 align-items-center border rounded p-2 mb-2 text-break" @key="member.Id">
+                <input type="checkbox" class="form-check-input flex-shrink-0 m-0" checked="@chosen"
+                       disabled="@(!chosen && pick.Limit > 1 && selectedTargets.Count >= pick.Limit)"
+                       @onchange="() => ToggleTarget(member.Id, pick.Limit)" />
+                @member.Sheet.Name @(member.Id == Character.Id ? "(you)" : "")
+            </label>
+        }
+        <small>Selected sheets update automatically. Check range and eligibility at the table.</small>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            <button class="btn btn-primary" disabled="@(Busy || selectedTargets.Count == 0)" @onclick="() => CastAtTargets(false)">Apply to selected</button>
+            <button class="btn btn-outline-secondary" data-rest-done @onclick="() => targeting = null">Cancel</button>
+            <button class="btn btn-link" disabled="@Busy" @onclick="() => CastAtTargets(true)">Track manually instead</button>
+        </div>
+    </dialog>
+}
 
 <section class="border rounded p-3 mb-3 @(Focused ? "combat-focus" : "")" aria-label="Play controls" data-jump="combat">
+    @if (!State.InCombat && Companions.Any())
+    {
+        <details class="mb-2">
+            <summary>Companions · @Companions.Count()</summary>
+            @foreach (var pet in Companions)
+            {
+                <div class="focus-reminder" @key="pet.Key">
+                    <strong>@pet.Name</strong>
+                    @RosterFor(pet)
+                    @if (pet.Custom)
+                    {
+                        <button class="btn btn-outline-secondary" disabled="@Busy" @onclick="() => Dismiss(pet)">Dismiss</button>
+                    }
+                </div>
+            }
+        </details>
+    }
+    <PartyInitiativePanel @key="Sheet.Party" @ref="initiative" Character="Character" EnterCombat="EnterSharedCombat" LeaveCombat="LeaveCombat" FollowTurn="FollowTurn" Saving="@Busy" ConsumeBlessing="ConsumeBlessing" OnLinked="order => sharedOrder = order" />
+    @foreach (var invite in Invitations().Where(i => !i.Effect.DirectTargets && !State.HandledOffers.Contains(i.Id) && !State.Effects.Any(e => e.ReceivedOffer == i.Id)))
+    {
+        <div class="focus-reminder" role="status">
+            <strong>@invite.From offers @invite.Effect.Name</strong>
+            <div>@DescribeEffect(invite.Effect)</div>
+            <button class="btn btn-primary" disabled="@(Busy || AlreadyActive(invite))" @onclick="() => Respond(invite, true)">
+                @(AlreadyActive(invite) ? "Already tracked" : "Accept")
+            </button>
+            <button class="btn btn-outline-secondary" disabled="@Busy" @onclick="() => Respond(invite, false)">Decline</button>
+        </div>
+    }
+    @if (State.Checks.FirstOrDefault() is { } check)
+    {
+        <div class="focus-reminder" role="alert" @key="check">
+            <strong>Concentration save · DC @check.Dc</strong> · @State.Checks.Length pending
+            <div>@string.Join(", ", State.Effects.Where(e => e.ConcentrationId is Guid id && check.Spells.Contains(id)).Select(e => e.Name))</div>
+            <div>CON @CharacterStats.Signed(check.Bonus) @check.Mode @(check.Bless ? "+1d4 Bless" : "") @(check.Bane ? "−1d4 Bane" : "")</div>
+            <div class="d-flex flex-wrap gap-2 my-1">
+                <button class="btn btn-primary" disabled="@Busy" @onclick="() => ResolveSave(check, null)">Roll save</button>
+                <input type="number" class="form-control" style="width:8rem" aria-label="Physical save total" placeholder="Roll total" @bind="physicalSave" @bind:event="oninput" />
+                <button class="btn btn-outline-primary" disabled="@(Busy || physicalSave == null)" @onclick="() => ResolveSave(check, physicalSave)">Use total</button>
+            </div>
+            <small>Include all bonuses in a physical total. A failed save ends the affected spells.</small>
+        </div>
+    }
     @if (ConcentrationRules.Active(State) is { Length: > 0 } maintained)
     {
         <div class="focus-reminder">
@@ -61,6 +135,7 @@
         }
     </div>
     }
+    <ReminderPanel Character="Character" Busy="Busy" OnChange="OnChange" />
     <details class="sheet-fold mb-2" data-jump="resources">
         <summary><sheet-memory>Resources</sheet-memory> <small> · remaining</small></summary>
         <div class="pool-grid">
@@ -333,8 +408,10 @@
         <div class="d-flex flex-wrap gap-2 mb-2">
             @foreach (var (timing, move) in FeatureMoves())
             {
-                <button type="button" class="btn btn-sm btn-outline-success" disabled="@(Busy || !CanUse(timing, move))"
-                        @onclick="() => Use(timing, move)">@move.Label · @timing</button>
+                var reason = BlockReason(timing, move);
+                <button type="button" class="btn btn-sm btn-outline-success" disabled="@(Busy || reason is not null)"
+                        @onclick="() => UseMenu(timing, move)">@move.Label · @timing @Availability(reason)
+                    @if (move.FollowUp is not null) { <small class="d-block">@move.Instruction</small> }</button>
             }
         </div>
         @if (State.Intervention is { DaysRemaining: > 0 } intervention)
@@ -372,6 +449,18 @@
                 <div><label for="play-rounds" class="form-label">Rounds (0 for manual end)</label><input id="play-rounds" class="form-control" type="number" min="0" @bind="rounds" /></div>
                 <button class="btn btn-outline-primary" disabled="@(Busy || !CanTrackEffect)" @onclick="AddEffect">Track effect</button>
             </div>
+            @if (manualActions)
+            {
+                <label class="d-block mt-2"><input type="checkbox" @bind="controlEffect" /> I control this effect’s actions</label>
+                @if (controlEffect && manualBaseLevel > 0)
+                {
+                    <label>Original slot level
+                        <select class="form-select" @bind="effectSlot">
+                            @for (var rank = manualBaseLevel; rank <= 9; rank++) { <option value="@rank">@rank</option> }
+                        </select>
+                    </label>
+                }
+            }
             @if (EffectHpSource == HitPointEffects.Aid)
             {
                 <label class="mt-2">Aid slot level
@@ -409,6 +498,10 @@
                 <div class="d-flex flex-wrap gap-2 align-items-center">
                     <strong>@effect.Name · @(effect.Rounds == 0 ? "Until ended" : $"{effect.Rounds} round(s)")</strong>
                     @if (effect.Concentration) { <small>· Concentration</small> }
+                    @foreach (var next in ContinuingActions(effect).Where(a => a.Spend == 0 || effect.EffectUses + a.Spend <= a.Capacity))
+                    {
+                        <small>· @next.Timing · @next.Name</small>
+                    }
                     @if (effect.AffectsSelf && effect.Name is "Frightened" or Conditions.HiddenFear)
                     {
                         <button class="btn btn-sm btn-outline-secondary" disabled="@Busy" @onclick="() => ToggleFear(effect)">@(effect.Name == "Frightened" ? "Source out of sight" : "Source visible")</button>
@@ -417,11 +510,11 @@
                     {
                         <small>· On this character</small>
                     }
-                    else if (effect.Name == PlayRules.Haste ||
+                    else if (!effect.DirectTargets && (effect.Name == PlayRules.Haste ||
                         (effect.Summary is not null && !effect.Name.StartsWith(InspirationKey + " · ", StringComparison.Ordinal) &&
                          effect.Name is not (HitPointEffects.Restoration or HitPointEffects.Homunculus or HitPointEffects.HomunculusTransfer) &&
                          (effect.Name != HitPointEffects.Harm || effect.MaxHpBonus < 0) &&
-                         effect.Name is not ("Nature’s Bond" or "Wild Companion" or "Eyes of Night" or AdvancedClericArchetypes.Fate or AdvancedClericArchetypes.Flash or AdvancedClericArchetypes.Stars or "Radiant Burst" or "Path to the Grave" or "Order's Demand" or "Order's Wrath" or ArcanaDomainRules.Abjuration or "Read Thoughts" or "Blessing of the Trickster" or "Charm Animals and Plants" or "Turn Undead" or "Command Undead" or "Speak with Dead" or SubclassFeatureRules.VigilantBlessing)))
+                         effect.Name is not ("Nature’s Bond" or "Wild Companion" or "Eyes of Night" or AdvancedClericArchetypes.Fate or AdvancedClericArchetypes.Flash or AdvancedClericArchetypes.Stars or "Radiant Burst" or "Path to the Grave" or "Order's Demand" or "Order's Wrath" or ArcanaDomainRules.Abjuration or "Read Thoughts" or "Blessing of the Trickster" or "Charm Animals and Plants" or "Turn Undead" or "Command Undead" or "Speak with Dead" or SubclassFeatureRules.VigilantBlessing))))
                     {
                         <button class="btn btn-sm btn-outline-secondary" disabled="@Busy" @onclick="() => ApplyTrackedEffect(effect)">Apply to me</button>
                     }
@@ -433,10 +526,34 @@
                     @if (effect.Name != TransformationRules.WildShape || !State.InCombat)
                     {
                     <button class="btn btn-sm btn-outline-secondary" disabled="@Busy" @onclick="() => RemoveEffect(effect)">
-                        @(effect.Name == SubclassFeatureRules.VigilantBlessing ? "Initiative rolled" : "End effect")
+                        @(effect.Name == SubclassFeatureRules.VigilantBlessing && effect.AffectsSelf ? "Initiative rolled" : "End effect")
                     </button>
                     }
                 </div>
+                @if (effect.ReceivedOffer is Guid received)
+                {
+                    <small>Shared by @Invitations().FirstOrDefault(i => i.Id == received)?.From</small>
+                }
+                else if (effect.DirectTargets && effect.Offers is { Count: > 0 } targets)
+                {
+                    <small>Targets · @string.Join(", ", Allies.Where(a => targets.ContainsKey(a.Id)).Select(a => a.Sheet.Name))</small>
+                }
+                else if (!effect.DirectTargets && !effect.ControlledByOther && effect.Form == null && Allies.Any() &&
+                         (effect.AdvancedVersion.HasValue || SpellDetails.HasName(effect.Name)))
+                {
+                    <details class="mt-1">
+                        <summary>Share effect with party</summary>
+                        <small>Choose eligible targets at the table. Each player can accept or decline.</small>
+                        <div class="d-flex flex-wrap gap-2 my-1">
+                            @foreach (var ally in Allies)
+                            {
+                                <button class="btn btn-outline-primary" disabled="@Busy" @onclick="() => Offer(effect, ally)">
+                                    @(effect.Offers?.ContainsKey(ally.Id) == true ? "Withdraw from" : "Offer to") @ally.Sheet.Name
+                                </button>
+                            }
+                        </div>
+                    </details>
+                }
                 @if (HitPointEffects.Bonus(effect) is not 0 and var bonus)
                 {
                     <p class="form-text mb-1">@CharacterStats.Signed(bonus) maximum HP@(effect.EndsOnLongRest ? " · ends on long rest" : "")</p>
@@ -581,6 +698,11 @@
     {
         <RestDialog Title="@(longRestCompleted ? "Long rest completed" : "Short rest completed")"
                     Benefits="benefits" Busy="Busy" OfferPreparation="CanPrepareAfterRest" OnDone="FinishRest">
+            @foreach (var prompt in (Character.Reminders ?? []).Where(r => r.Pending.HasValue &&
+                r.Trigger == (longRestCompleted ? ReminderTrigger.LongRest : ReminderTrigger.ShortRest)))
+            {
+                <p class="focus-reminder">Reminder · @prompt.Message</p>
+            }
             @if (!longRestCompleted)
             {
                 @if (State.Effects.Any(effect => effect.Name == HitPointEffects.Homunculus))
@@ -786,6 +908,10 @@
 </section>
 
 @code {
+    private RenderFragment RosterFor(CompanionTurn turn) => @<CompanionRoster Turn="turn" Busy="Busy" Special="CompanionPresets.For(turn, State, Stats).ToArray()"
+        Members="Roster(turn)"
+        Changed="members => SaveCreatures(turn, members)" />;
+
     private RenderFragment TurnPanel() => @<text>
     @if (State.InCombat)
     {
@@ -797,12 +923,59 @@
                 <button class="btn btn-outline-danger btn-sm ms-auto" disabled="@Busy" @onclick="ToggleCombat">End combat</button>
             }
         </div>
+        <section class="companion-turns mb-2" aria-label="Companion turns">
+            @foreach (var companion in Companions)
+            {
+                <div class="focus-reminder" @key="companion.Key">
+                    <strong>@companion.Name</strong>
+                    @if (!CompanionCreature.CanAct(State, companion.Key)) { <small> · All at 0 HP</small> }
+                    else if (Separate(companion))
+                    {
+                        <small> · Separate initiative</small>
+                    }
+                    else if (Completed(companion)) { <small> · Resolved</small> }
+                    else if (State.TurnActive) { <small> · Pending</small> }
+                    <div class="small">@companion.Reminder</div>
+                    @RosterFor(companion)
+                    @if (State.TurnActive && !Separate(companion) && CompanionCreature.CanAct(State, companion.Key))
+                    {
+                        <button class="btn btn-outline-primary mt-1" disabled="@Busy" @onclick="() => ToggleCompanion(companion)">
+                            @(Completed(companion) ? "Reopen turn" : "Mark resolved")
+                        </button>
+                    }
+                    @if (companion.Custom)
+                    {
+                        <button class="btn btn-outline-secondary mt-1" disabled="@Busy" @onclick="() => Dismiss(companion)">Dismiss</button>
+                    }
+                </div>
+            }
+            @if (Companions.Any())
+            {
+                <small class="d-block mb-1">Spend any required command in your action menu. Mark resolved after the creature acts. For a separate roll, open Party initiative.</small>
+            }
+            <details>
+                <summary>Add a companion</summary>
+                <input class="form-control my-1" aria-label="Companion name" placeholder="Name or group, e.g. four wolves" maxlength="60" @bind="companionName" @bind:event="oninput" />
+                <input class="form-control my-1" aria-label="Companion actions" placeholder="Actions or reminders (optional)" maxlength="240" @bind="companionNote" />
+                <button class="btn btn-outline-primary" disabled="@(Busy || string.IsNullOrWhiteSpace(companionName))" @onclick="AddCompanion">Add companion</button>
+            </details>
+        </section>
+        @if (hpAction != HpAction.Damage) { @ReactionHints(false) }
+        @if (State.TurnActive && pendingEndTurn is bool sanctuary && Pending.Any())
+        {
+            <div class="alert alert-warning mt-2" role="alert">
+                <strong>Companion turns remaining</strong>
+                <div>@string.Join(", ", Pending.Select(c => c.Name))</div>
+                <button class="btn btn-outline-secondary" @onclick="() => pendingEndTurn = null">Go back</button>
+                <button class="btn btn-primary" disabled="@Busy" @onclick="() => EndTurn(sanctuary, true)">Skip remaining and end turn</button>
+            </div>
+        }
         <div class="turn-buttons">
             @foreach (var timing in Timings)
             {
-                <button type="button" class="btn btn-outline-primary @(Used(timing) ? "spent" : "")" aria-expanded="@(openMenu == timing ? "true" : "false")"
+                <button type="button" class="btn btn-outline-primary @(Used(timing) && !(timing == Bonus && State.SecondOffHand is not null) ? "spent" : "")" aria-expanded="@(openMenu == timing ? "true" : "false")"
                         aria-controls="play-action-picker" @onclick="() => ToggleMenu(timing)">
-                    @timing @(Used(timing) ? "· used" : "")
+                    @timing @(timing == Bonus && State.SecondOffHand is not null ? "· 1 off-hand attack left" : Used(timing) ? "· used" : "")
                 </button>
             }
             @if (PlayRules.IsHasted(State))
@@ -839,9 +1012,13 @@
                 }
                 <button class="btn btn-primary" disabled="@Busy" @onclick="() => EndTurn()">End turn</button>
             }
+            else if (sharedOrder.Current != null && sharedOrder.HasRoll(Character.Id))
+            {
+                <span class="align-self-center">Waiting · @sharedOrder.Entries.FirstOrDefault(p => p.Id == sharedOrder.Current)?.Name</span>
+            }
             else
             {
-                <button class="btn btn-primary" disabled="@Busy" @onclick="StartTurn">Start turn</button>
+                <button class="btn btn-primary" disabled="@Busy" @onclick="() => StartTurn()">Start turn</button>
             }
         </div>
         @if (Focused && status.Length > 0)
@@ -850,6 +1027,19 @@
         }
         @ActionPicker()
         @QuickActions()
+        @if (State.TurnActive && State.OffHandOptions is { Length: > 0 })
+        {
+            @foreach (var move in OffHandMoves())
+            {
+                @if (move.OffHand is { } hit)
+                {
+                    <div class="small mb-2">Off-hand · @hit.Name
+                        <RollButton Label="@(hit.Name + " off-hand attack")" Text="@hit.AttackRoll" Roll="SheetRoll.Check(hit.Bonus, hit.RollNote, effects: State)" />
+                        <RollButton Label="@(hit.Name + " off-hand damage")" Text="@hit.Damage" Roll="SheetRoll.Weapon(hit)" />
+                    </div>
+                }
+            }
+        }
         @if (State.AttacksRemaining > 0)
         {
             <p>@State.AttacksRemaining attack(s) remaining in this Attack action.</p>
@@ -878,6 +1068,7 @@
                     <h5 id="hp-picker-heading" class="h6 mb-0">@HpActionLabel(openAction)</h5>
                     <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@Busy" @onclick="CloseHpAction">Cancel</button>
                 </div>
+                @if (openAction == HpAction.Damage && State.InCombat) { @ReactionHints(true) }
                 <div class="hp-increments" aria-label="Quick amounts" role="group">
                     @foreach (var increment in HpIncrements)
                     {
@@ -1188,12 +1379,14 @@
     }
     </text>;
 
+    private RenderFragment Availability(string? reason) => @<small class="availability @(reason is null ? "ready" : "blocked")">@(reason ?? "Ready")</small>;
+
     private RenderFragment ActionPicker() => @<text>
         @if (openMenu is { } timing)
         {
             var moves = MenuMoves(timing).ToArray();
             var categories = MenuCategories.Where(category => moves.Any(move => InCategory(move, category) &&
-                (category != "Attack" || timing == Action || Category(move) == "Attack"))).ToArray();
+                (category != "Attack" || timing == Action || Category(move) == "Attack" || move.FollowUp?.Attack == true))).ToArray();
             <section id="play-action-picker" class="action-picker border rounded mb-3" aria-label="@timing" @onkeydown="ClosePickerOnEscape">
                 <div class="action-picker-heading">
                     <h4 class="h6 mb-0">@timing</h4>
@@ -1202,6 +1395,10 @@
                 @if (categories.Length > 0)
                 {
                     var selected = categories.Contains(openCategory) ? openCategory : categories[0];
+                    var matching = moves.Where(move => InCategory(move, selected) &&
+                        move.Label.Contains(actionSearch.Trim(), StringComparison.OrdinalIgnoreCase)).ToArray();
+                    var reasons = matching.Distinct().ToDictionary(move => move, move => MenuBlock(timing, move));
+                    var readyCount = matching.Count(move => reasons[move] is null);
                     @if (selected == "Features" && moves.Any(move => move.Key == InspirationKey))
                     {
                         <div class="px-3 pb-2">
@@ -1246,19 +1443,25 @@
                             <label class="visually-hidden" for="play-action-search">Find @selected.ToLowerInvariant()</label>
                             <input id="play-action-search" class="form-control form-control-sm mb-2" type="search"
                                    placeholder="@($"Find {selected.ToLowerInvariant()}")" @bind="actionSearch" @bind:event="oninput" />
+                            <label class="ready-toggle">
+                                <input type="checkbox" @bind="readyOnly" /> Ready only
+                                <small>@readyCount of @matching.Length options</small>
+                            </label>
                             <div class="action-results">
-                                @foreach (var group in moves.Where(move => InCategory(move, selected) && move.Label.Contains(actionSearch.Trim(), StringComparison.OrdinalIgnoreCase))
+                                @foreach (var group in matching.Where(move => !readyOnly || reasons[move] is null)
                                     .GroupBy(move => move.Kind is "spell" or "item-spell" ? SpellRowName(move) : move.Label))
                                 {
                                     if (group.Count() > 1 && group.First().Kind is "spell" or "item-spell")
                                     {
                                         var itemSpell = group.First().ItemSpell;
+                                        var sameStatus = group.All(m => reasons[m] == reasons[group.First()]);
                                         var upcast = UpcastText(itemSpell?.Spell.Name ?? group.Key);
                                         var options = group.Select(move => (Move: move, Reminder: SpellReminders(move))).ToArray();
                                         var sharedRoll = options.All(option => option.Reminder.Roll == options[0].Reminder.Roll)
                                             ? options[0].Reminder.Roll : "";
                                         <div class="border rounded p-2 mb-2">
                                             <strong>@group.Key</strong>
+                                            @if (sameStatus) { @Availability(reasons[group.First()]) }
                                             @if (sharedRoll.Length > 0) { <span> (@sharedRoll)</span> }
                                             @if (itemSpell is { StoredIndex: < 0, Capacity: > 0 })
                                             {
@@ -1275,9 +1478,10 @@
                                                     var title = string.Join(" · ", new[] { slot.Label, MoveDetail(slot), sharedRoll, extra, slot.Instruction ?? "" }.Where(part => part.Length > 0));
                                                     <span class="btn-group btn-group-sm">
                                                         <button type="button" class="btn btn-outline-secondary" aria-label="@title" title="@title"
-                                                                disabled="@(Busy || !CanUseMenu(timing, slot))"
+                                                                disabled="@(Busy || reasons[slot] is not null)"
                                                                 @onclick="() => UseMenu(timing, slot, closePicker: true)">
                                                             @label
+                                                            @if (!sameStatus) { @Availability(reasons[slot]) }
                                                             @if (slot.ItemSpell is { StoredIndex: < 0 } && slot.Cost > 0)
                                                             { <small class="d-block">@slot.Cost charge@(slot.Cost == 1 ? "" : "s")</small> }
                                                             @if (extra.Length > 0) { <small class="d-block">@extra</small> }
@@ -1303,10 +1507,15 @@
                                     var pin = PinFor(timing, move);
                                     var pinned = Pins.Any(existing => existing.Timing == pin.Timing && existing.Key == pin.Key);
                                     <div class="action-row">
-                                        <button type="button" class="btn btn-sm btn-outline-secondary text-start" disabled="@(Busy || !CanUseMenu(timing, move))"
+                                        <button type="button" class="btn btn-sm btn-outline-secondary text-start" disabled="@(Busy || reasons[move] is not null)"
                                                 @onclick="() => UseMenu(timing, move, closePicker: true)">
                                             <span>@move.Label@if (RollReminder(move) is { Length: > 0 } reminder)
                                             { <text> (@reminder)</text> }</span>
+                                            @if (move.OffHand is { } strike)
+                                            {
+                                                <small class="d-block">@strike.AttackRoll to hit · @strike.Damage</small>
+                                            }
+                                            @Availability(reasons[move])
                                             @if (MoveDetail(move) is { Length: > 0 } detail)
                                             { <small class="d-block">@detail</small> }
                                             @if (move.Instruction is { Length: > 0 } instruction)
@@ -1319,8 +1528,10 @@
                                     </div>
                                     }
                                 }
-                                @if (!moves.Any(move => InCategory(move, selected) && move.Label.Contains(actionSearch.Trim(), StringComparison.OrdinalIgnoreCase)))
+                                @if (matching.Length == 0)
                                 { <p class="small mb-0">No matching actions.</p> }
+                                else if (readyOnly && readyCount == 0)
+                                { <p class="small mb-0">Nothing ready. Clear “Ready only” to see why.</p> }
                             </div>
                         </div>
                     </div>
@@ -1335,37 +1546,70 @@
         }
     </text>;
 
+    private RenderFragment ReactionHints(bool damage) => @<text>
+        @if (!State.ReactionUsed && !ConditionsNow.NoReaction)
+        {
+            var hints = MenuMoves(Reaction).Where(m => MenuBlock(Reaction, m) == null)
+                .Select(m => (Move: m, Trigger: ReactionTrigger(m)))
+                .Where(h => h.Trigger != null && (!damage || h.Trigger is "Hit" or "Damage"))
+                .DistinctBy(h => SpellRowName(h.Move)).ToArray();
+            @if (hints.Length > 0)
+            {
+                <div class="reaction-hints">
+                    @foreach (var hint in hints)
+                    {
+                        <button class="btn btn-sm btn-outline-secondary" disabled="@Busy" @onclick="() => ReviewReaction(hint.Move)">
+                            @hint.Trigger · @SpellRowName(hint.Move)
+                        </button>
+                    }
+                </div>
+            }
+        }
+    </text>;
+
     private RenderFragment QuickActions() => @<text>
-        @if (Pins.Length > 0)
+        @if (Pins.Length > 0 || State.Frequent.Any(f => f.Count >= 2))
         {
             var active = (State.InCombat ? Timings.SelectMany(timing => MenuMoves(timing).Select(move => (timing, move)))
                     .Concat(MenuMoves(HasteAction).Select(move => (HasteAction, move)))
                     .Concat(FeatureMoves().Where(entry => entry.Timing == PhbDomainRules.Trigger))
                 : MenuMoves(ExplorationCasting).Select(move => (ExplorationCasting, move))
                     .Concat(MenuMoves(ExplorationFeatures).Select(move => (ExplorationFeatures, move)))).ToArray();
+            var suggestions = State.Frequent.Where(f => f.Count >= 2).OrderByDescending(f => f.Count)
+                .Select(f => f.Action).Where(a => !Pins.Any(p => p.Key == a.Key && p.Timing == a.Timing))
+                .Where(a => active.Any(entry => PinFor(entry.Item1, entry.Item2) == a && MenuBlock(entry.Item1, entry.Item2) == null))
+                .Take(3).ToArray();
+            @if (Pins.Length + suggestions.Length > 0)
+            {
             <div class="mb-3" aria-label="Quick actions">
                 <h4 class="h6 mb-2">Quick actions</h4>
                 <div class="d-flex flex-wrap gap-2">
-                    @foreach (var pin in Pins)
+                    @foreach (var pin in Pins.Concat(suggestions))
                     {
+                        var automatic = suggestions.Contains(pin);
                         var (timing, move) = active.FirstOrDefault(entry =>
                         {
                             var candidate = PinFor(entry.Item1, entry.Item2);
                             return pin.Timing == candidate.Timing && pin.Key == candidate.Key;
                         });
+                        var reason = move is null ? "Unavailable in this context" : MenuBlock(timing!, move);
                         <div class="btn-group btn-group-sm">
-                            <button type="button" class="btn btn-outline-primary" disabled="@(Busy || move is null || !CanUseMenu(timing!, move))"
+                            <button type="button" class="btn btn-outline-primary" disabled="@(Busy || reason is not null)"
                                     title="@(move is null ? "Unavailable in this context" : move.Label)" @onclick="() => move is null ? Task.CompletedTask : UseMenu(timing!, move)">
-                                @pin.Label
+                                @if (automatic) { <small class="d-block">Frequently used</small> }
+                                @pin.Label @Availability(reason)
+                                @if (move?.OffHand is { } strike) { <small class="d-block">@strike.AttackRoll to hit · @strike.Damage</small> }
+                                @if (move?.FollowUp is not null) { <small class="d-block">@move.Instruction</small> }
                                 @if (move is not null && RollReminder(move) is { Length: > 0 } reminder)
                                 { <text> (@reminder)</text> }
                             </button>
-                            <button type="button" class="btn btn-outline-secondary" disabled="@Busy" aria-label="@($"Unpin {pin.Label}")"
-                                    @onclick="() => TogglePin(pin)">×</button>
+                            <button type="button" class="btn btn-outline-secondary" disabled="@Busy" aria-label="@($"{(automatic ? "Pin" : "Unpin")} {pin.Label}")"
+                                    @onclick="() => TogglePin(pin)">@(automatic ? "☆" : "×")</button>
                         </div>
                     }
                 </div>
             </div>
+            }
         }
     </text>;
 }

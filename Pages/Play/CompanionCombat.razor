@@ -1,0 +1,122 @@
+@{
+    var moves = CompanionActions.List(Block, Familiar && !allowAttack).ToArray();
+    var multi = moves.Where(m => m.Timing == "Multiattack" && m.Attack != null).ToArray();
+    var spent = Pet.Moves ?? [];
+}
+<div class="pet-actions">
+    @if (Familiar)
+    {
+        <label><input type="checkbox" @bind="allowAttack" /> A feature allows this familiar to attack</label>
+    }
+    @if (multi.Length > 0)
+    {
+        <strong>Multiattack · @multi.Sum(m => m.Remaining(Pet)) / @multi.Sum(m => m.Limit) left</strong>
+        <div class="small">@Block.Multiattack</div>
+    }
+    @if (Block.Notes.Contains("Pack Tactics") || Block.Name == "Shadow Spirit (Fury)")
+    {
+        <small>Choose Advantage in the attack dialog when the trait applies.</small>
+    }
+    @if (Block.Notes.Length > 0)
+    {
+        <details open="@(Block.SpiritAttacks > 0)">
+            <summary>Traits and triggers</summary>
+            <div class="small">@Block.Notes</div>
+        </details>
+    }
+    @foreach (var move in moves.Where(m => !Basic.Contains(m.Name)))
+    {
+        var remaining = move.Remaining(Pet);
+        var disabled = Busy || remaining == 0;
+        var label = $"{Pet.Name} · {move.Name}";
+        <div class="move" @key="move.Key">
+            <div><strong>@move.Name</strong> · @move.Timing
+                @if (move.Daily > 0) { <span> · @(move.Daily - move.Uses(Pet))/@move.Daily per day</span> }
+                @if (move.Timing == "Multiattack") { <span> · @remaining left</span> }
+                else if (spent.Contains(move.Key)) { <span> · Used</span> }
+            </div>
+            @if (move.Note != null) { <div class="small">@move.Note</div> }
+            <div class="rolls">
+                @if (move.Attack is { } hit)
+                {
+                    <span class="small">@hit.Reach</span>
+                    <RollButton Label="@(label + " attack")" Text="@($"{CharacterStats.Signed(hit.Bonus)} to hit")"
+                                Roll="SheetRoll.Check(hit.Bonus)" Disabled="disabled" OnRolled="() => Use(move)" />
+                    @if (move.Dice != null)
+                    {
+                        <RollButton Label="@(label + " damage")" Text="@move.Dice" Roll="SheetRoll.CreatureDice(move.Dice)"
+                                    Disabled="@(Busy || Pet.Hp == 0)" />
+                    }
+                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@disabled"
+                            @onclick="() => Use(move)">Mark used</button>
+                }
+                else if (move.Dice != null)
+                {
+                    <RollButton Label="@label" Text="@move.Dice" Roll="SheetRoll.CreatureDice(move.Dice, false)"
+                                Disabled="disabled" OnRolled="() => Use(move)" />
+                    @if (move.Timing != "Effect")
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@disabled" @onclick="() => Use(move)">Mark used</button>
+                    }
+                }
+                else if (move.Timing != "Effect")
+                {
+                    <button type="button" class="btn btn-sm btn-outline-primary" disabled="@disabled" @onclick="() => Use(move)">
+                        @(move.Name == "Regenerate" ? "Heal 5 HP" : "Use")
+                    </button>
+                }
+            </div>
+        </div>
+    }
+    @foreach (var move in moves.Where(m => m.Recharge > 0 && Pet.Waiting?.Contains(m.Resource) == true).DistinctBy(m => m.Resource))
+    {
+        @if (move.Recharge > 6)
+        {
+            <div>@move.Resource recharges on rest.</div>
+        }
+        else
+        {
+            <button type="button" class="btn btn-outline-primary" disabled="@(Busy || Pet.Hp == 0 || moves.Any(m => m.Resource == move.Resource && spent.Contains(m.Key)) || Pet.RechargeAttempts?.Contains(move.Resource) == true)"
+                    @onclick="() => Changed.InvokeAsync(move.RechargeRoll(Pet, Random.Shared.Next(1, 7)))">
+                Roll recharge · @move.Resource (@move.Recharge+)
+            </button>
+        }
+    }
+    @if (Pet.RechargeResult != null) { <div role="status">@Pet.RechargeResult</div> }
+    <details>
+        <summary>Standard actions</summary>
+        <div class="rolls">
+            @foreach (var move in moves.Where(m => Basic.Contains(m.Name)))
+            {
+                <button type="button" class="btn btn-outline-secondary" disabled="@(Busy || move.Remaining(Pet) == 0)" @onclick="() => Use(move)">@move.Name</button>
+            }
+        </div>
+    </details>
+    @if (spent.Length > 0)
+    {
+        <div class="small">Used · @string.Join(", ", spent.Select(key => key.Split(':').Last()))</div>
+    }
+    <small>Rolling to hit spends an attack. Damage rolls are separate. Use Mark used for table rolls.</small>
+    @if (spent.Length > 0 || Pet.RechargeAttempts?.Length > 0)
+    {
+        <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@Busy" @onclick="() => Changed.InvokeAsync(Pet.NewTurn())">Start new creature turn</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CompanionCreature Pet { get; set; } = default!;
+    [Parameter, EditorRequired] public CreaturePreset Block { get; set; } = default!;
+    [Parameter] public bool Familiar { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<CompanionCreature> Changed { get; set; }
+    private bool allowAttack;
+    private static readonly string[] Basic = ["Help", "Dodge", "Dash", "Disengage", "Hide", "Search"];
+
+    private Task Use(CompanionMove move)
+    {
+        if (Busy || move.Remaining(Pet) == 0 || move.Timing == "Effect") return Task.CompletedTask;
+        var next = move.Spend(Pet);
+        if (move.Name == "Regenerate") next = next.Adjust(5);
+        return Changed.InvokeAsync(next);
+    }
+}

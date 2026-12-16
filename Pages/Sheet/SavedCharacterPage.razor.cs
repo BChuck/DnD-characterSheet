@@ -5,6 +5,7 @@ namespace DndCharacterSheet.Pages.Sheet;
 
 public partial class SavedCharacterPage
 {
+    private Dictionary<string, Play.CastingStatus>? castingStatuses;
     [Parameter] public Guid Id { get; set; }
 
     private async Task ReloadRestored()
@@ -31,6 +32,9 @@ public partial class SavedCharacterPage
                 throw new JSException(blocked);
             updated = ItemCurseRules.Reconcile(current, updated);
             updated = GearRules.ReconcileEquipmentHp(current, updated) with { SavedAt = DateTimeOffset.UtcNow };
+            // Equipment edits can also end effects or push HP across a threshold.
+            if (ReferenceEquals(updated.Reminders, current.Reminders) && current.Play is { } before && updated.Play is { } after)
+                updated = updated with { Reminders = ReminderRules.Evaluate(current.Reminders, before, after, updated.SavedAt) };
             if (await CharacterStore.UpdateAsync(updated, current) is { } saved)
                 character = ApplyGrants(saved);
             else

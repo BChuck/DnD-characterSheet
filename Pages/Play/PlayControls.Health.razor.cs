@@ -82,10 +82,8 @@ public partial class PlayControls
         get
         {
             var song = SubclassFeatureRules.BladesongBonus(Stats, State);
-            var disadvantage = ConditionsNow.Level("Strife") >= 2 || ConditionsNow.Save(Ability.Constitution);
-            return $"CON {CharacterStats.Signed(ConstitutionSave + song)}" +
-                (song > 0 ? $" (includes +{song} Bladesong)" : "") +
-                Conditions.Roll(Sheet.Feats.Contains("War Caster"), disadvantage);
+            return $"CON {CharacterStats.Signed(ConcentrationBonus)}" +
+                (song > 0 ? $" (includes +{song} Bladesong)" : "") + ConcentrationMode;
         }
     }
 
@@ -161,8 +159,9 @@ public partial class PlayControls
                 reductionMessage = $" Recorded {reduction} maximum HP reduction.";
             }
         }
-        return Commit(next,
-            $"{damage} {damageType.ToLowerInvariant()} damage{(immune ? " after immunity" : resisted ? " after resistance" : "")}. {absorbed} absorbed by temporary HP.{(reverted ? " Returned to normal form." : "")}{(defense.Level > 0 ? $" Song of Defense absorbed {Math.Min(amount, 5 * defense.Level)} damage." : "")}{concentration}{reductionMessage}");
+        return Commit(QueueSave(next, damage),
+            $"{damage} {damageType.ToLowerInvariant()} damage{(immune ? " after immunity" : resisted ? " after resistance" : "")}. {absorbed} absorbed by temporary HP.{(reverted ? " Returned to normal form." : "")}{(defense.Level > 0 ? $" Song of Defense absorbed {Math.Min(amount, 5 * defense.Level)} damage." : "")}{concentration}{reductionMessage}",
+            trigger: damage > 0 ? ReminderTrigger.Damage : null, detail: damageType);
     }
 
     private Task<bool> Heal(int amount)

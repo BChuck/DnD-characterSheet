@@ -1,0 +1,173 @@
+<section class="reminders" aria-label="Custom reminders" data-jump="reminders">
+    <div aria-live="polite">
+        @foreach (var alert in Rules.Where(r => r.Pending.HasValue).OrderByDescending(r => r.Pending))
+        {
+            <div class="prompt" @key="alert.Id">
+                <div>
+                    <small>@ReminderRules.Describe(alert)</small>
+                    <strong>@alert.Message</strong>
+                </div>
+                <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@Locked"
+                        @onclick="() => Replace(alert with { Pending = null })">Dismiss</button>
+            </div>
+        }
+    </div>
+    @if (error is not null) { <p role="alert" class="text-danger">@error</p> }
+    <details class="sheet-fold mb-2">
+        <summary>Custom reminders <small>· @Rules.Count(r => r.Enabled) active</small></summary>
+        @foreach (var rule in Rules)
+        {
+            <div class="rule" @key="rule.Id">
+                <div>
+                    <strong>@rule.Message</strong>
+                    <small>@ReminderRules.Describe(rule) · @(rule.Repeat ? "Repeating" : "Once")@(!rule.Enabled ? " · Off" : "")</small>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    @if (deleting == rule.Id)
+                    {
+                        <button class="btn btn-sm btn-danger" disabled="@Locked" @onclick="() => Remove(rule)">Confirm delete</button>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => deleting = null">Cancel</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-sm btn-outline-primary" disabled="@Locked" @onclick="() => Edit(rule)">Edit</button>
+                        <button class="btn btn-sm btn-outline-secondary" disabled="@Locked"
+                                @onclick="() => Replace(rule with { Enabled = !rule.Enabled })">@(rule.Enabled ? "Pause" : "Enable")</button>
+                        <button class="btn btn-sm btn-outline-danger" disabled="@Locked" @onclick="() => deleting = rule.Id">Delete</button>
+                    }
+                </div>
+            </div>
+        }
+        @if (!editing)
+        {
+            <button class="btn btn-outline-primary my-2" disabled="@Locked" @onclick="() => Edit(null)">Add reminder</button>
+        }
+        else
+        {
+            <div class="editor">
+                <label>When
+                    <select class="form-select" @bind="trigger" @bind:after="ResetFilter">
+                        @foreach (var option in Enum.GetValues<ReminderTrigger>())
+                        {
+                            <option value="@option">@ReminderRules.Label(option)</option>
+                        }
+                    </select>
+                </label>
+                @if (trigger is ReminderTrigger.LowHp or ReminderTrigger.Round)
+                {
+                    <label>@(trigger == ReminderTrigger.Round ? "Round number" : "HP threshold")
+                        <input type="number" inputmode="numeric" min="@(trigger == ReminderTrigger.Round ? 1 : 0)" max="9999" class="form-control" @bind="number" @bind:event="oninput" />
+                    </label>
+                }
+                @if (FilterLabel is { } label)
+                {
+                    <label>@label contains (optional)
+                        <input class="form-control" maxlength="80" placeholder="Leave blank for any" @bind="filter" @bind:event="oninput" />
+                    </label>
+                }
+                <label>Remind me to
+                    <input class="form-control" placeholder="Check Twilight Sanctuary temporary HP" maxlength="200" @bind="message" @bind:event="oninput" />
+                </label>
+                <label><input type="checkbox" @bind="repeat" /> Repeat every time this happens</label>
+                <small>Alerts stay visible until dismissed. You decide how to resolve them at the table.</small>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-primary" disabled="@(Locked || !Valid)" @onclick="Save">Save reminder</button>
+                    <button class="btn btn-outline-secondary" disabled="@Locked" @onclick="() => editing = false">Cancel</button>
+                </div>
+            </div>
+        }
+    </details>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public SavedCharacter Character { get; set; } = default!;
+    [Parameter] public EventCallback<SavedCharacter> OnChange { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    private CustomReminder[] Rules => Character.Reminders ?? [];
+    private bool editing, saving, repeat;
+    private bool Locked => Busy || saving;
+    private Guid? deleting;
+    private CustomReminder? original;
+    private ReminderTrigger trigger;
+    private string message = "", filter = "";
+    private int? number;
+    private string? error;
+    private string? FilterLabel => trigger switch
+    {
+        ReminderTrigger.Spell => "Spell label",
+        ReminderTrigger.Attack => "Attack label",
+        ReminderTrigger.Damage => "Damage type",
+        ReminderTrigger.EffectStarted or ReminderTrigger.EffectEnded => "Effect name",
+        _ => null
+    };
+    private bool Valid => !string.IsNullOrWhiteSpace(message) && trigger switch
+    {
+        ReminderTrigger.Round => number is >= 1 and <= 9999,
+        ReminderTrigger.LowHp => number is >= 0 and <= 9999,
+        _ => true
+    };
+
+    private void ResetFilter()
+    {
+        filter = "";
+        number = null;
+    }
+
+    private void Edit(CustomReminder? rule)
+    {
+        deleting = null;
+        editing = true;
+        original = rule;
+        trigger = rule?.Trigger ?? ReminderTrigger.TurnStart;
+        message = rule?.Message ?? "";
+        filter = rule?.Filter ?? "";
+        number = rule?.Number;
+        repeat = rule?.Repeat ?? true;
+    }
+
+    private async Task Save()
+    {
+        if (!Valid || Locked) return;
+        if (original is not null && !Rules.Contains(original))
+        {
+            error = "This reminder changed. Cancel and reopen it to edit the latest version.";
+            return;
+        }
+        var next = new CustomReminder(original?.Id ?? Guid.NewGuid(), message.Trim(), trigger, repeat,
+            number ?? 0, filter.Trim(), original?.Enabled ?? true, original?.Pending);
+        if (await Persist(original is null ? [.. Rules, next] : Updated(next))) editing = false;
+    }
+
+    private CustomReminder[] Updated(CustomReminder next) => Rules.Select(r => r.Id == next.Id ? next : r).ToArray();
+    private async Task Replace(CustomReminder next)
+    {
+        if (await Persist(Updated(next)) && original?.Id == next.Id)
+            original = next;
+    }
+    private async Task Remove(CustomReminder rule)
+    {
+        if (await Persist(Rules.Where(r => r.Id != rule.Id).ToArray()))
+        {
+            deleting = null;
+            if (original?.Id == rule.Id) editing = false;
+        }
+    }
+
+    private async Task<bool> Persist(CustomReminder[] next)
+    {
+        if (Locked) return false;
+        saving = true;
+        error = null;
+        try
+        {
+            await OnChange.InvokeAsync(Character with { Reminders = next, SavedAt = DateTimeOffset.UtcNow });
+            return true;
+        }
+        catch (JSException)
+        {
+            error = "Couldn’t save reminders. Check your connection and the latest character before retrying.";
+            return false;
+        }
+        finally { saving = false; }
+    }
+}

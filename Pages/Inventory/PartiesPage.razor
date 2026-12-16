@@ -21,12 +21,12 @@ else if (hasParties)
             </select>
         </label>
         <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="DownloadAsync">Back up loot</button>
-        <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="BeginRename">Rename party</button>
-        <button type="button" class="btn btn-outline-danger" disabled="@(busy || parties.Length < 2)" @onclick="BeginDelete">Delete party</button>
+        <button type="button" class="btn btn-outline-secondary" disabled="@(busy || selected.Length == 0)" @onclick="BeginRename">Rename party</button>
+        <button type="button" class="btn btn-outline-danger" disabled="@(busy || selected.Length == 0)" @onclick="BeginDelete">Delete party</button>
     </div>
-    @if (parties.Length == 1)
+    @if (selected.Length == 0)
     {
-        <p class="form-text">At least one party must remain.</p>
+        <p class="form-text">Default party is permanent. Its loot and coins are shared by all members.</p>
     }
     @if (Members is { Length: > 0 } members)
     {

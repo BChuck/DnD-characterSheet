@@ -5,7 +5,11 @@ public sealed record CreaturePreset(string Name, string Size, string Type, strin
     string? Languages, string? Conditions, string[] Resistances, string[] Immunities, string[] Vulnerabilities,
     bool ResistsNonmagical, CreaturePresetAttack[] Attacks, string? Multiattack, string Notes, int Page)
 {
-    internal decimal ChallengeRating => Challenge switch { "1/4" => .25m, "1/2" => .5m, _ => int.Parse(Challenge, System.Globalization.CultureInfo.InvariantCulture) };
+    internal int OwnerProficiency { get; init; }
+    internal string? ReactionDice { get; init; }
+    internal int SummonLevel { get; init; }
+    internal int SpiritAttacks { get; init; }
+    internal decimal ChallengeRating => Challenge switch { "1/8" => .125m, "1/4" => .25m, "1/2" => .5m, _ => int.Parse(Challenge, System.Globalization.CultureInfo.InvariantCulture) };
     internal bool Elemental => Type == "Elemental";
     internal bool HasFlight => OtherMovement.Contains("fly ", StringComparison.Ordinal);
     internal bool HasSwim => OtherMovement.Contains("swim ", StringComparison.Ordinal);

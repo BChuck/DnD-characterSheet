@@ -1,0 +1,168 @@
+<div class="creature-roster">
+    @foreach (var pet in Members)
+    {
+        var block = Find(pet.Preset);
+        <details class="creature" @key="pet.Id">
+            <summary>
+                <strong>@pet.Name</strong>
+                @if (block != null) { <span> · AC @block.ArmorClass</span> }
+                <span class="hp @(pet.Hp == 0 ? "down" : "")">@pet.Hp / @pet.MaximumHp HP</span>
+                <progress value="@pet.Hp" max="@pet.MaximumHp" aria-label="@($"{pet.Name} hit points")"></progress>
+            </summary>
+            <div class="adjust">
+                <input class="form-control" type="number" inputmode="numeric" placeholder="Amount" min="1"
+                       aria-label="@($"HP amount for {pet.Name}")" value="@amounts.GetValueOrDefault(pet.Id)"
+                       @oninput="e => SetAmount(pet.Id, e.Value)" />
+                <button type="button" class="btn btn-outline-danger" disabled="@(Busy || pet.Hp == 0 || !HasAmount(pet))"
+                        @onclick="() => Adjust(pet, -1)">Damage</button>
+                <button type="button" class="btn btn-outline-success" disabled="@(Busy || pet.Hp == pet.MaximumHp || !HasAmount(pet))"
+                        @onclick="() => Adjust(pet, 1)">Heal</button>
+            </div>
+            <small>Enter damage after resistances and immunities.</small>
+            @if (block != null)
+            {
+                <CompanionCombat Pet="pet" Block="block" Busy="Busy" Familiar="@(Turn.Name is "Find Familiar" or "Wild Companion" or "Nature’s Bond" or "Flock of Familiars")"
+                                 Changed="updated => Changed.InvokeAsync(Members.Select(c => c.Id == updated.Id ? updated : c).ToArray())" />
+                <CreaturePresetDetails Preset="block" Transformation="Companion" />
+            }
+            @if (removing == pet.Id)
+            {
+                <button class="btn btn-outline-danger" disabled="@Busy" @onclick="() => Remove(pet)">Confirm removal</button>
+                <button class="btn btn-outline-secondary" @onclick="() => removing = null">Cancel</button>
+            }
+            else
+            {
+                <button class="btn btn-link" disabled="@Busy" @onclick="() => removing = pet.Id">Remove creature</button>
+            }
+        </details>
+    }
+    <details class="setup">
+        <summary>@(Members.Length == 0 ? "Choose stat block & track HP" : "Add more creatures")</summary>
+        @if (Special.Length > 1)
+        {
+            <div class="d-flex gap-2 flex-wrap mb-2" role="group" aria-label="Summoned form">
+                @foreach (var option in Special)
+                {
+                    <button type="button" class="btn @(preset == option.Name ? "btn-primary" : "btn-outline-primary")"
+                            aria-pressed="@(preset == option.Name ? "true" : "false")" @onclick="() => SelectPreset(option.Name)">
+                        @option.Name.Split('(').Last().TrimEnd(')')
+                        <small class="d-block mb-0">AC @option.ArmorClass · @option.HitPoints HP</small>
+                    </button>
+                }
+            </div>
+        }
+        <label>Creature
+            <select class="form-select" value="@preset" @onchange="Choose">
+                <option value="">Custom HP only</option>
+                @foreach (var option in Special)
+                {
+                    <option value="@option.Name">@option.Name · scaled</option>
+                }
+                @foreach (var group in CreatureFormCatalog.All.GroupBy(p => p.Type).OrderBy(g => g.Key))
+                {
+                    <optgroup label="@group.Key">
+                        @foreach (var creature in group)
+                        {
+                            <option value="@creature.Name">@creature.Name · CR @creature.Challenge</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+        </label>
+        @if (Find(preset) is { } preview)
+        {
+            @if (Special.Length > 1 && Special.Contains(preview))
+            {
+                @foreach (var attack in preview.Attacks)
+                {
+                    <div class="small">@attack.Name · @CharacterStats.Signed(attack.Bonus) to hit · @attack.Damage</div>
+                }
+                <div class="small">@preview.Notes</div>
+            }
+            <CreaturePresetDetails Preset="preview" Transformation="Companion" />
+        }
+        <label>Name (optional)
+            <input class="form-control" placeholder="@(preset.Length > 0 ? preset : Turn.Name)" maxlength="60" @bind="name" />
+        </label>
+        <div class="numbers">
+            <label>Max HP each<input type="number" class="form-control" min="1" inputmode="numeric" @bind="maximum" @bind:event="oninput" /></label>
+            <label>Quantity<input type="number" class="form-control" min="1" max="50" inputmode="numeric" @bind="count" @bind:event="oninput" /></label>
+        </div>
+        <small>Use the form allowed by your spell or feature. Adjust HP for level or table rules.</small>
+        <button type="button" class="btn btn-outline-primary" disabled="@(Busy || !Valid)" @onclick="Add">Track HP</button>
+    </details>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CompanionTurn Turn { get; set; } = default!;
+    [Parameter, EditorRequired] public CompanionCreature[] Members { get; set; } = [];
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<CompanionCreature[]> Changed { get; set; }
+    [Parameter] public CreaturePreset[] Special { get; set; } = [];
+    private CreaturePreset? Find(string? key) => Special.FirstOrDefault(p => p.Name == key) ?? CreatureFormCatalog.Find(key);
+    private readonly Dictionary<Guid, int?> amounts = [];
+    private Guid? removing;
+    private string preset = "", name = "";
+    private int? maximum, count = 1;
+    private bool Valid => maximum > 0 && count is >= 1 and <= 50;
+
+    protected override void OnInitialized()
+    {
+        var match = Special.FirstOrDefault() ?? CreatureFormCatalog.All.FirstOrDefault(p => p.Name.Equals(Turn.Name, StringComparison.OrdinalIgnoreCase));
+        if (match != null) (preset, maximum) = (match.Name, match.HitPoints);
+    }
+
+    private void Choose(ChangeEventArgs args)
+    {
+        SelectPreset(args.Value?.ToString() ?? "");
+    }
+
+    private void SelectPreset(string selected)
+    {
+        preset = selected;
+        maximum = Find(preset)?.HitPoints;
+    }
+
+    private async Task Add()
+    {
+        if (!Valid || Busy) return;
+        var label = name.Trim();
+        if (label.Length == 0) label = preset.Length == 0 ? Turn.Name : preset;
+        var roster = Members.ToList();
+        var number = 1;
+        for (int i = 0; i < count; i++)
+        {
+            var unique = label;
+            if (count > 1 || roster.Any(c => c.Name == label))
+            {
+                while (roster.Any(c => c.Name == $"{label} {number}")) number++;
+                unique = $"{label} {number++}";
+            }
+            roster.Add(new(Guid.NewGuid(), Turn.Key, unique, preset.Length == 0 ? null : preset,
+                maximum!.Value, maximum.Value));
+        }
+        await Changed.InvokeAsync(roster.ToArray());
+        name = "";
+        count = 1;
+    }
+
+    private void SetAmount(Guid id, object? value) =>
+        amounts[id] = int.TryParse(value?.ToString(), out var n) ? n : null;
+
+    private bool HasAmount(CompanionCreature pet) => amounts.GetValueOrDefault(pet.Id) > 0;
+
+    private Task Adjust(CompanionCreature pet, int sign)
+    {
+        if (Busy || !HasAmount(pet)) return Task.CompletedTask;
+        var updated = pet.Adjust(sign * amounts[pet.Id]!.Value);
+        amounts.Remove(pet.Id);
+        return Changed.InvokeAsync(Members.Select(c => c.Id == pet.Id ? updated : c).ToArray());
+    }
+
+    private Task Remove(CompanionCreature pet)
+    {
+        removing = null;
+        amounts.Remove(pet.Id);
+        return Changed.InvokeAsync(Members.Where(c => c.Id != pet.Id).ToArray());
+    }
+}

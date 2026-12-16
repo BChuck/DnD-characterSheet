@@ -93,8 +93,8 @@ internal sealed class CharacterStore(IJSRuntime js) : IAsyncDisposable
                 // A damaged inventory should not hide other parties.
             }
         }
-        if (names.Count == 0)
-            names.Add(GroupInventoryKey, "");
+        // The default party exists even before its first member or inventory entry.
+        names[GroupInventoryKey] = "";
         return (records, names.Values.Order(StringComparer.OrdinalIgnoreCase).ToArray(), characters.ToArray());
     }
 
@@ -106,6 +106,8 @@ internal sealed class CharacterStore(IJSRuntime js) : IAsyncDisposable
     {
         var snapshot = await ReadPartiesAsync();
         var oldKey = GroupKey(party);
+        if (oldKey == GroupInventoryKey)
+            throw new InvalidOperationException("The default party cannot be renamed or deleted.");
         var newKey = GroupKey(destination);
         if (!snapshot.Names.Any(name => GroupKey(name) == oldKey))
             throw new InvalidOperationException("This party no longer exists.");
@@ -247,6 +249,39 @@ internal sealed class CharacterStore(IJSRuntime js) : IAsyncDisposable
         var previous = JsonSerializer.Serialize(previousCharacter.Sheet, SavedCharacterJsonContext.Default.CharacterReviewData);
         var saved = await (await ModuleAsync()).InvokeAsync<string?>("updateCharacter", Key(character.Id), json, previous, previousCharacter.SavedAt.ToString("O"));
         return saved is null ? null : Deserialize(saved, character.Id);
+    }
+
+    internal async Task<Guid> DuplicateAsync(Guid id, string name, bool keepParty)
+    {
+        // Read the latest save, including any changes made since the list opened.
+        var (characters, _) = await ListAsync();
+        var source = characters.FirstOrDefault(c => c.Id == id)
+            ?? throw new InvalidOperationException("The original character is unavailable. Refresh the list and try again.");
+        name = name.Trim();
+        if (name.Length == 0 || characters.Any(c => string.Equals(c.Sheet.Name.Trim(), name, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Choose a different name so you can tell the saves apart.");
+
+        var copy = source with
+        {
+            Id = Guid.NewGuid(),
+            SavedAt = DateTimeOffset.UtcNow,
+            RecentActivity = null,
+            SharePartyStatus = false,
+            // A build copy can keep its buffs without becoming a second sender or recipient.
+            Play = source.Play is { } play ? play with
+            {
+                HandledOffers = [],
+                Effects = play.Effects.Select(e => e with { Offers = null, ReceivedOffer = null }).ToArray()
+            } : null,
+            Sheet = source.Sheet with
+            {
+                Name = name,
+                Party = keepParty ? source.Sheet.Party : null,
+                Equipment = source.Sheet.Equipment with { TransferRevision = null }
+            }
+        };
+        await SaveAsync(copy);
+        return copy.Id;
     }
 
     internal async Task RenameAsync(Guid id, string name) =>

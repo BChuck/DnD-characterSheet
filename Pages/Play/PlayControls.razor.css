@@ -192,3 +192,18 @@
     .turn-buttons button { flex:1 1 42%; padding:.4rem; }
     .round-heading .btn { min-height:44px; }
 }
+
+.ready-toggle { display:flex; align-items:center; gap:.45rem; min-height:2.5rem; cursor:pointer; }
+.ready-toggle small { margin-left:auto; }
+.ready-toggle input { width:1.1rem; height:1.1rem; }
+.ready-toggle + .action-results button:disabled, button:disabled:has(.availability) { opacity:1; color:var(--ui-ink,#574c42); border-color:var(--ui-rule,#cbbfae); }
+small.availability { display:inline-block; font-size:.76rem; font-weight:600; padding:.12rem .45rem; border-radius:.5rem; margin:.12rem .2rem; white-space:normal; }
+small.availability.ready { background:#def2e6; color:#15543a; }
+small.availability.blocked { background:#f7e6d4; color:#763412; }
+
+.reaction-hints { display:flex; flex-wrap:wrap; gap:.4rem; margin:.45rem 0; }
+.reaction-hints button { min-height: 40px; border-style:dashed; }
+
+.companion-turns { overflow-wrap:anywhere; }
+.companion-turns button { min-height:44px; }
+.companion-turns summary { color:var(--ui-accent,#80372b); padding:.4rem 0; }

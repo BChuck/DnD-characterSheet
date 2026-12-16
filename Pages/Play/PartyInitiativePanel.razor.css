@@ -1,0 +1,37 @@
+.table-play { padding:.6rem .8rem; border:1px solid var(--ui-border,#d9c8b5); border-radius:.55rem; overflow-wrap:anywhere; }
+summary { color:var(--ui-accent,#80372b); min-height:2rem; line-height:1.8; }
+button, input, select { min-height:44px; }
+
+.initiative-dialog { padding:0; width:min(35rem,96vw); max-height:90dvh; border:1px solid #ae9477; border-top:5px solid var(--ui-accent,#80372b); border-radius:.75rem; background:var(--ui-raised,#fffbf4); color:var(--ui-text,#30271f); }
+.initiative-dialog::backdrop { background:rgb(20 14 12 / 55%); }
+.dialog-body { padding:clamp(.8rem,4vw,1.45rem); overflow-wrap:anywhere; }
+.dialog-body h3,.dialog-body h4,.score { font-family:Georgia,serif; color:var(--ui-accent,#80372b); }
+.dialog-body h4 { font-size:1.17rem; }
+.my-roll { padding:.85rem; border:1px solid var(--ui-border,#d8c4aa); border-radius:.55rem; background:rgba(181,137,70,.1); margin-top:.8rem; }
+.dialog-body small { display:block; }
+.party-roll { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; padding:.6rem 0; border-bottom:1px solid var(--ui-border,#d8c4aa); }
+.member { flex:1 1 9rem; }
+.die { width:6rem; }
+.connected { color:var(--bs-success-text-emphasis,#246439); }
+.score { font-weight:bold; font-size:1.55rem; }
+
+.turn-notice {
+    position:fixed; z-index:1080; top:calc(.8rem + env(safe-area-inset-top)); left:50%;
+    transform:translateX(-50%); width:min(94vw,27rem);
+    display:flex; align-items:center; justify-content:space-between; gap:.75rem;
+    padding:.8rem 1rem; color:#fff9ed; background:#702b23;
+    border:2px solid #d6ad6a; border-radius:.7rem; box-shadow:0 6px 22px #25140744;
+    overflow-wrap:anywhere;
+}
+.turn-notice strong { font: bold 1.2rem Georgia,serif; }
+.turn-notice small { display:block; }
+.turn-notice button { flex:none; }
+@media print { .turn-notice { display:none; } }
+
+.paper-entry { display:flex; flex:1 1 15rem; align-items:end; gap:.5rem; flex-wrap:wrap; }
+.paper-entry label { font-size:.9rem; flex:1 1 7rem; min-width:0; }
+.paper-entry button { flex:1 1 7rem; }
+
+.paper-turn { width:min(94vw,32rem); flex-wrap:wrap; }
+.paper-title { flex:1 1 9rem; }
+.paper-turn .btn-close { min-height:1rem; padding:.7rem; }

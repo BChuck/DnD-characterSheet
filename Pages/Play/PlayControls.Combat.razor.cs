@@ -7,31 +7,76 @@ namespace DndCharacterSheet.Pages.Play;
 
 public partial class PlayControls
 {
-    private Task ToggleCombat()
-    {
-        openMenu = null;
-        return Commit(State with { InCombat = !State.InCombat, TurnActive = !State.InCombat, Round = State.InCombat ? 0 : 1,
-            ActionUsed = false, BonusUsed = false, AttacksRemaining = 0, BonusSpellCast = false, OtherLeveledSpellCast = false,
-            AttackCantripUsed = false, HasteActionUsed = false, AttacksMade = 0, DivineStrikeUsed = false,
-            Uses = State.InCombat ? State.Uses : State.Uses.Where(entry => entry.Key != SupplementalClericDomains.Keeper).ToDictionary(),
-            Effects = State.Effects.Where(effect => effect.Name is not ("Order's Wrath" or "Protective Bond transfer" or "Flash Fight" or RaceSpellRules.RavenQueen)).ToArray() }, State.InCombat ? "Combat ended." : "Combat started. Your first turn is active.");
-    }
+    private Task ToggleCombat() => initiative == null ? Task.CompletedTask :
+        State.InCombat ? initiative.ConfirmEndCombat() : initiative.OpenRolls();
 
-    private Task StartTurn()
+    private Task<bool> LeaveCombat() => State.InCombat ? ChangeCombat(false) : Task.FromResult(true);
+
+    private Task<bool> ConsumeBlessing() => !PlayRules.HasSelfEffect(State, SubclassFeatureRules.VigilantBlessing)
+        ? Task.FromResult(true)
+        : Commit(State with { Effects = State.Effects.Where(e => e.Name != SubclassFeatureRules.VigilantBlessing || !e.AffectsSelf).ToArray() },
+            "Initiative rolled · Vigilant Blessing ended.");
+
+    private Task<bool> EnterSharedCombat(InitiativeOrder order) =>
+        ChangeCombat(order.Current == Character.Id, order);
+
+    private Task<bool> ChangeCombat(bool active, InitiativeOrder? order = null)
     {
+        pendingEndTurn = null;
         openMenu = null;
         return Commit(State with
         {
-            TurnActive = true, Round = State.Round + 1,
+            Creatures = State.Creatures?.Select(c => c.NewTurn()).ToArray(), CompletedCompanions = null,
+            LastCombatEndId = State.InCombat ? null : initiative?.CombatEndId,
+            InCombat = !State.InCombat, TurnActive = !State.InCombat && active,
+            SharedTurn = active ? order?.TurnKey : null,
+            Round = State.InCombat || !active ? 0 : order?.Round ?? 1,
+            ActionUsed = false, BonusUsed = false, AttacksRemaining = 0, BonusSpellCast = false, OtherLeveledSpellCast = false,
+            AttackCantripUsed = false, HasteActionUsed = false, AttacksMade = 0, OffHandOptions = null, SecondOffHand = null, DivineStrikeUsed = false,
+            Uses = State.InCombat ? State.Uses : State.Uses.Where(entry => entry.Key != SupplementalClericDomains.Keeper).ToDictionary(),
+            Effects = State.Effects.Where(effect => effect.Name is not ("Order's Wrath" or "Protective Bond transfer" or "Flash Fight" or RaceSpellRules.RavenQueen)).Select(e => e with { CastThisTurn = false }).ToArray() }, State.InCombat ? "Combat ended."  : active ? "Combat started. Your first turn is active." : "Combat started. Your turn will start automatically.");
+    }
+
+    private Task<bool> StartTurn(InitiativeOrder? order = null)
+    {
+        pendingEndTurn = null;
+        openMenu = null;
+        return Commit(State with
+        {
+            Creatures = State.Creatures?.Select(c => SeparateEntry(c.TurnKey) == null ? c.NewTurn() : c).ToArray(),
+            CompletedCompanions = null, TurnActive = true, Round = order?.Round ?? State.Round + 1, SharedTurn = order?.TurnKey,
             Uses = State.Uses.Where(entry => entry.Key != SupplementalClericDomains.Keeper).ToDictionary(),
             Effects = State.Effects.Where(effect => effect.Name is not ("Order's Wrath" or "Flash Fight" or RaceSpellRules.RavenQueen)).ToArray(),
             ActionUsed = false, BonusUsed = false, AttacksRemaining = 0, BonusSpellCast = false, OtherLeveledSpellCast = false,
-            AttackCantripUsed = false, HasteActionUsed = false, AttacksMade = 0, DivineStrikeUsed = false
+            AttackCantripUsed = false, HasteActionUsed = false, AttacksMade = 0, OffHandOptions = null, SecondOffHand = null, DivineStrikeUsed = false
         }, "Your turn started.");
     }
 
-    private Task EndTurn(bool rollSanctuary = false)
+    private Task<bool> FollowTurn(InitiativeOrder order)
     {
+        if (!State.InCombat || Busy) return Task.FromResult(false);
+        if (order.ShouldStart(Character.Id, State)) return StartTurn(order);
+        // A different device can skip this character without clicking End turn here.
+        if (State.TurnActive && State.SharedTurn != null && order.Current != Character.Id)
+        {
+            openMenu = null;
+            pendingEndTurn = null;
+            return Commit(State with { TurnActive = false }, "Initiative advanced to the next participant.");
+        }
+        return Task.FromResult(false);
+    }
+
+    private PartyInitiativePanel? initiative;
+    private async Task EndTurn(bool rollSanctuary = false, bool skip = false)
+    {
+        if (Busy || !State.TurnActive) return;
+        var endingTurn = sharedOrder.TurnKey;
+        if (!skip && Pending.Any())
+        {
+            pendingEndTurn = rollSanctuary;
+            return;
+        }
+        pendingEndTurn = null;
         openMenu = null;
         var expired = State.Effects.Where(effect => effect.Rounds == 1 && effect.Name != TransformationRules.TruePolymorph).Select(effect => effect.Name).ToArray();
         var effects = State.Effects.Where(effect => effect.Rounds != 1 || effect.Name == TransformationRules.TruePolymorph)
@@ -50,8 +95,9 @@ public partial class PlayControls
             temporaryHp = Math.Max(temporaryHp, rolled);
             message += $" Twilight Sanctuary rolled {rolled} temporary HP. You have {temporaryHp}.";
         }
-        return Commit(State with { TurnActive = false, ReactionUsed = false, AttacksRemaining = 0, BonusSpellCast = false, OtherLeveledSpellCast = false,
-            Effects = effects.ToArray(), TemporaryHp = temporaryHp }, message);
+        if (await Commit(State with { TurnActive = false, OffHandOptions = null, SecondOffHand = null, ReactionUsed = false, AttacksRemaining = 0, BonusSpellCast = false, OtherLeveledSpellCast = false,
+            Effects = effects.Select(e => e with { CastThisTurn = false }).ToArray(), TemporaryHp = temporaryHp }, message) && initiative is not null)
+            await initiative.AdvancePlayer(endingTurn);
     }
 
     private IEnumerable<string> HasteActions() => CharacterStats.EquippedAttacks(Character)
@@ -75,7 +121,12 @@ public partial class PlayControls
         var gear = GearState.From(Character);
         if (isAttack && gear.TwoHanded && move.StartsWith($"Attack · {gear.Right} (", StringComparison.Ordinal))
             state = state with { Effects = state.Effects.Where(effect => effect.Name != SubclassFeatureRules.Bladesong).ToArray() };
-        return Commit(state with { HasteActionUsed = true, AttacksMade = State.AttacksMade + (isAttack ? 1 : 0) },
-            $"Haste action used · {move}.");
+        if (isAttack)
+        {
+            var lead = CharacterStats.EquippedAttacks(Character).FirstOrDefault(a => move.StartsWith($"Attack · {a.Name} (", StringComparison.Ordinal));
+            state = RecordLeadWeapon(state, lead?.Name);
+        }
+        return Commit(CountAction(state, PinFor(HasteAction, new(move, "haste"))) with { HasteActionUsed = true, AttacksMade = State.AttacksMade + (isAttack ? 1 : 0) },
+            $"Haste action used · {move}.", trigger: isAttack ? ReminderTrigger.Attack : null, detail: move);
     }
 }

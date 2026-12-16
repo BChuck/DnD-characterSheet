@@ -1,0 +1,11 @@
+.creature-roster { margin:.45rem 0; overflow-wrap:anywhere; }
+.creature { padding:.3rem .65rem; border:1px solid var(--ui-border,#d5c4b1); border-radius:.5rem; background:var(--ui-raised,#fffaf3); margin:.35rem 0; }
+summary { cursor:pointer; padding:.45rem 0; color:var(--ui-accent,#80372b); }
+.hp { display:inline-block; margin-left:.45rem; font-weight:600; }
+progress { display:block; width:100%; height:.5rem; accent-color:#287555; margin-top:.3rem; }
+.down { color:var(--bs-danger,#b02a37); }
+.adjust,.numbers { display:flex; flex-wrap:wrap; gap:.4rem; margin:.45rem 0; }
+.adjust input,.adjust button,.numbers label { flex:1 1 5rem; min-width:0; }
+label { display:block; margin:.25rem 0; }
+input,select,button { min-height:44px; }
+small { display:block; margin-bottom:.35rem; }

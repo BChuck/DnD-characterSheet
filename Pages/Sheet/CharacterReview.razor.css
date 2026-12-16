@@ -193,3 +193,7 @@
 .combat-saves > div { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.15rem; background:var(--ui-raised,#f4eadb); border-radius:.4rem; padding:.25rem; }
 .combat-saves small { font-weight:bold; font-size:.75rem; }
 @media(max-width:540px) { .combat-saves { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+
+.reminder-shortcut { display:flex; align-items:center; gap:.55rem; flex:1 0 100%; min-width:0; padding:.4rem .65rem; border:none; border-radius:.35rem; background:#ffe5af; color:#492410; text-align:left; }
+.reminder-shortcut strong { flex:none; }
+.reminder-shortcut span { text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }

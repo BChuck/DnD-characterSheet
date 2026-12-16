@@ -2,6 +2,7 @@
 @inject CharacterStore CharacterStore
 
 <PageTitle>Character Sheet</PageTitle>
+<Microsoft.AspNetCore.Components.Sections.SectionOutlet SectionName="paper-turn" />
 <h1>Character Sheet</h1>
 <LiveUpdates OnRefresh="SyncParty" Paused="@(saving || loading)" />
 <a href="characters" class="d-inline-block mb-3">Back to My Characters</a>
@@ -85,10 +86,14 @@ else if (character is { } saved)
             <PlayNotes @key="saved.Id" Character="saved" OnSave="SavePlay" DirtyChanged="value => notesDirty = value" />
         </div>
         <div hidden="@(activeView != View.Sheet)">
-            <CharacterReview @key="saved.Id" Data="saved.Sheet" Saved="saved" OnSheetChange="SavePlay" MoveToGroup="MoveToGroupAsync" DepositCoins="DepositCoins" OnPrepareAfterRest="OpenRestPreparation" />
+            <CascadingValue Name="ShowCombatSheet" Value="@(EventCallback.Factory.Create(this, () => { activeView = View.Sheet; }))">
+            <CascadingValue Value="partyCharacters">
+                <CharacterReview SpellbookOpen="@(activeView == View.Spells)" StatusChanged="value => castingStatuses = value" @key="saved.Id" Data="saved.Sheet" Saved="saved" OnSheetChange="SavePlay" MoveToGroup="MoveToGroupAsync" DepositCoins="DepositCoins" OnPrepareAfterRest="OpenRestPreparation" />
+            </CascadingValue>
+            </CascadingValue>
         </div>
         <div hidden="@(activeView != View.Spells)">
-            <SavedSpellList @key="saved.Id" Character="saved" OnChange="SavePlay" PreparationRequest="preparationRequest" />
+            <SavedSpellList Statuses="castingStatuses" @key="saved.Id" Character="saved" OnChange="SavePlay" PreparationRequest="preparationRequest" />
         </div>
         @if (activeView == View.Strongholds)
         {
