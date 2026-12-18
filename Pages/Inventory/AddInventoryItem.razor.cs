@@ -6,6 +6,8 @@ public partial class AddInventoryItem
 {
     [Parameter] public bool Advanced { get; set; }
     [Parameter] public string IdPrefix { get; set; } = "gear";
+    [Parameter] public bool ShowRewardValue { get; set; }
+    [Parameter] public string SubmitLabel { get; set; } = "Add to inventory";
     [Parameter] public string FormLabel { get; set; } = "Add a personal inventory item";
     [Parameter] public string PreviewId { get; set; } = "inventory-draft-preview";
     [Parameter] public bool InitiallyExpanded { get; set; }

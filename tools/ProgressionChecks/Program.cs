@@ -1,4 +1,5 @@
 using DndCharacterSheet;
+using Controls = DndCharacterSheet.Pages.Play.PlayControls;
 
 var empty = new CharacterReviewData("Test", false, "", 1, 1, 0, 0, "", "Human", "Sage", "", "", "", [],
     [], [14,14,14,14,14,14], [], [], [], [], [], [], [], [], [], [], [],
@@ -18,8 +19,8 @@ Verify(order.Current == firstPlayer.Id && order.Round == 1 && order.Next == seco
 Verify(order.Advance().Remove(secondPlayer.Id).Current == guestTurn.Id, "Current participant removed");
 Verify(order.Advance().Advance().Advance() == order with { Round = 2 }, "Initiative round wraps");
 Verify(order.Remove(secondPlayer.Id).Remove(firstPlayer.Id).Remove(guestTurn.Id).Round == 0, "Empty initiative resets");
-var oldPlay = System.Text.Json.JsonSerializer.Deserialize<PlayState>("{}")!;
-Verify(oldPlay.Checks.Length + oldPlay.Frequent.Length + oldPlay.HandledOffers.Length == 0, "Legacy play defaults");
+var oldPlay = System.Text.Json.JsonSerializer.Deserialize("{}", SavedCharacterJsonContext.Default.PlayState)!;
+Verify(oldPlay.PendingHealing.Length + oldPlay.HealingReceipts.Length + oldPlay.Checks.Length + oldPlay.Frequent.Length + oldPlay.HandledOffers.Length == 0, "Legacy play defaults");
 // A summon can share its owner's reminders or take an independent place in the order.
 var familiarEffect = SpellStatusRules.FromSpell("Find Familiar", new("Find Familiar", "", ["Duration: Instantaneous"]), false);
 var beastEffect = SpellStatusRules.FromSpell("Summon Beast", new("Summon Beast", "", ["Duration: Concentration, up to 1 hour"]), false);
@@ -29,6 +30,82 @@ var summoner = state with { Effects = [familiarEffect!, beastEffect!, new("Conju
 var allies = CompanionTurns.For(summoner).ToArray();
 Verify(allies.Length == 3 && allies.Any(c => c.Name == "Steel Defender"), "Only controlled companions get turns");
 var summonOwner = new SavedCharacter(1, firstPlayer.Id, DateTimeOffset.UtcNow, empty, "", "", summoner);
+var dmDefender = summonOwner with { Play = state with
+{
+    TemporaryHp = 3, ExtraResistances = ["Fire"],
+    Effects = [new("Bless", 10, true, true), new(HitPointEffects.Feast, 100, AffectsSelf: true)]
+} };
+var breath = new AreaSave(Guid.NewGuid(), "Breath", Ability.Dexterity, 16, "Fire", 19, true, false);
+SavedCharacter ResolveBreath(AreaSave request, int total) =>
+    request.Resolve(dmDefender with { PendingSave = request }, total);
+var savedBreath = ResolveBreath(breath, 16);
+Verify(savedBreath.RecentActivity![0].AreaResult && savedBreath.PendingSave == null && savedBreath.Play!.HitPoints == 9 && savedBreath.Play.TemporaryHp == 0,
+    "Meet DC, halve before fire resistance and temporary HP");
+Verify(ResolveBreath(breath, 15).Play!.HitPoints == 4, "Failure takes full damage before resistance");
+Verify(ResolveBreath(breath with { HalfOnSave = false }, 16).Play!.TemporaryHp == 3, "Save negates damage");
+Verify(ResolveBreath(breath with { Evasion = true }, 15).Play!.HitPoints == 9, "Evasion on failed save");
+try { breath.Resolve(savedBreath, 10); Verify(false, "Reject duplicate saves"); }
+catch (InvalidOperationException) { }
+var mixedHit = DmEffects.Damage(dmDefender, [new("Fire", 9), new("Poison", 7), new("Piercing", 2)], false);
+Verify(mixedHit.Damage == 6 && mixedHit.Next.TemporaryHp == 0 && mixedHit.Next.HitPoints == 7 &&
+    mixedHit.Next.Checks.Length == 1 && mixedHit.Next.Checks[0].Bless, "DM mixed damage, immunity, resistance, temporary HP and one concentration save");
+Verify(DmEffects.Damage(dmDefender, [new("Poison", 15)], false).Next.Checks.Length == 0, "No concentration check on immune hit");
+var queuedDefender = dmDefender with { Play = mixedHit.Next };
+var stunnedRecord = DmEffects.Record(queuedDefender, DmEffects.Condition(queuedDefender, "Stunned", 1, false), "Test");
+Verify(stunnedRecord.Play!.Checks.Length == 0 && !stunnedRecord.Play.Effects.Any(e => e.Concentration),
+    "DM stun clears checks for spells that ended");
+var protectedState = state with { Effects = [new("Protective Bond transfer", 1, AffectsSelf: true)] };
+Verify(HitRules.Apply(protectedState, 0, out var blockedHp) == protectedState && blockedHp == 0,
+    "A negated hit does not consume protective effects");
+var dmStun = DmEffects.Condition(dmDefender, "Stunned", 2, false);
+Verify(new Conditions(dmStun.Next).NoActions && !dmStun.Next.Effects.Any(e => e.Concentration), "DM stun ends concentration");
+Verify(!new Conditions(DmEffects.Condition(dmDefender with { Play = dmStun.Next }, "Stunned", 0, true).Next).NoActions, "DM ends stun");
+try { DmEffects.Condition(dmDefender, "Frightened", 0, false); Verify(false, "Feast blocks fear"); }
+catch (InvalidOperationException ex) { Verify(ex.Message.Contains("Immune"), "DM respects condition immunity"); }
+var dmWounded = dmDefender with { Play = state with { HitPoints = 1 } };
+Verify(DmEffects.Heal(dmWounded, 999).Next.HitPoints == PlayRules.MaxHp(EquipmentItems.EffectiveSheet(dmWounded), dmWounded.Play!), "DM healing cap");
+var rolledDamage = new List<RolledPart>();
+SheetRoll.CreatureDice("1d6 + 2 piercing + 1d4 fire").Resolve("Normal", false, _ => 3, rolledDamage);
+Verify(rolledDamage.SequenceEqual(new RolledPart[] { new("piercing", 5), new("fire", 3) }), "Enemy attack carries typed roll components");
+var appraised = EncounterRewards.Transfer(GroupInventoryState.Empty with
+{
+    PendingLoot = [new("Moon ruby", 3) { RewardUnitValue = 25.5m }, new("Shield +2", 1)]
+});
+var (holder, remainder) = InventoryTransfer.Move(summonOwner, appraised, "Moon ruby", 2, false);
+var holderJson = System.Text.Json.JsonSerializer.Serialize(holder, SavedCharacterJsonContext.Default.SavedCharacter);
+var reloadedHolder = System.Text.Json.JsonSerializer.Deserialize(holderJson, SavedCharacterJsonContext.Default.SavedCharacter)!;
+Verify(reloadedHolder.Sheet.Equipment.Appraisals?["Moon ruby"] == new ItemAppraisal(25.5m, true)
+    && remainder.Items[0].RewardUnitValue == 25.5m, "DM appraisal survives split and character reload");
+Verify(EncounterRewards.UnitValue("Moon ruby", false, reloadedHolder.Sheet.Equipment.Appraisals?["Moon ruby"]) == 25.5m &&
+    EncounterRewards.UnitValue("Shield +2", false, null) == 7000m &&
+    EncounterRewards.UnitValue("Shield +2", false, new(0m, true)) == 0m &&
+    EncounterRewards.UnitValue("Custom moon key", false, null) == null, "Sale defaults to unit appraisal, then catalog");
+var negotiatedSale = GearRules.RemoveOne(reloadedHolder, "Moon ruby", 12.34m)!;
+Verify(negotiatedSale.Sheet.Equipment.Wallet.TotalGold == reloadedHolder.Sheet.Equipment.Wallet.TotalGold + 12.34m &&
+    negotiatedSale.Sheet.Equipment.Items.Count(i => i == "Moon ruby") == 1 &&
+    negotiatedSale.Sheet.Equipment.Appraisals?["Moon ruby"].UnitValue == 25.5m, "Sale price leaves remaining item appraisal intact");
+var (returned, reunited) = InventoryTransfer.Move(reloadedHolder, remainder, "Moon ruby", 2, true);
+Verify(returned.Sheet.Equipment.Appraisals?.ContainsKey("Moon ruby") != true &&
+    reunited.Items.Any(i => i.Name == "Moon ruby" && i.Quantity == 3 && i.RewardUnitValue == 25.5m),
+    "DM appraisal follows final copy back to group");
+var saleGroup = reunited with { Coins = new(1, 2, 3, 4) };
+var rubyStack = saleGroup.Items.Single(i => i.Name == "Moon ruby");
+var partialSale = InventoryTransfer.Sell(saleGroup, rubyStack, 2, 12.34m);
+var lastRuby = partialSale.Items.Single(i => i.Name == rubyStack.Name);
+Verify(partialSale.Coins == new CoinPurse(9, 8, 27, 4) && lastRuby.Quantity == 1 &&
+    lastRuby.RewardUnitValue == 25.5m && rubyStack.Quantity == 3, "Negotiated group sale credits party and retains appraisal");
+var finalSale = InventoryTransfer.Sell(partialSale, lastRuby, 1, lastRuby.RewardUnitValue!.Value);
+Verify(finalSale.Items.All(i => i.Name != rubyStack.Name) && finalSale.Items.Length == saleGroup.Items.Length - 1 &&
+    finalSale.Coins.TotalGold == saleGroup.Coins.TotalGold + 50.18m, "Final group sale removes only sold stack");
+var (shieldHolder, _) = InventoryTransfer.Move(returned, reunited, "Shield +2", 1, false);
+Verify(shieldHolder.Sheet.Equipment.Appraisals?["Shield +2"] == new ItemAppraisal(7000m, false),
+    "Default value follows item to personal inventory");
+try
+{
+    EncounterRewards.Transfer(reunited with { PendingLoot = [new("Moon ruby", 1) { RewardUnitValue = 1 }] });
+    Verify(false, "Reject conflicting appraisals");
+}
+catch (InvalidOperationException) { Verify(reunited.Items.Any(i => i.RewardUnitValue == 25.5m), "Preserve existing appraisal"); }
 var lobbyOrder = new InitiativeOrder([firstPlayer]) { LobbyId = Guid.NewGuid() };
 Guid[] lobbyMembers = [firstPlayer.Id, secondPlayer.Id];
 Verify(!lobbyOrder.CanBegin(lobbyMembers), "All party members must respond");
@@ -76,6 +153,34 @@ foreach (var race in new[] { "Dragonborn", "Gnome", "Elf (Drow)", "Tiefling", "H
         Verify(reroll.Contains(locked), $"Keep {race} {part.Label} when rolling names");
     }
 }
+var healingCast = new PartyHealing(Guid.NewGuid(), firstPlayer.Id, "Healing Word", 7);
+var temporaryGrant = healingCast with { Temporary = true, Spell = "Twilight Sanctuary" };
+var grantedHp = Controls.ReceiveHealing(state with { TemporaryHp = 3 }, temporaryGrant, 30, out _);
+Verify(grantedHp.HitPoints == state.HitPoints && grantedHp.TemporaryHp == 7 &&
+    Controls.ReceiveHealing(grantedHp, temporaryGrant with { Id = Guid.NewGuid(), Amount = 4 }, 30, out _).TemporaryHp == 7,
+    "Temporary HP keeps the higher amount without healing");
+Verify(Controls.ReceiveHealing(grantedHp with { TemporaryHp = 1 }, temporaryGrant, 30, out _).TemporaryHp == 1,
+    "Repeated sync cannot replenish spent temporary HP");
+Verify(playerTurn.Advance(true).FinishedPlayer == playerTurn.Current && playerTurn.Advance().FinishedPlayer == null,
+    "Only completed turns trigger Sanctuary");
+var afflicted = state with { TemporaryHp = 8, Effects = [
+    new("Charmed", 0, AffectsSelf: true), new(Conditions.HiddenFear, 3, AffectsSelf: true),
+    new("Fear", 4, AffectsSelf: false), new("Bless", 5, AffectsSelf: true)] };
+var relief = new PartyHealing(Guid.NewGuid(), firstPlayer.Id, TwilightDomainRules.Sanctuary, 0, EndEffect: Conditions.HiddenFear);
+var relieved = Controls.ReceiveHealing(afflicted, relief, 30, out _);
+Verify(relieved.TemporaryHp == 8 && relieved.HitPoints == state.HitPoints &&
+    relieved.Effects.Select(e => e.Name).SequenceEqual(["Charmed", "Fear", "Bless"]), "Sanctuary removes one fear source only");
+Verify(Controls.ReceiveHealing(afflicted, relief with { EndEffect = "Charmed" }, 30, out _).Effects.Length == 3 &&
+    Controls.ReceiveHealing(afflicted, relief with { EndEffect = "Bless" }, 30, out _).Effects.Length == 4 &&
+    Controls.ReceiveHealing(afflicted, relief with { EndEffect = "Fear" }, 30, out _).Effects.Length == 4,
+    "Only charm and fear effects on the recipient are eligible");
+var healedOnce = Controls.ReceiveHealing(state, healingCast, 30, out _);
+Verify(healedOnce.HitPoints == 17 && Controls.ReceiveHealing(healedOnce, healingCast, 30, out _).HitPoints == 17,
+    "Party healing is delivered once per cast");
+Verify(Controls.ReceiveHealing(state, healingCast, 12, out _).HitPoints == 12, "Healing caps at maximum HP");
+Verify(Controls.HealingDice("Healing Word", 3, 4) is { Dice: 3, Sides: 4, Maximum: 16 } &&
+    Controls.HealingDice("Cure Wounds", 2, 4) is { Dice: 2, Sides: 8, Maximum: 20 } &&
+    Controls.HealingDice("Mass Cure Wounds", 5, 4) is { Dice: 3, Targets: 6 }, "Healing dice scale with slots");
 var blessedInitiative = new InitiativeRoll(3, true, false, false);
 Verify(blessedInitiative.TwoDice && blessedInitiative.Resolve(summonOwner, 2, 17, true).Score == 20 &&
     blessedInitiative.Resolve(summonOwner, 17, 2, false).Score == 20, "Vigilant Blessing keeps higher d20");
@@ -101,6 +206,59 @@ var spiritForms = CompanionPresets.For(allies.Single(c => c.Name == "Summon Beas
     summoner with { Effects = [beastEffect! with { CastSlot = 4 }] }, empty).ToArray();
 Verify(spiritForms.Length == 3 && spiritForms.All(c => c.ArmorClass == 15) &&
     spiritForms.Single(c => c.HasFlight).HitPoints == 30 && spiritForms.Single(c => c.HasSwim).HitPoints == 40, "Bestial Spirit scales");
+Verify(EncounterRewards.ListedValue("Shield +2", false) == 7000 &&
+    EncounterRewards.ListedValue("Shield +2 (Medium shield)", true) == 7000 &&
+    EncounterRewards.ListedValue("Diamond (300 gp value)", false) == 300 &&
+    EncounterRewards.ListedValue("Spell Scroll: Fireball", false) == 175 &&
+    EncounterRewards.ListedValue("Custom moon key", false) == null, "Encounter loot prices");
+var stagedLoot = GroupInventoryState.Empty with
+{
+    Initiative = new InitiativeOrder([]) { LobbyId = Guid.NewGuid() },
+    Items = [new("Torch", 2)],
+    PendingLoot = [new("torch", 3), new("Moon key", 1, new(ItemKind.Gear), "Hidden door") { RewardUnitValue = 15.5m }],
+    PendingCoins = new(1, 2, 3, 4),
+    Coins = new(9, 8, 12, 6)
+};
+var lootSnapshot = System.Text.Json.JsonSerializer.Serialize(stagedLoot, GroupInventoryJsonContext.Default.GroupInventoryState);
+var lootAfterReload = System.Text.Json.JsonSerializer.Deserialize(lootSnapshot, GroupInventoryJsonContext.Default.GroupInventoryState)!;
+var deliveredLoot = EncounterRewards.Transfer(lootAfterReload);
+Verify(lootAfterReload.Items.Length == 1 && deliveredLoot.Items.Length == 2 &&
+    deliveredLoot.Items[0].Quantity == 5 && deliveredLoot.Items[1].Notes == "Hidden door" &&
+    lootAfterReload.PendingLoot![1].RewardUnitValue == 15.5m && deliveredLoot.Items[1].RewardUnitValue == 15.5m &&
+    deliveredLoot.Items[1].Definition != null && deliveredLoot.PendingLoot == null &&
+    deliveredLoot.Coins == new CoinPurse(10, 10, 15, 10) && deliveredLoot.PendingCoins == null && deliveredLoot.Initiative == lootAfterReload.Initiative &&
+    EncounterRewards.Transfer(deliveredLoot).Items[0].Quantity == 5, "Transfer staged loot once after reload");
+try
+{
+    EncounterRewards.Transfer(stagedLoot with { PendingLoot = [new("Bow", 1), new("Torch", 1, new(ItemKind.Weapon))] });
+    Verify(false, "Prevent merging different loot definitions");
+}
+catch (InvalidOperationException) { Verify(stagedLoot.Items.Length == 1, "No partial loot transfer"); }
+var onlyCoins = EncounterRewards.Transfer(GroupInventoryState.Empty with { PendingCoins = new(7, 8, 9, 10) });
+Verify(onlyCoins.Items.Length == 0 && EncounterRewards.Transfer(onlyCoins).Coins == new CoinPurse(7, 8, 9, 10),
+    "Coin-only rewards transfer once");
+try
+{
+    EncounterRewards.Transfer(stagedLoot with { PendingCoins = new(Copper: long.MaxValue) });
+    Verify(false, "Reject overflow in encounter coins");
+}
+catch (OverflowException) { Verify(stagedLoot.Items.Length == 1 && stagedLoot.Coins.Copper == 9, "No partial coin transfer"); }
+var dragonBlock = CreatureFormCatalog.Find("Adult Gold Dragon")!;
+Verify(dragonBlock.SaveBonus(1) == 8 && dragonBlock.SaveBonus(0) == 8, "Enemy listed and default saves");
+var enemyPair = Enumerable.Range(1, 2).Select(n =>
+{
+    var id = Guid.NewGuid();
+    return new Participant(id, $"Dragon {n}", 12, Guest: true)
+    {
+        Enemy = new(id, "npc", dragonBlock.Name, dragonBlock.Name, 256, 256)
+    };
+}).ToArray();
+enemyPair[0] = enemyPair[0] with { Enemy = enemyPair[0].Enemy!.Adjust(-23), EnemyConditions = ["Prone"] };
+var dmGroup = GroupInventoryState.Empty with { Initiative = new(enemyPair) };
+var dmJson = System.Text.Json.JsonSerializer.Serialize(dmGroup, GroupInventoryJsonContext.Default.GroupInventoryState);
+var restoredEnemies = System.Text.Json.JsonSerializer.Deserialize(dmJson, GroupInventoryJsonContext.Default.GroupInventoryState)!.Initiative!.Entries;
+Verify(restoredEnemies[0].Enemy?.Hp == 233 && restoredEnemies[0].EnemyConditions is ["Prone"] &&
+    restoredEnemies[1].Enemy?.Hp == 256 && restoredEnemies[1].EnemyConditions == null, "Independent enemy states after reload");
 Verify(CreatureFormCatalog.All.All(c => c.ChallengeRating >= 0 && c.Scores.Length == 6 && c.HitPoints > 0), "Creature stat blocks");
 foreach (var (summon, minimumLevel, forms) in new (string, int, int)[]
 {

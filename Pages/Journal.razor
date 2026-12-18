@@ -1,0 +1,97 @@
+@page "/journal"
+@inject CharacterStore Store
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<PageTitle>Campaign Journal</PageTitle>
+<div class="journal-head">
+    <h1>Campaign Journal</h1>
+    <label>Party
+        <select class="form-select" value="@party" @onchange="Switch" disabled="@loading">
+            @foreach (var name in names)
+            {
+                <option value="@name">@(name.Length == 0 ? CharacterStore.DefaultPartyLabel : name)</option>
+            }
+        </select>
+    </label>
+</div>
+@if (error != null)
+{
+    <p class="alert alert-warning" role="alert">@error</p>
+    <button class="btn btn-outline-secondary" @onclick="Load">Retry</button>
+}
+else if (loading) { <p role="status">Opening the party journal…</p> }
+<div @ref="host" class="campaign-journal"></div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "party")] public string? RequestedParty { get; set; }
+    private string[] names = [];
+    private string party = "";
+    private string? error, room;
+    private bool loading = true, disposed;
+    private ElementReference host;
+    private IJSObjectReference? module, session;
+
+    protected override Task OnInitializedAsync()
+    {
+        party = RequestedParty ?? "";
+        return Load();
+    }
+
+    private async Task Switch(ChangeEventArgs args)
+    {
+        party = args.Value?.ToString() ?? "";
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        error = room = null;
+        try
+        {
+            await Close();
+            (names, _) = await Store.ListPartiesAsync();
+            party = names.FirstOrDefault(name => CharacterStore.SameParty(name, party)) ?? "";
+            room = (await Store.JournalRoomAsync(party)).ToString("N");
+        }
+        catch (Exception ex) when (ex is JSException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            error = "Could not open this party. Check your connection and retry.";
+        }
+        finally { loading = false; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (room is not { } id || disposed) return;
+        room = null;
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./journal.js");
+            session = await module.InvokeAsync<IJSObjectReference>("openJournal", host, id);
+            if (disposed) await Close();
+        }
+        catch (JSException)
+        {
+            error = "The journal editor could not start. Reload the app and try again.";
+            StateHasChanged();
+        }
+    }
+
+    private async Task Close()
+    {
+        if (session == null) return;
+        var old = session;
+        session = null;
+        await old.InvokeVoidAsync("close");
+        await old.DisposeAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        await Close();
+        if (module != null) await module.DisposeAsync();
+    }
+}

@@ -54,6 +54,13 @@ internal sealed class CharacterStore(IJSRuntime js) : IAsyncDisposable
         return (DeserializeGroup(json), json);
     }
 
+    internal async Task<Guid> JournalRoomAsync(string party)
+    {
+        var empty = GroupInventoryState.Empty with { PartyName = party.Length == 0 ? null : party };
+        return await (await ModuleAsync()).InvokeAsync<Guid>("journalRoom", GroupKey(party),
+            JsonSerializer.Serialize(empty, GroupInventoryJsonContext.Default.GroupInventoryState), Guid.NewGuid());
+    }
+
     internal const string DefaultPartyLabel = "Default party";
 
     internal async Task<(string[] Names, SavedCharacter[] Characters)> ListPartiesAsync()
@@ -124,6 +131,7 @@ internal sealed class CharacterStore(IJSRuntime js) : IAsyncDisposable
         {
             var saved = JsonNode.Parse(records[key])!.AsObject();
             saved["Sheet"]!["Party"] = string.IsNullOrEmpty(destination) ? null : JsonValue.Create(destination);
+            if (delete) saved.Remove("PendingSave");
             saved["SavedAt"] = timestamp;
             updates.Add([key, saved.ToJsonString()]);
         }
@@ -162,7 +170,7 @@ internal sealed class CharacterStore(IJSRuntime js) : IAsyncDisposable
     {
         var inventory = JsonSerializer.Deserialize(json, GroupInventoryJsonContext.Default.GroupInventoryState);
         if (inventory?.Items is null || inventory.Coins is null ||
-            inventory.Items.Any(item => item is null || string.IsNullOrWhiteSpace(item.Name) || item.Quantity < 1))
+            inventory.Items.Concat(inventory.PendingLoot ?? []).Any(item => item is null || string.IsNullOrWhiteSpace(item.Name) || item.Quantity < 1))
             throw new JsonException("Invalid group inventory.");
         return inventory;
     }
@@ -245,6 +253,7 @@ internal sealed class CharacterStore(IJSRuntime js) : IAsyncDisposable
 
     internal async Task<SavedCharacter?> UpdateAsync(SavedCharacter character, SavedCharacter previousCharacter)
     {
+        if (character.Id != previousCharacter.Id) return null;
         var json = JsonSerializer.Serialize(character, SavedCharacterJsonContext.Default.SavedCharacter);
         var previous = JsonSerializer.Serialize(previousCharacter.Sheet, SavedCharacterJsonContext.Default.CharacterReviewData);
         var saved = await (await ModuleAsync()).InvokeAsync<string?>("updateCharacter", Key(character.Id), json, previous, previousCharacter.SavedAt.ToString("O"));
@@ -266,11 +275,14 @@ internal sealed class CharacterStore(IJSRuntime js) : IAsyncDisposable
             Id = Guid.NewGuid(),
             SavedAt = DateTimeOffset.UtcNow,
             RecentActivity = null,
+            PendingSave = null,
             SharePartyStatus = false,
             // A build copy can keep its buffs without becoming a second sender or recipient.
             Play = source.Play is { } play ? play with
             {
                 HandledOffers = [],
+                PendingHealing = [],
+                HealingReceipts = [],
                 Effects = play.Effects.Select(e => e with { Offers = null, ReceivedOffer = null }).ToArray()
             } : null,
             Sheet = source.Sheet with
@@ -377,6 +389,19 @@ internal sealed class CharacterStore(IJSRuntime js) : IAsyncDisposable
         if (character is null || character.Version != SchemaVersion || character.Id != id ||
             character.Sheet is null || character.Sheet.Scores?.Length != 6 || character.Sheet.BaseScores?.Length != 6)
             throw new JsonException("Unsupported or incomplete character data.");
+        if (character.Sheet is not { Name: not null, Equipment.Items: not null, Magic: not null })
+            throw new JsonException("Missing character sheet data.");
+        if (character.Play is { } state)
+            character = character with { Play = state with
+            {
+                Classes = state.Classes ?? PlayState.Start(character.Sheet).Classes,
+                Uses = state.Uses ?? [], Effects = state.Effects ?? [],
+                ExtraResistances = state.ExtraResistances ?? [], LevelHistory = state.LevelHistory ?? []
+            } };
+        // A malformed optional request must not prevent access to an otherwise valid sheet.
+        if (character.PendingSave is {} request && (request.Id == Guid.Empty || request.Dc < 1 ||
+            request.Damage is < 1 or > 99999 || !Enum.IsDefined(request.Ability) || !PlayRules.DamageTypes.Contains(request.Type)))
+            return character with { PendingSave = null };
         return character;
     }
 

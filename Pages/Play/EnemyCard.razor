@@ -1,0 +1,160 @@
+<article data-quick="@Entry.Name" class="enemy @(Current ? "current" : "")">
+    <h3>@Entry.Name @if (Current) { <small>· Acting now</small> }</h3>
+    <label id="@($"target-{Entry.Id}")" class="d-block mb-2">Target
+        <select class="form-select" @bind="targetId" disabled="@Busy">
+            <option value="">Choose a party member</option>
+            @foreach (var member in Members)
+            {
+                <option value="@member.Id">@member.Sheet.Name</option>
+            }
+        </select>
+    </label>
+    @if (Members.FirstOrDefault(c => c.Id == targetId) is {} target)
+    {
+        @if (attack != null)
+        {
+            <div role="status">@attack.Move · @attack.Total
+                @if (target.SharePartyStatus)
+                {
+                    var armorItem = CharacterStats.OwnedArmor(target.Sheet).FirstOrDefault(a => a.Name == target.WornArmor);
+                    var ac = CharacterStats.DisplayedArmorClass(EquipmentItems.EffectiveSheet(target), armorItem,
+                        target.WornArmor, GearRules.Shield(target), target);
+                    <span> vs AC @ac</span>
+                }
+            </div>
+        }
+        <DmTarget @key="target.Id" Target="target" Source="@Entry.Name" Roll="rolled" Busy="Busy"
+                  Applied="ClearRoll" Save="SaveTarget" />
+    }
+    else if (rolled != null)
+    {
+        <small>@rolled.Move · @rolled.Total. Choose a target to review.</small>
+    }
+    <AreaAttack Source="@Entry.Name" Members="Members" Roll="rolled" Busy="Busy" Save="SaveTarget" />
+    @if (Pet is {} pet)
+    {
+        <strong>@pet.Hp / @pet.MaximumHp HP @(pet.Hp == 0 ? "· Defeated" : "")</strong>
+        @if (Block is {} armor) { <span> · AC @armor.ArmorClass</span> }
+        <progress aria-label="@($"{Entry.Name} HP")" value="@pet.Hp" max="@pet.MaximumHp"></progress>
+        <div class="controls">
+            <input class="form-control" type="number" min="1" aria-label="HP amount" placeholder="Amount" @bind="amount" @bind:event="oninput" />
+            <button class="btn btn-outline-danger" disabled="@(Busy || amount is not > 0 || pet.Hp == 0)" @onclick="() => Adjust(-1)">Damage</button>
+            <button class="btn btn-outline-success" disabled="@(Busy || amount is not > 0 || pet.Hp == pet.MaximumHp)" @onclick="() => Adjust(1)">Heal</button>
+        </div>
+    }
+    @if (Block is null)
+    {
+        <details>
+            <summary>Set up creature</summary>
+            <select class="form-select" aria-label="Creature stat block" @bind="preset" @bind:after="Choose">
+                <option value="">Custom NPC</option>
+                @foreach (var b in CreatureFormCatalog.All)
+                {
+                    <option value="@b.Name">@b.Name</option>
+                }
+            </select>
+            <label>Maximum HP<input type="number" min="1" class="form-control" @bind="maximum" /></label>
+            <button class="btn btn-outline-primary" disabled="@(Busy || maximum is not > 0)" @onclick="Setup">Apply stats</button>
+        </details>
+    }
+    <div class="controls">
+        <select class="form-select" aria-label="Add condition" value="" disabled="@Busy" @onchange="AddCondition">
+            <option value="">Add condition…</option>
+            @foreach (var condition in Options.Except(Active))
+            {
+                var immune = Block?.Conditions?.Split(", ").Contains(condition, StringComparer.OrdinalIgnoreCase) == true;
+                <option value="@condition" disabled="@immune">@condition @(immune ? "(immune)" : "")</option>
+            }
+        </select>
+        @foreach (var condition in Active)
+        {
+            <button class="btn btn-sm btn-outline-dark" disabled="@Busy" aria-label="Remove @condition"
+                @onclick="() => SetConditions(Active.Where(c => c != condition).ToArray())">@condition ×</button>
+        }
+    </div>
+    @if (Block is {} block && Pet is {} creature)
+    {
+        <CreaturePresetDetails Transformation="Enemy" Preset="block" />
+        <details>
+            <summary>Saving throws</summary>
+            <div class="controls">
+                @for (var i = 0; i < Abilities.Length; i++)
+                {
+                    var ability = Abilities[i];
+                    var bonus = block.SaveBonus(i);
+                    if (i < 2 && Active.Any(c => c is "Paralyzed" or "Petrified" or "Stunned" or "Unconscious"))
+                    {
+                        <span>@ability · auto-fail</span>
+                    }
+                    else
+                    {
+                        <RollButton Label="@($"{Entry.Name} {ability} save")" Text="@($"{ability} {CharacterStats.Signed(bonus)}")" Roll="SheetRoll.Check(bonus)" />
+                    }
+                }
+            </div>
+            @if (Active.Contains("Restrained")) { <small>Use disadvantage on DEX saves.</small> }
+        </details>
+        <details>
+            <summary>Attacks &amp; actions</summary>
+            @if (Active.Any(c => c is "Incapacitated" or "Paralyzed" or "Petrified" or "Stunned" or "Unconscious"))
+            {
+                <p>Incapacitated · actions unavailable</p>
+            }
+            else
+            {
+                @if (rolled != null || attack != null)
+                {
+                    <a class="btn btn-outline-primary mb-2" href="@($"#target-{Entry.Id}")">
+                        Review @((rolled ?? attack)!.Move) · @((rolled ?? attack)!.Total)
+                    </a>
+                }
+                <CompanionCombat Pet="creature" Block="block" Busy="Busy" Changed="Change" Outcome="RememberRoll" />
+            }
+        </details>
+    }
+</article>
+
+@code {
+    [Parameter] public SavedCharacter[] Members { get; set; } = [];
+    [Parameter, EditorRequired] public Func<SavedCharacter, SavedCharacter, Task<bool>> SaveTarget { get; set; } = default!;
+    private Guid? targetId;
+    private EnemyRoll? attack, rolled;
+    private void ClearRoll() => attack = rolled = null;
+    private void RememberRoll(EnemyRoll result)
+    {
+        if (result.Attack) { attack = result; rolled = null; }
+        else rolled = result;
+    }
+
+    [Parameter, EditorRequired] public Participant Entry { get; set; } = default!;
+    [Parameter] public bool Current { get; set; }
+    [Parameter] public string? Turn { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<Participant> Changed { get; set; }
+    private static readonly string[] Options = [.. Conditions.Common, .. Conditions.Advanced];
+    private static readonly string[] Abilities = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+    private string[] Active => Entry.EnemyConditions ?? [];
+    private CompanionCreature? Pet => Current ? Entry.Enemy?.ForTurn(Turn) : Entry.Enemy;
+    private CreaturePreset? Block => CreatureFormCatalog.Find(Entry.Enemy?.Preset);
+    private int? amount, maximum;
+    private string preset = "";
+    private void Choose() => maximum = CreatureFormCatalog.Find(preset)?.HitPoints;
+    private Task Setup()
+    {
+        if (maximum is not > 0) return Task.CompletedTask;
+        var max = maximum.Value;
+        var hp = Math.Clamp(max - ((Pet?.MaximumHp ?? 0) - (Pet?.Hp ?? 0)), 0, max);
+        return Change(new(Entry.Id, "npc", Entry.Name, CreatureFormCatalog.Find(preset)?.Name, max, hp));
+    }
+    private Task Change(CompanionCreature next) => Changed.InvokeAsync(Entry with { Enemy = next });
+    private Task Adjust(int sign)
+    {
+        if (amount is not > 0 || Pet is not {} pet) return Task.CompletedTask;
+        var delta = sign * amount.Value;
+        amount = null;
+        return Change(pet.Adjust(delta));
+    }
+    private Task AddCondition(ChangeEventArgs e) => e.Value is string c && Options.Contains(c) && !Active.Contains(c)
+        ? SetConditions([.. Active, c]) : Task.CompletedTask;
+    private Task SetConditions(string[] values) => Changed.InvokeAsync(Entry with { EnemyConditions = values });
+}

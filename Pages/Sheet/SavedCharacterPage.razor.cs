@@ -28,6 +28,8 @@ public partial class SavedCharacterPage
                     Effects = play.Effects.Where(effect => effect.Name != SubclassFeatureRules.Bladesong).ToArray()
                 } };
             var current = character ?? throw new JSException("This character is no longer open.");
+            if (current.Id != Id || updated.Id != current.Id)
+                throw new JSException("This character is no longer open.");
             if (ItemCurseRules.BlockedChange(current, updated) is { } blocked)
                 throw new JSException(blocked);
             updated = ItemCurseRules.Reconcile(current, updated);
@@ -36,11 +38,13 @@ public partial class SavedCharacterPage
             if (ReferenceEquals(updated.Reminders, current.Reminders) && current.Play is { } before && updated.Play is { } after)
                 updated = updated with { Reminders = ReminderRules.Evaluate(current.Reminders, before, after, updated.SavedAt) };
             if (await CharacterStore.UpdateAsync(updated, current) is { } saved)
-                character = ApplyGrants(saved);
+            {
+                if (Id == current.Id) character = ApplyGrants(saved);
+            }
             else
             {
                 var latest = await CharacterStore.LoadAsync(current.Id);
-                if (latest is not null)
+                if (latest is not null && Id == current.Id)
                     character = ApplyGrants(latest);
                 throw new JSException("The character sheet changed in another tab.");
             }

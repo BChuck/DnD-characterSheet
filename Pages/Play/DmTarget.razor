@@ -1,0 +1,157 @@
+<div class="target-panel">
+    @if (!expanded)
+    {
+        <button type="button" class="btn btn-outline-secondary" disabled="@Busy" @onclick="Open">
+            Damage, healing &amp; conditions
+        </button>
+    }
+    else
+    {
+        <strong>@(Roll?.Move ?? Source) → @Target.Sheet.Name</strong>
+        <label>Effect
+            <select class="form-select" @bind="mode" @bind:after="ResetMessage" disabled="@Busy">
+                <option>Damage</option>
+                <option>Heal</option>
+                <option>Apply condition</option>
+                <option>End condition</option>
+            </select>
+        </label>
+        @if (mode == "Damage")
+        {
+            @foreach (var hit in hits)
+            {
+                <div class="amount-row" @key="hit">
+                    <label>Amount<input class="form-control" type="number" min="0" max="99999" inputmode="numeric"
+                        @bind="hit.Amount" @bind:event="oninput" disabled="@Busy" /></label>
+                    <label>Damage type
+                        <select class="form-select" @bind="hit.Type" disabled="@Busy">
+                            <option value="">Choose type</option>
+                            @foreach (var type in PlayRules.DamageTypes) { <option>@type</option> }
+                        </select>
+                    </label>
+                </div>
+            }
+            <label><input type="checkbox" @bind="nonmagical" disabled="@Busy" /> Nonmagical attack</label>
+        }
+        else if (mode == "Heal")
+        {
+            <label>Healing<input type="number" class="form-control" min="1" max="99999" inputmode="numeric"
+                @bind="healing" @bind:event="oninput" disabled="@Busy" /></label>
+        }
+        else
+        {
+            <label>Condition
+                <select class="form-select" @bind="condition" disabled="@Busy">
+                    @foreach (var name in Conditions.Common.Concat(Target.Sheet.Advanced ? Conditions.Advanced : Array.Empty<string>()).Order())
+                    {
+                        <option>@name</option>
+                    }
+                </select>
+            </label>
+            @if (mode == "Apply condition")
+            {
+                <label>Rounds (0 until removed)<input class="form-control" type="number" min="0" @bind="rounds" disabled="@Busy" /></label>
+            }
+        }
+        var preview = Preview(out var error);
+        <div class="my-2" role="status">
+            @(preview?.Message ?? error)
+            @if (preview != null && Target.SharePartyStatus && mode is "Damage" or "Heal")
+            {
+                <div>HP after · @TransformationRules.CurrentHp(preview.Next) · @TransformationRules.TemporaryHp(preview.Next) temporary</div>
+            }
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-primary" disabled="@(Busy || submitting || preview == null)" @onclick="Apply">Confirm @mode.ToLowerInvariant()</button>
+            <button class="btn btn-outline-secondary" disabled="@(Busy || submitting)" @onclick="Cancel">Cancel</button>
+        </div>
+    }
+    @if (message.Length > 0) { <div role="status" class="mt-2">@message</div> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SavedCharacter Target { get; set; } = default!;
+    [Parameter] public string Source { get; set; } = "DM";
+    [Parameter] public EnemyRoll? Roll { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback Applied { get; set; }
+    [Parameter, EditorRequired] public Func<SavedCharacter, SavedCharacter, Task<bool>> Save { get; set; } = default!;
+
+    private sealed class Hit(string type, int? amount)
+    {
+        public string Type = type;
+        public int? Amount = amount;
+    }
+    private Hit[] hits = [];
+    private string mode = "Damage", condition = "Blinded", message = "";
+    private int? healing;
+    private int rounds;
+    private bool nonmagical, expanded, submitting;
+    private EnemyRoll? seen;
+    private void ResetMessage() => message = "";
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(seen, Roll)) return;
+        seen = Roll;
+        if (Roll != null) Open();
+        else expanded = false;
+    }
+
+    private void Open()
+    {
+        expanded = true;
+        message = "";
+        mode = Roll?.Parts.Any(p => p.Label.Contains("healing", StringComparison.OrdinalIgnoreCase)) == true ? "Heal" : "Damage";
+        healing = mode == "Heal" ? Roll?.Total : null;
+        rounds = 0;
+        nonmagical = false;
+        hits = Roll == null || mode == "Heal" ? [new("", null)] :
+            Roll.Parts.Select(part => new Hit(PlayRules.DamageTypes.FirstOrDefault(type =>
+                part.Label.StartsWith(type, StringComparison.OrdinalIgnoreCase)) ?? "", Math.Max(0, part.Amount))).ToArray();
+    }
+
+    private DmResult? Preview(out string error)
+    {
+        error = "";
+        try
+        {
+            if (mode == "Heal") return DmEffects.Heal(Target, healing ?? 0);
+            if (mode != "Damage") return DmEffects.Condition(Target, condition, rounds, mode == "End condition");
+            if (hits.Any(h => h.Amount is null or < 0 or > 99999 || h.Type.Length == 0) || !hits.Any(h => h.Amount > 0))
+            {
+                error = "Enter damage and choose a type.";
+                return null;
+            }
+            return DmEffects.Damage(Target, hits.Select(h => new RolledPart(h.Type, h.Amount!.Value)).ToArray(), nonmagical);
+        }
+        catch (InvalidOperationException ex) { error = ex.Message; return null; }
+    }
+
+    private async Task Cancel()
+    {
+        expanded = false;
+        message = "";
+        await Applied.InvokeAsync();
+    }
+
+    private async Task Apply()
+    {
+        if (Busy || submitting || !expanded || Preview(out _) is not {} result) return;
+        submitting = true;
+        try
+        {
+            var source = Roll?.Move ?? Source;
+            var target = Target;
+            if (!await Save(target, DmEffects.Record(target, result, source)))
+            {
+                message = "Update not confirmed. Check the sheet before retrying.";
+                return;
+            }
+            expanded = false;
+            message = $"{target.Sheet.Name} · {result.Message}";
+            await Applied.InvokeAsync();
+        }
+        finally { submitting = false; }
+    }
+}

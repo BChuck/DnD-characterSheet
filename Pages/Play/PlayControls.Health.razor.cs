@@ -15,6 +15,7 @@ public partial class PlayControls
         ["Slashing", "Bludgeoning", "Piercing", "Cold", "Fire", "Lightning", "Acid",
          "Necrotic", "Poison", "Psychic", "Radiant", "Thunder", "Force"];
     private HpAction? hpAction;
+    private Guid healingRecipient;
     private string hpAmount = "0";
     private int HpAmount => int.TryParse(hpAmount, out var amount) && amount is >= 0 and <= 9999 ? amount : 0;
     private bool CanApplyHp => !Busy && HpAmount > 0;
@@ -46,6 +47,7 @@ public partial class PlayControls
     {
         if (Busy) return;
         hpAction = null;
+        healingRecipient = Guid.Empty;
         hpAmount = "0";
         dampenDamage = nonmagicalWeaponDamage = interceptDamage = false;
         songDefenseSlot = "";
@@ -94,27 +96,9 @@ public partial class PlayControls
         var dampened = dampenDamage && CanDampenDamage && PhbDomainRules.Elements.Contains(damageType);
         var pendingTransfer = PlayRules.HasSelfEffect(State, "Protective Bond transfer");
         var intercepted = pendingTransfer || (interceptDamage && CanInterceptDamage);
-        var form = CurrentForm?.Form;
-        var keepNormalDefenses = CurrentForm is not { } transformation || !TransformationRules.ReplacesFeatures(transformation);
-        var itemEffects = keepNormalDefenses && TransformationRules.CanUseEquipment(State)
-            ? EquipmentItems.ActiveEffects(Character).ToArray() : [];
-        var immune = ConditionsNow.Has("Petrified") && damageType == "Poison" || form?.Immunities.Contains(damageType) == true ||
-            ItemEffectRules.HasDamageType(itemEffects, ItemEffectKind.Immunity, damageType) ||
-            State.Effects.Any(effect => effect.AffectsSelf && effect.AlterSelfMode == "Mask of the Grave" && damageType == "Poison") ||
-            keepNormalDefenses && ((damageType == "Fire" && SupplementalDomain is (SupplementalClericDomains.Forge, >= 17)) ||
-            (damageType is "Lightning" or "Thunder" && ArtificerSorcererRules.Sorcerer(Sheet, State) is { Archetype: "Storm Sorcery", Level: >= 18 }));
-        var resisted = ConditionsNow.Has("Petrified") || form?.Resistances.Contains(damageType) == true ||
-            ((keepNormalDefenses ? Resistances : State.ExtraResistances).Contains(damageType)) || dampened ||
-            (nonmagicalWeaponDamage && (PlayRules.HasSelfEffect(State, TransformationRules.GaseousForm) || (HasNonmagicalResistance(damageType) || CurrentPreset?.ResistsNonmagical == true) && PhbDomainRules.WeaponDamage.Contains(damageType))) ||
-            (intercepted && SupplementalDomain.Level >= 17);
-        var defense = keepNormalDefenses && CanUseSongOfDefense && !immune && !dampened && !intercepted
-            ? DefenseSlots.FirstOrDefault(slot => slot.Key == songDefenseSlot) : default;
-        var afterDefense = Math.Max(0, amount - 5 * defense.Level);
-        var adjustedDamage = resisted ? afterDefense / 2 : afterDefense;
-        var vulnerable = form?.Vulnerabilities.Contains(damageType) == true ||
-            ItemCurseRules.IsVulnerable(State, damageType) ||
-            ItemEffectRules.HasDamageType(itemEffects, ItemEffectKind.Vulnerability, damageType);
-        var damage = immune ? 0 : vulnerable ? (int)Math.Min(int.MaxValue, 2L * adjustedDamage) : adjustedDamage;
+        var selected = CanUseSongOfDefense ? DefenseSlots.FirstOrDefault(slot => slot.Key == songDefenseSlot) : default;
+        var (damage, immune, resisted, _, defense) = new HitRules(Character, State)
+            .Resolve(amount, damageType, nonmagicalWeaponDamage, dampened, intercepted, selected);
         if (IsHarmDamage && TransformationRules.CurrentHp(State) > 0)
             damage = Math.Min(damage, TransformationRules.CurrentHp(State) - 1 +
                 (CurrentForm?.Name == TransformationRules.MassPolymorph ? 0 : State.TemporaryHp));
@@ -128,19 +112,14 @@ public partial class PlayControls
         var (damage, immune, resisted, dampened, intercepted, defense) = ResolveHit(amount, damageType);
         var form = CurrentForm?.Form;
         var uses = defense.Level > 0 ? new Dictionary<string,int>(State.Uses) { [defense.Key] = Uses(defense.Key) + 1 } : State.Uses;
-        var absorbed = CurrentForm?.Name == TransformationRules.MassPolymorph ? 0 : Math.Min(State.TemporaryHp, damage);
-        var damaged = TransformationRules.ApplyDamage(State, damage - absorbed);
+        var damaged = HitRules.Apply(State, damage, out var absorbed);
         var concentration = damage > 0 && State.Effects.Any(effect => effect.Concentration)
             ? damaged.HitPoints <= 0 ? " Concentration ended." : $" Concentration save DC {ConcentrationRules.SaveDc(Stats, State, damage)} · {ConcentrationRoll}."
             : "";
         var reverted = form is not null && TransformationRules.Active(damaged) is null;
-        var next = damaged with { TemporaryHp = State.TemporaryHp - absorbed,
+        var next = damaged with {
             Uses = uses,
-            ReactionUsed = State.ReactionUsed || ((dampened || intercepted || defense.Level > 0) && State.InCombat),
-            Effects = damaged.Effects.Where(effect => effect.Name != "Protective Bond transfer" &&
-                (damaged.HitPoints > 0 || !effect.Concentration) &&
-                !(effect.AffectsSelf && effect.Name == "Sleep" && damage > 0) &&
-                (damaged.HitPoints > 0 || effect.Name is not (SubclassFeatureRules.Bladesong or TwilightDomainRules.Sanctuary))).ToArray() };
+            ReactionUsed = State.ReactionUsed || ((dampened || intercepted || defense.Level > 0) && State.InCombat) };
         var reductionMessage = "";
         if (damage > 0 && damageHpRider is "LegacyHarm" or "AdvancedHarm" or "LifeDrain")
         {
@@ -166,13 +145,54 @@ public partial class PlayControls
 
     private Task<bool> Heal(int amount)
     {
+        if (healingRecipient != Guid.Empty) return SendHp(healingRecipient, amount, false);
         if (PlayRules.CanRegainHp(State))
             return Commit(TransformationRules.Heal(State, amount, MaxHp), "Healing applied.");
         status = "Chill Touch prevents this character from regaining HP.";
         return Task.FromResult(false);
     }
+
+    private Guid? dismissedSanctuary;
+    private SavedCharacter? SanctuaryRecipient =>
+        State.InCombat && InTwilightSanctuary && sharedOrder.FinishedTurnId is Guid turn &&
+        turn != State.SanctuaryGrantTurn && turn != dismissedSanctuary
+            ? Allies.FirstOrDefault(a => a.Id == sharedOrder.FinishedPlayer) : null;
+
+    private Task<bool> EndSanctuaryEffect(Guid recipient, Guid turn, ActiveEffect effect)
+    {
+        if (Busy || sharedOrder.FinishedTurnId != turn || SanctuaryRecipient is not { } ally ||
+            ally.Id != recipient || Conditions.SanctuaryCondition(effect) == null ||
+            ally.Play?.Effects.Contains(effect) != true) return Task.FromResult(false);
+
+        var grant = new PartyHealing(Guid.NewGuid(), recipient, TwilightDomainRules.Sanctuary, 0,
+            EndEffect: effect.Name, EffectOffer: effect.ReceivedOffer);
+        var message = "Twilight Sanctuary ·";
+        var next = ApplyHealing(State, [grant], ref message);
+        return Commit(next with { SanctuaryGrantTurn = turn }, message);
+    }
+
+    private Task<bool> SendHp(Guid recipient, int amount, bool temporary, Guid? sanctuaryTurn = null)
+    {
+        if (Busy || amount <= 0) return Task.FromResult(false);
+        if (sanctuaryTurn.HasValue && (sharedOrder.FinishedTurnId != sanctuaryTurn || SanctuaryRecipient?.Id != recipient))
+            return Task.FromResult(false);
+        if (!Allies.Any(a => a.Id == recipient))
+        {
+            status = "That character is no longer in your party. Choose another recipient.";
+            return Task.FromResult(false);
+        }
+        var source = sanctuaryTurn.HasValue ? TwilightDomainRules.Sanctuary : temporary ? "Temporary HP" : "Healing";
+        var message = sanctuaryTurn.HasValue ? "Twilight Sanctuary ·" : "";
+        var grant = new PartyHealing(Guid.NewGuid(), recipient, source, amount, Temporary: temporary);
+        var next = ApplyHealing(State, [grant], ref message);
+        if (sanctuaryTurn.HasValue) next = next with { SanctuaryGrantTurn = sanctuaryTurn };
+        return Commit(next, message.Trim());
+    }
+
     private Task<bool> TemporaryHp(int amount)
     {
+        if (healingRecipient != Guid.Empty)
+            return SendHp(healingRecipient, amount, true, SanctuaryRecipient?.Id == healingRecipient ? sharedOrder.FinishedTurnId : null);
         if (CurrentForm?.Name != TransformationRules.MassPolymorph)
             return Commit(State with { TemporaryHp = amount }, "Temporary HP set.");
         status = "Mass Polymorph’s temporary HP cannot be replaced.";

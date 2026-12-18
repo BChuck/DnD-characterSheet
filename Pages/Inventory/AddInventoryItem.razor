@@ -1,4 +1,4 @@
-<details class="mb-3" open="@InitiallyExpanded">
+<details data-quick="@FormLabel" class="mb-3" open="@InitiallyExpanded">
     <summary>Add an item</summary>
     <form class="mt-2" aria-label="@FormLabel" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
         <div class="row g-2">
@@ -44,6 +44,11 @@
         }
         @if (!string.IsNullOrWhiteSpace(name))
         {
+            @if (ShowRewardValue)
+            {
+                <p class="mb-1">Listed value · @(EncounterRewards.ListedValue(DraftName, Advanced) is {} price
+                    ? CoinPurse.FormatPrice(price) + " each" : "Unpriced · set a value after adding to the queue")</p>
+            }
             <ItemPreview @key="template" PanelId="@PreviewId" Read="PreviewItem" InitiallyOpen="@(template.Length > 0)" />
             @if (FindExisting?.Invoke(DraftName) is not null)
             {
@@ -275,7 +280,7 @@
         </details>
         <label class="form-label mt-3" for="@FieldId("new-description")">Description or special properties</label>
         <textarea class="form-control" id="@FieldId("new-description")" rows="2" maxlength="2000" @bind="description"></textarea>
-        <button type="submit" class="btn btn-primary mt-2" disabled="@(Busy || string.IsNullOrWhiteSpace(name))">Add to inventory</button>
+        <button type="submit" class="btn btn-primary mt-2" disabled="@(Busy || string.IsNullOrWhiteSpace(name))">@SubmitLabel</button>
         @if (error.Length > 0)
         {
             <p class="text-danger mt-2 mb-0" role="alert">@error</p>

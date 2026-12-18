@@ -174,22 +174,63 @@ else
         {
             <fieldset class="mb-3">
                 <legend class="fs-6">Ability Score Improvement or feat</legend>
-                <select aria-label="Improvement type" class="form-select mb-2" @bind="improvement">
+                @{ var projected = NewScores(); }
+                <div class="fw-semibold mb-1">Current ability scores</div>
+                <div class="ability-preview mb-2" aria-live="polite">
+                    @foreach (var ability in Enum.GetValues<Ability>())
+                    {
+                        var current = Sheet.Scores[(int)ability];
+                        var after = projected[(int)ability];
+                        var normal = Sheet.NormalScore(ability);
+                        <div class="ability-tile">
+                            <span title="@ability">@(ability.ToString()[..3].ToUpperInvariant())</span>
+                            <strong>
+                                @current
+                                @if (after != current)
+                                {
+                                    <span class="text-success">→ @after</span>
+                                }
+                            </strong>
+                            @if (Sheet.BoonBonus(ability) != 0)
+                            {
+                                <small>@normal base</small>
+                            }
+                            @if (normal >= 20)
+                            {
+                                <small>At cap</small>
+                            }
+                            else if (normal + after - current == 20)
+                            {
+                                <small>Reaches cap</small>
+                            }
+                        </div>
+                    }
+                </div>
+                <p class="form-text">An ASI can raise a base score to 20. Permanent boons don’t count toward this limit.</p>
+                <select aria-label="Improvement type" class="form-select mb-2" @bind="improvement" @bind:after="ClearImprovementError">
                     <option value="">Choose an improvement</option>
-                    <option value="asi">Ability Score Improvement</option>
+                    <option value="asi" disabled="@(!HasRoomForAsi)">@(HasRoomForAsi ? "Ability Score Improvement" : "ASI unavailable · fewer than 2 points below the cap")</option>
                     <option value="feat">Feat</option>
                 </select>
                 @if (improvement == "asi")
                 {
-                    <p class="form-text">Choose two +1 increases. You can choose the same ability twice, up to a normal score of 20. Permanent boons are added separately.</p>
-                    <div class="d-flex gap-2">
-                        <select aria-label="First ability increase" class="form-select" @bind="firstAbility">
-                            <option value="">Choose ability</option>
-                            @foreach (var ability in Enum.GetValues<Ability>()) { <option value="@ability">@AsiLabel(ability)</option> }
+                    <p class="form-text">Choose two +1 increases. You can choose the same ability twice if its base score is 18 or lower.</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <select aria-label="First ability increase" class="form-select ability-pick" @bind="firstAbility" @bind:after="ClearImprovementError">
+                            <option value="">Choose first +1</option>
+                            @foreach (var ability in Enum.GetValues<Ability>())
+                            {
+                                var score = Sheet.NormalScore(ability) + (secondAbility == ability.ToString() ? 1 : 0);
+                                <option value="@ability" disabled="@(score >= 20)">@ability · @(score >= 20 ? $"{score} (at cap)" : $"{score} → {score + 1}")</option>
+                            }
                         </select>
-                        <select aria-label="Second ability increase" class="form-select" @bind="secondAbility">
-                            <option value="">Choose ability</option>
-                            @foreach (var ability in Enum.GetValues<Ability>()) { <option value="@ability">@AsiLabel(ability)</option> }
+                        <select aria-label="Second ability increase" class="form-select ability-pick" @bind="secondAbility" @bind:after="ClearImprovementError">
+                            <option value="">Choose second +1</option>
+                            @foreach (var ability in Enum.GetValues<Ability>())
+                            {
+                                var score = Sheet.NormalScore(ability) + (firstAbility == ability.ToString() ? 1 : 0);
+                                <option value="@ability" disabled="@(score >= 20)">@ability · @(score >= 20 ? $"{score} (at cap)" : $"{score} → {score + 1}")</option>
+                            }
                         </select>
                     </div>
                 }
@@ -227,6 +268,10 @@ else
                         <CharacterDropdown Id="level-feat-ability" Label="Ability to increase" Placeholder="Choose an ability"
                                            Options="FeatAbilityOptions.Select(ability => ability.ToString())"
                                            OptionLabel="FeatAbilityLabel" @bind-Value="featAbility" />
+                        @if (Enum.TryParse<Ability>(featAbility, out var chosen) && Sheet.NormalScore(chosen) >= 20)
+                        {
+                            <p class="form-text">@chosen is already at the base cap. You still gain the other feat benefits, but the +1 has no effect.</p>
+                        }
                     }
                     @if (GrantsFeatSkill && FeatSkillOptions.Length > 0)
                     {
@@ -338,7 +383,7 @@ else
             <div class="form-text" id="level-full-refresh-help">Restore all HP, Hit Dice, spell slots, and spent uses or charges. Save this setting for this character.</div>
         </div>
         @if (error.Length > 0) { <p role="alert" class="text-danger">@error</p> }
-        <div class="d-flex justify-content-between">
+        <div data-quick="Review level choices" class="d-flex justify-content-between">
             <button type="button" class="btn btn-outline-secondary" @onclick="OnCancel">@(CreatingCharacter ? "Back to level 1 review" : "Cancel")</button>
             <button type="submit" class="btn btn-primary">@(CreatingCharacter ? $"Confirm level {Sheet.CharacterLevel + 1}" : "Save Level Up")</button>
         </div>

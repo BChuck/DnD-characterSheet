@@ -1,5 +1,6 @@
 namespace DndCharacterSheet;
 
+public sealed record PartyHealing(Guid Id, Guid Target, string Spell, int Amount, int? AtZero = null, bool Temporary = false, string? EndEffect = null, Guid? EffectOffer = null);
 public sealed record PlayedClass(string Name, int Level, string Archetype);
 public sealed record ActiveEffect(string Name, int Rounds, bool Concentration = false, bool AffectsSelf = false, string? Summary = null, bool? AdvancedVersion = null, string? GrantedProficiency = null, CreatureForm? Form = null, string? AlterSelfMode = null, int CastSlot = 0, int? ConcentrationSpellLevel = null, string? ConcentrationMethod = null)
 {
@@ -41,11 +42,16 @@ public sealed record PlayState(int HitPoints, int TemporaryHp, int HitPointsFrom
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ActiveItemCurse[]? ItemCurses { get; init; }
 
+    public Guid? SanctuaryGrantTurn { get; init; }
     public Guid? LastCombatEndId { get; init; }
     public string? SharedTurn { get; init; }
     public CompanionCreature[]? Creatures { get; init; }
     public CompanionTurn[]? Companions { get; init; }
     public string[]? CompletedCompanions { get; init; }
+    private PartyHealing[]? pendingHealing;
+    public PartyHealing[] PendingHealing { get => pendingHealing ?? []; init => pendingHealing = value; }
+    private Guid[]? healingReceipts;
+    public Guid[] HealingReceipts { get => healingReceipts ?? []; init => healingReceipts = value; }
     private Guid[]? handledOffers;
     public Guid[] HandledOffers { get => handledOffers ?? []; init => handledOffers = value; }
     private ActionCount[]? frequent;

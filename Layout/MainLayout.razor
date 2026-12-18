@@ -1,4 +1,4 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 <div class="page">
     <div class="sidebar">
         <NavMenu />
@@ -11,6 +11,23 @@
             <sync-recovery hidden class="alert alert-warning" role="status"></sync-recovery>
             @Body
         </article>
-        <RulesReference />
+        <div class="table-dock">
+            <button type="button" data-open-quick aria-label="Quick access" aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog" title="Quick access (Ctrl or Command + K)">Quick <span aria-hidden="true">⋯</span></button>
+            <button type="button" data-fast="health" aria-label="Damage or healing">HP</button>
+            <button type="button" data-fast="inventory">Gear</button>
+            <button type="button" data-fast="initiative">Turns</button>
+            <button type="button" data-fast="rewards">Loot</button>
+            <button type="button" data-fast="steps">Step controls</button>
+            <button type="button" data-fast="top" aria-label="Back to top">↑ Top</button>
+            <RulesReference />
+        </div>
+        <dialog id="quick-access" aria-labelledby="quick-title">
+            <header>
+                <h2 id="quick-title">Quick access</h2>
+                <button type="button" aria-label="Close quick access" class="btn-close"></button>
+            </header>
+            <input type="search" aria-label="Find a destination or action" placeholder="Find a destination or action" autocomplete="off" />
+            <div class="quick-results"></div>
+        </dialog>
     </main>
 </div>

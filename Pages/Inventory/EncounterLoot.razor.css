@@ -1,0 +1,15 @@
+.rewards { background: #fffaf2; padding: .85rem 1rem; border: 1px solid #dac6a9; border-radius: .6rem; overflow-wrap: anywhere; }
+.rewards > summary { color: #80362a; font: 1.25rem Georgia, serif; }
+.rewards[open] > summary { margin-bottom: .75rem; }
+.reward { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; border-top: 1px solid #dbcab4; padding: .4rem 0; }
+.reward strong { flex: 1 1 12rem; }
+.reward button { min-width: 44px; min-height: 44px; }
+.reward b { text-align: center; min-width: 2rem; }
+.coin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr)); max-width: 36rem; gap: .5rem; margin: .5rem 0; }
+.coin-grid label { color: #80362a; font-weight: 600; }
+.coin-grid input { min-height: 44px; }
+.valuation { flex: 1 1 15rem; min-width: 0; }
+.valuation .btn-link { color: #80362a; }
+.appraisal { display: flex; align-items: end; flex-wrap: wrap; gap: .35rem; }
+.appraisal input { max-width: 10rem; min-height: 44px; }
+.totals { background: #f4ead9; padding: .65rem; border-radius: .35rem; }

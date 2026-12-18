@@ -3,3 +3,4 @@
 .vs/
 *.user
 /Source Books/
+node_modules/

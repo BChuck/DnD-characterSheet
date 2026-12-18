@@ -1,0 +1,134 @@
+<details class="area">
+    <summary>Area damage · request saves</summary>
+    <fieldset disabled="@(Busy || sending)">
+        <label>Attack name<input class="form-control" @bind="name" placeholder="Breath weapon" /></label>
+        @if (Roll is { Total: > 0, Parts.Length: 1 } && PlayRules.DamageTypes.Any(t => Roll.Parts[0].Label.StartsWith(t, StringComparison.OrdinalIgnoreCase)))
+        {
+            <button class="btn btn-outline-secondary" @onclick="UseRoll">Use @Roll.Move · @Roll.Total</button>
+        }
+        <div class="fields">
+            <label>Save<select class="form-select" @bind="ability">
+                @foreach (var a in Enum.GetValues<Ability>()) { <option value="@a">@a</option> }
+            </select></label>
+            <label>DC<input type="number" class="form-control" min="1" @bind="dc" /></label>
+            <label>Damage type<select class="form-select" @bind="type">
+                @foreach (var t in PlayRules.DamageTypes) { <option>@t</option> }
+            </select></label>
+            <label>Full damage<input class="form-control" type="number" min="1" max="99999" @bind="damage" /></label>
+        </div>
+        <label>On success<select class="form-select" @bind="success"><option>Half damage</option><option>No damage</option></select></label>
+        <div><button class="btn btn-link" @onclick="SelectAll">Select available</button><button class="btn btn-link" @onclick="selected.Clear">Clear</button></div>
+        @foreach (var m in Members)
+        {
+            <div @key="m.Id" class="member">
+                <label><input type="checkbox" disabled="@(m.PendingSave != null)" checked="@selected.Contains(m.Id)"
+                    @onchange="() => Toggle(selected, m.Id)" /> @m.Sheet.Name</label>
+                @if (m.PendingSave != null) { <small>Save pending</small> }
+                else if (selected.Contains(m.Id) && CanEvade)
+                {
+                    <label><input type="checkbox" checked="@evade.Contains(m.Id)" @onchange="() => Toggle(evade, m.Id)" /> Evasion</label>
+                }
+            </div>
+        }
+        <button class="btn btn-primary" disabled="@(dc is null or < 1 || damage is null or < 1 or > 99999 || Available.Length == 0)" @onclick="Send">Request saves (@Available.Length)</button>
+        <div role="status">@status</div>
+    </fieldset>
+</details>
+@if (Dashboard)
+{
+    var results = Members.SelectMany(m => (m.RecentActivity ?? []).Where(e => e.AreaResult)
+        .Select(e => (m.Sheet.Name, Event: e))).OrderByDescending(r => r.Event.At).Take(20).ToArray();
+    @if (results.Length > 0)
+    {
+        <details class="area">
+            <summary>Recent area saves · @results[0].Name · @results[0].Event.Message</summary>
+            @foreach (var result in results.Skip(1))
+            {
+                <div class="member"><strong>@result.Name</strong> @result.Event.Message</div>
+            }
+        </details>
+    }
+    @foreach (var m in Members)
+    {
+        @if (m.PendingSave is {} request)
+        {
+            var auto = new Conditions(m.Play).AutoFail(request.Ability);
+            <section class="area" @key="(m.Id, request.Id)">
+                <strong>@m.Sheet.Name · awaiting save</strong>
+                <div>@request.Source · @request.Ability DC @request.Dc · @request.Damage @request.Type · @(request.Evasion ? "Evasion" : request.HalfOnSave ? "Half on success" : "None on success")</div>
+                @if (!auto)
+                {
+                    <label>Paper player’s final total<input type="number" class="form-control" @bind="totals[(m.Id, request.Id)]" /></label>
+                }
+                <button class="btn btn-primary" disabled="@(Busy || (!auto && totals[(m.Id, request.Id)] == null))"
+                    @onclick="() => Finish(m, request, false)">@(auto ? "Apply automatic failure" : "Resolve save")</button>
+                <button class="btn btn-outline-secondary" disabled="@Busy" @onclick="() => Finish(m, request, true)">Cancel request</button>
+            </section>
+        }
+    }
+}
+@code {
+    [Parameter] public string Source { get; set; } = "";
+    [Parameter] public SavedCharacter[] Members { get; set; } = [];
+    [Parameter] public Func<SavedCharacter, SavedCharacter, Task<bool>> Save { get; set; } = default!;
+    [Parameter] public EnemyRoll? Roll { get; set; }
+    [Parameter] public bool Dashboard { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    private readonly HashSet<Guid> selected = [], evade = [];
+    private readonly Dictionary<(Guid Character, Guid Request), int?> totals = [];
+    private string type = "Fire", success = "Half damage", name = "", status = "";
+    private Ability ability = Ability.Dexterity;
+    private int? dc, damage;
+    private bool sending;
+    private bool CanEvade => ability == Ability.Dexterity && success == "Half damage";
+    private SavedCharacter[] Available => Members.Where(m => selected.Contains(m.Id) && m.PendingSave == null).ToArray();
+
+    protected override void OnParametersSet()
+    {
+        if (Dashboard)
+        {
+            foreach (var id in totals.Keys.Where(id => !Members.Any(m => m.Id == id.Character && m.PendingSave?.Id == id.Request)).ToArray())
+                totals.Remove(id);
+            foreach (var m in Members)
+                if (m.PendingSave is {} r) totals.TryAdd((m.Id, r.Id), null);
+        }
+    }
+
+    private static void Toggle(HashSet<Guid> set, Guid id) { if (!set.Add(id)) set.Remove(id); }
+    private void SelectAll() => selected.UnionWith(Members.Where(m => m.PendingSave == null).Select(m => m.Id));
+    private void UseRoll()
+    {
+        damage = Roll!.Total;
+        name = Roll.Move;
+        type = PlayRules.DamageTypes.FirstOrDefault(t => Roll.Parts.Any(p => p.Label.StartsWith(t, StringComparison.OrdinalIgnoreCase))) ?? type;
+    }
+
+    private async Task Send()
+    {
+        if (sending || Busy || dc is null or < 1 || damage is null or < 1 or > 99999) return;
+        sending = true;
+        var targets = Available;
+        var source = string.IsNullOrWhiteSpace(name) ? Source : name.StartsWith(Source) ? name : $"{Source} · {name}";
+        var sent = 0;
+        try
+        {
+            foreach (var m in targets)
+            {
+                var r = new AreaSave(Guid.NewGuid(), source, ability, dc.Value, type, damage.Value, success == "Half damage", CanEvade && evade.Contains(m.Id));
+                if (await Save(m, m with { PendingSave = r, SavedAt = DateTimeOffset.UtcNow }))
+                {
+                    selected.Remove(m.Id);
+                    sent++;
+                }
+            }
+            status = $"Sent {sent} of {targets.Length}. Check pending saves on the dashboard.";
+        }
+        finally { sending = false; }
+    }
+
+    private async Task Finish(SavedCharacter m, AreaSave request, bool cancel)
+    {
+        if (Busy || m.PendingSave != request) return;
+        await Save(m, cancel ? m with { PendingSave = null, SavedAt = DateTimeOffset.UtcNow } : request.Resolve(m, totals[(m.Id, request.Id)]));
+    }
+}

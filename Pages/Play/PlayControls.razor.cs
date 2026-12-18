@@ -45,9 +45,7 @@ public partial class PlayControls
 
     private Conditions ConditionsNow => new(State);
     private int MaxHp => PlayRules.MaxHp(Stats, State);
-    private string[] Resistances => PlayRules.Resistances(Sheet, State).Concat(EquipmentItems.ActiveEffects(Character)
-        .Where(effect => effect.Kind == ItemEffectKind.Resistance).Select(effect => effect.Target))
-        .Concat(HitPointEffects.AuraProtects(State) ? ["Necrotic"] : []).Distinct().Order().ToArray();
+    private string[] Resistances => new HitRules(Character, State).Resistances;
     private string[] ItemDefenses(ItemEffectKind kind) =>
         (TransformationRules.CanUseEquipment(State)
             ? EquipmentItems.ActiveEffects(Character).Where(effect => effect.Kind == kind).Select(effect => effect.Target)
@@ -73,16 +71,7 @@ public partial class PlayControls
                 state = state with { Effects = state.Effects.Where(e => !e.Concentration).ToArray() };
                 message += " Concentration ended.";
             }
-            if (state.Creatures is { Length: > 0 } creatures)
-            {
-                var keys = CompanionTurns.For(state).Select(c => c.Key).ToHashSet();
-                state = state with { Creatures = creatures.Where(c => keys.Contains(c.TurnKey)).ToArray() };
-            }
-            if (state.CompletedCompanions is { Length: > 0 } completed)
-                state = state with { CompletedCompanions = completed.Intersect(CompanionTurns.For(state).Select(c => c.Key)).ToArray() };
-            if (state.Checks.Length > 0)
-                state = state with { Checks = state.Checks.Where(check => state.Effects.Any(e =>
-                    e.Concentration && e.ConcentrationId is Guid id && check.Spells.Contains(id))).ToArray() };
+            state = HitRules.CleanUp(state);
             var next = (updated ?? Character) with { Sheet = sheet ?? Sheet, Play = state, SavedAt = DateTimeOffset.UtcNow };
             var effective = EquipmentItems.EffectiveSheet(next);
             if (refillHp)

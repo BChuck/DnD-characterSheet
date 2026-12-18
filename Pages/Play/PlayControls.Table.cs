@@ -15,9 +15,16 @@ public partial class PlayControls
 
     private bool ChooseTargets(string timing, Move move, bool close)
     {
-        if (move.Effect is not { } effect || !Allies.Any()) return false;
-        var limit = PartyTargetLimit(effect, CastRank(move));
-        if (limit == 0 || (effect.Name == SubclassFeatureRules.VigilantBlessing && effect.AffectsSelf)) return false;
+        healingSpell = HealingFor(move);
+        healingTotal = move.Kind == "lay-ally" ? move.Cost : null;
+        healingRoll = null;
+        var limit = healingSpell?.Targets ?? 0;
+        if (healingSpell == null)
+        {
+            if (move.Effect is not { } effect || !Allies.Any()) return false;
+            limit = PartyTargetLimit(effect, CastRank(move));
+            if (limit == 0 || (effect.Name == SubclassFeatureRules.VigilantBlessing && effect.AffectsSelf)) return false;
+        }
         selectedTargets.Clear();
         targeting = (timing, move, close, limit, State.SharedTurn, State.InCombat);
         openingTargets = true;
@@ -48,7 +55,7 @@ public partial class PlayControls
 
     private async Task CastAtTargets(bool manual)
     {
-        if (Busy || targeting is not { } pick || pick.Move.Effect is not { } effect) return;
+        if (Busy || targeting is not { } pick) return;
         if (pick.Turn != State.SharedTurn || pick.Combat != State.InCombat ||
             selectedTargets.Any(id => id != Character.Id && !Allies.Any(a => a.Id == id)))
         {
@@ -57,6 +64,23 @@ public partial class PlayControls
             return;
         }
         if (!manual && (selectedTargets.Count == 0 || selectedTargets.Count > pick.Limit)) return;
+        if (healingSpell != null)
+        {
+            if (pick.Move.Kind == "lay-ally")
+            {
+                if (healingTotal is not > 0 || healingTotal > LayOnHandsLimit - Uses(LayOnHandsKey)) return;
+                pick.Move = pick.Move with { Cost = healingTotal.Value };
+            }
+            if (!manual && healingTotal is not > 0) return;
+            var deliveries = manual ? null : selectedTargets.Select(id =>
+                new PartyHealing(Guid.NewGuid(), id, healingSpell.Name, healingTotal!.Value,
+                    healingRoll != null && SupplementalDomain.Name == SupplementalClericDomains.Grave
+                        ? healingSpell.Maximum : null)).ToArray();
+            targeting = null;
+            await UseMenu(pick.Timing, pick.Move with { Healing = deliveries }, pick.Close, confirmed: true);
+            return;
+        }
+        if (pick.Move.Effect is not { } effect) return;
         targeting = null;
         if (!manual)
             effect = effect with
@@ -97,13 +121,15 @@ public partial class PlayControls
                 Concentration = false, ConcentrationId = null, ConcentrationMethod = null
             };
 
-    private Task Respond(Invitation invite, bool accept)
+    private async Task Respond(Invitation invite, bool accept)
     {
-        if (accept && AlreadyActive(invite)) return Task.CompletedTask;
+        if (accept && AlreadyActive(invite)) return;
+        var recipient = Character.Id;
         var next = State with { HandledOffers = [invite.Id, .. State.HandledOffers.Take(127)] };
         if (accept)
             next = TrackCombatEffect(next, RecipientEffect(invite));
-        return Commit(next, $"{(accept ? "Accepted" : "Declined")} {invite.Effect.Name} from {invite.From}.");
+        if (await Commit(next, $"{(accept ? "Accepted" : "Declined")} {invite.Effect.Name} from {invite.From}.") && accept)
+            ShowPartyNotices(recipient, [new(invite.From, invite.Effect.Name, DescribeEffect(invite.Effect))]);
     }
 
     private bool BlessingSpent(ActiveEffect effect) =>
@@ -111,9 +137,38 @@ public partial class PlayControls
         Allies.Any(a => a.Play is { } play && offers.TryGetValue(a.Id, out var id) &&
             play.HandledOffers.Contains(id) && !play.Effects.Any(e => e.ReceivedOffer == id));
 
+    private sealed record PartyNotice(string Sender, string Benefit, string? Explanation = null);
+    private readonly Queue<PartyNotice> partyNotices = new();
+    private Guid noticeRecipient;
+    private DateTimeOffset? lastDmUpdate;
+
+    private void ShowPartyNotices(Guid recipient, List<PartyNotice> received)
+    {
+        if (Character.Id != recipient || received.Count == 0) return;
+        foreach (var notice in received) partyNotices.Enqueue(notice);
+        StateHasChanged();
+    }
+
     private SavedCharacter[]? reviewedParty;
     private async Task SyncPartyEffects()
     {
+        var recipient = Character.Id;
+        if (noticeRecipient != recipient)
+        {
+            partyNotices.Clear();
+            noticeRecipient = recipient;
+            reviewedParty = null;
+            lastDmUpdate = Character.RecentActivity?.FirstOrDefault(e => e.FromDm)?.At;
+        }
+        else if (Character.RecentActivity is {} log && log.FirstOrDefault(e => e.FromDm) is {} latest &&
+                 (lastDmUpdate == null || latest.At > lastDmUpdate))
+        {
+            var updates = log.Where(e => e.FromDm && (lastDmUpdate == null || e.At > lastDmUpdate))
+                .Select(e => new PartyNotice("DM", e.Message)).ToList();
+            updates.Reverse();
+            lastDmUpdate = latest.At;
+            ShowPartyNotices(recipient, updates);
+        }
         if (Busy || ReferenceEquals(reviewedParty, Members) ||
             !Members.Any(m => m.Id == Character.Id && CharacterStore.SameParty(m.Sheet.Party, Sheet.Party))) return;
         reviewedParty = Members;
@@ -121,6 +176,7 @@ public partial class PlayControls
         var live = invitations.Select(i => i.Id).ToHashSet();
         var lost = State.Effects.Where(e => BlessingSpent(e) || (e.ReceivedOffer is Guid id && !live.Contains(id))).ToArray();
         var next = lost.Length == 0 ? State : RemoveEffects(lost);
+        var received = new List<PartyNotice>();
         var changes = lost.Select(e => $"{e.Name} ended").ToList();
         // Record delivery with the effect so consumed benefits cannot reappear on polling.
         foreach (var invite in invitations.Where(i => i.Effect.DirectTargets))
@@ -128,9 +184,23 @@ public partial class PlayControls
             if (next.HandledOffers.Contains(invite.Id) || next.Effects.Any(e => e.ReceivedOffer == invite.Id)) continue;
             next = TrackCombatEffect(next, RecipientEffect(invite));
             next = next with { HandledOffers = [invite.Id, .. next.HandledOffers.Where(live.Contains)] };
+            received.Add(new(invite.From, invite.Effect.Name, DescribeEffect(invite.Effect)));
             changes.Add($"{invite.Effect.Name} from {invite.From}");
         }
-        if (changes.Count > 0) await Commit(next, string.Join(" · ", changes));
+        foreach (var ally in Allies)
+            foreach (var heal in ally.Play?.PendingHealing ?? [])
+                if (heal.Target == Character.Id && !next.HealingReceipts.Contains(heal.Id))
+                {
+                    next = ReceiveHealing(next, heal, MaxHp, out var detail);
+                    received.Add(new(ally.Sheet.Name, detail));
+                    changes.Add($"{detail} from {ally.Sheet.Name}");
+                }
+        // Show only newly committed deliveries. Existing receipts suppress repeats on refresh.
+        if (changes.Count == 0) return;
+        if (await Commit(next, string.Join(" · ", changes)))
+            ShowPartyNotices(recipient, received);
+        else
+            reviewedParty = null;
     }
 
     private PlayState RemoveEffects(ActiveEffect[] removed)
@@ -142,16 +212,8 @@ public partial class PlayControls
     }
 
     private int? physicalSave;
-    private PlayState QueueSave(PlayState next, int damage)
-    {
-        if (damage <= 0 || !next.Effects.Any(e => e.Concentration)) return next;
-        var effects = next.Effects.Select(e => e.Concentration && e.ConcentrationId == null
-            ? e with { ConcentrationId = Guid.NewGuid() } : e).ToArray();
-        var check = new ConcentrationCheck(ConcentrationRules.SaveDc(Stats, State, damage),
-            effects.Where(e => e.Concentration).Select(e => e.ConcentrationId!.Value).ToArray(),
-            ConcentrationBonus, ConcentrationMode, ConditionsNow.Has("Bless"), ConditionsNow.Has("Bane"));
-        return next with { Effects = effects, Checks = [.. next.Checks, check] };
-    }
+    private PlayState QueueSave(PlayState next, int damage) =>
+        new HitRules(Character, State).QueueSave(next, damage, Stats, ConcentrationBonus, ConcentrationMode);
 
     private int ConcentrationBonus => ConstitutionSave + SubclassFeatureRules.BladesongBonus(Stats, State);
     private string ConcentrationMode => Conditions.Roll(Sheet.Feats.Contains("War Caster"),

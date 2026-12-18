@@ -388,8 +388,8 @@
         if (Order.Current == Character.Id && Order.TurnKey == endingTurn)
         {
             // A concurrent loot edit can invalidate the snapshot. Retry only the exact same turn.
-            if (!await Write(Order.Advance()) && !busy && Order.TurnKey == endingTurn)
-                await Write(Order.Advance());
+            if (!await Write(Order.Advance(completed: true)) && !busy && Order.TurnKey == endingTurn)
+                await Write(Order.Advance(completed: true));
             StateHasChanged();
         }
     }

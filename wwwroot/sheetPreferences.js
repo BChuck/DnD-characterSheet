@@ -22,9 +22,24 @@ customElements.define("sheet-memory", class extends HTMLElement {
     disconnectedCallback() { this.section?.removeEventListener("toggle", this.remember); }
 });
 
+// A sticky selector's bounding box stays at the top even when the first row
+// is thousands of pixels away. Use the in-flow tabs or the content below them.
+function scrollToCharacterView() {
+    const tabs = document.querySelector(".character-views");
+    if (!tabs) return;
+    let target = tabs;
+    if (!tabs.offsetHeight) {
+        target = tabs.nextElementSibling;
+        while (target && !target.offsetHeight) target = target.nextElementSibling;
+    }
+    if (!target) return;
+    const mobile = document.querySelector(".mobile-views");
+    window.scrollBy({top: target.getBoundingClientRect().top - mobile.offsetHeight - 6, behavior:"instant"});
+}
+
 document.addEventListener("change", event => {
-    if (event.target.matches(".mobile-views select"))
-        event.target.closest(".saved-character").querySelector(".mobile-views").scrollIntoView({block:"start"});
+    if (event.isTrusted && event.target.matches(".mobile-views select"))
+        requestAnimationFrame(scrollToCharacterView);
 });
 
 // Close through the component's own button so its trigger also resets aria-expanded.

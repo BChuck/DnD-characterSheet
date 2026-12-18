@@ -1,0 +1,9 @@
+.enemy { padding: 1rem; margin-bottom: 1rem; border: 1px solid #d9c4ad; border-radius: .6rem; background: #fffaf2; }
+.current { border-left: 5px solid #94352b; }
+h3 { color: #763426; font: 1.35rem Georgia, serif; }
+progress { display: block; width: 100%; accent-color: #973c30; }
+.controls { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: .6rem 0; }
+.controls input { width: 7rem; }
+.controls select { width: min(100%,14rem); }
+summary { padding: .65rem 0; color: #763426; border-top: 1px solid #ebdac5; }
+button, input, select { min-height: 44px; }

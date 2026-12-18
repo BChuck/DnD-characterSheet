@@ -17,15 +17,19 @@ else if (loadFailed)
 }
 else if (character is { } saved)
 {
+    @if (saved.PendingSave is {} request)
+    {
+        <AreaPrompt @key="request.Id" Target="saved" Request="request" Busy="@(saving || notesDirty)" Save="SavePlay" />
+    }
     <ReferenceBinding Advanced="saved.Sheet.Advanced" Books="ReferenceScope.ForSheet(saved.Sheet)" Label="@saved.Sheet.Name" />
-    <div class="saved-character">
+    <div class="saved-character" data-character-name="@saved.Sheet.Name">
         <a class="btn btn-outline-secondary mb-3" target="_blank" rel="noopener"
            href="@($"characters/{saved.Id}/print")">Export to PDF</a>
         <SaveHistory @key="saved.Id" Character="saved" Disabled="@(saving || notesDirty)" Restored="ReloadRestored" />
         <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
             <label>
                 Campaign party
-                <select class="form-select" @bind="partyName" @bind:after="ChangeParty" disabled="@saving">
+                <select data-quick="Campaign party" class="form-select" @bind="partyName" @bind:after="ChangeParty" disabled="@saving">
                     @foreach (var party in parties)
                     {
                         <option value="@party">@(party.Length == 0 ? CharacterStore.DefaultPartyLabel : party)</option>
@@ -38,6 +42,7 @@ else if (character is { } saved)
         {
             <p class="small text-body-secondary mb-3"><strong>Other party members</strong> · @string.Join(", ", memberNames)</p>
         }
+        <a class="btn btn-outline-secondary btn-sm mb-2" target="_blank" rel="noopener" href="@($"journal?party={Uri.EscapeDataString(saved.Sheet.Party ?? "")}")">Campaign Journal ↗</a>
         <PartyDashboard InitialMembers="partyCharacters" @key="(saved.Id, saved.Sheet.Party)" Character="saved" OnChange="SavePlay" />
         @if (showNewParty)
         {
@@ -82,30 +87,30 @@ else if (character is { } saved)
                     aria-current="@(activeView == View.Notes ? "page" : null)"
                     @onclick="() => activeView = View.Notes">Play Notes@(notesDirty ? " •" : "")</button>
         </nav>
-        <div hidden="@(activeView != View.Notes)">
+        <div data-quick-view="Notes" hidden="@(activeView != View.Notes)">
             <PlayNotes @key="saved.Id" Character="saved" OnSave="SavePlay" DirtyChanged="value => notesDirty = value" />
         </div>
-        <div hidden="@(activeView != View.Sheet)">
+        <div data-quick-view="Sheet" hidden="@(activeView != View.Sheet)">
             <CascadingValue Name="ShowCombatSheet" Value="@(EventCallback.Factory.Create(this, () => { activeView = View.Sheet; }))">
             <CascadingValue Value="partyCharacters">
                 <CharacterReview SpellbookOpen="@(activeView == View.Spells)" StatusChanged="value => castingStatuses = value" @key="saved.Id" Data="saved.Sheet" Saved="saved" OnSheetChange="SavePlay" MoveToGroup="MoveToGroupAsync" DepositCoins="DepositCoins" OnPrepareAfterRest="OpenRestPreparation" />
             </CascadingValue>
             </CascadingValue>
         </div>
-        <div hidden="@(activeView != View.Spells)">
+        <div data-quick-view="Spells" hidden="@(activeView != View.Spells)">
             <SavedSpellList Statuses="castingStatuses" @key="saved.Id" Character="saved" OnChange="SavePlay" PreparationRequest="preparationRequest" />
         </div>
         @if (activeView == View.Strongholds)
         {
-            <StrongholdManagement @key="saved.Id" Character="saved" OnChange="SavePlay" />
+            <StrongholdManagement @key="(View.Strongholds, saved.Id, saved.Sheet.Party)" Character="saved" OnChange="SavePlay" />
         }
         @if (activeView == View.Store)
         {
-            <DnDStore @key="(saved.Id, saved.Sheet.Party)" Character="saved" OnPurchase="PurchaseAsync" />
+            <DnDStore @key="(View.Store, saved.Id, saved.Sheet.Party)" Character="saved" OnPurchase="PurchaseAsync" />
         }
         @if (activeView == View.GroupItems)
         {
-            <GroupInventory @key="(saved.Id, saved.Sheet.Party)" Party="@saved.Sheet.Party" Advanced="saved.Sheet.Advanced" MoveToPersonal="MoveToPersonalAsync" WithdrawCoins="WithdrawCoins" CharacterName="@saved.Sheet.Name" />
+            <GroupInventory @key="(View.GroupItems, saved.Id, saved.Sheet.Party)" Party="@saved.Sheet.Party" Advanced="saved.Sheet.Advanced" MoveToPersonal="MoveToPersonalAsync" WithdrawCoins="WithdrawCoins" CharacterName="@saved.Sheet.Name" />
         }
     </div>
 }

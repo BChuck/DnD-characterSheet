@@ -1,0 +1,133 @@
+@page "/dm"
+@implements IAsyncDisposable
+@inject CharacterStore Store
+@inject IJSRuntime JS
+
+<PageTitle>DM Dashboard</PageTitle>
+<div class="dm">
+    <header>
+        <h1>DM Dashboard</h1>
+        <select class="form-select" aria-label="Campaign party" value="@party" disabled="@writing" @onchange="Switch">
+            @foreach (var name in names)
+            {
+                <option value="@name">@(name.Length == 0 ? CharacterStore.DefaultPartyLabel : name)</option>
+            }
+        </select>
+        <a href="@($"journal?party={Uri.EscapeDataString(party)}")" target="_blank" rel="noopener">Campaign Journal ↗</a>
+        <a href="parties">Parties &amp; loot</a>
+    </header>
+    @if (warning.Length > 0) { <p role="alert" class="alert alert-warning">@warning</p> }
+    @if (stale) { <p role="alert">Updates paused. Showing the last available data while reconnecting.</p> }
+    @if (!ready) { <p role="status">Loading party…</p> }
+    else
+    {
+        <EncounterLoot Snapshot="@snapshot" @key="party" Group="group" Party="@party" Busy="@(writing || stale)"
+                       Advanced="@members.Any(m => m.Sheet.Advanced)" Save="SaveGroup" />
+        var turn = order.Entries.FirstOrDefault(x => x.Id == order.Current);
+        <div class="layout">
+            <section>
+                <h2 data-quick="Party status">Party <small>· @members.Length</small></h2>
+                @if (members.Length == 0) { <p>No characters in this party. Choose another party above.</p> }
+                <div class="cards">
+                @foreach (var c in members)
+                {
+                    var active = c.Id == order.Current;
+                    <article @key="c.Id" class="@(active ? "active-turn" : null)">
+                        <small>@(online == null ? "Connection unknown" : online.Contains(c.Id) ? "● Connected" : "○ Offline")
+                            @if (active) { <b> · Current turn</b> }
+                            else if (order.Gathering) { <b> · @(order.HasRoll(c.Id) ? "Ready" : order.IsSkipped(c.Id) ? "Skipped" : "Waiting")</b> }
+                        </small>
+                        <h3>@c.Sheet.Name</h3>
+                        <div>Level @c.Sheet.CharacterLevel · @c.Sheet.ClassName</div>
+                        @if (c.SharePartyStatus)
+                        {
+                            var stats = EquipmentItems.EffectiveSheet(c);
+                            var play = c.Play ?? PlayState.Start(stats);
+                            var hp = TransformationRules.CurrentHp(play);
+                            var max = TransformationRules.MaximumHp(play, PlayRules.MaxHp(stats, play));
+                            var armor = CharacterStats.OwnedArmor(c.Sheet).FirstOrDefault(a => a.Name == c.WornArmor);
+                            var ac = CharacterStats.DisplayedArmorClass(stats, armor, c.WornArmor, GearRules.Shield(c), c);
+                            var perception = 10 + CharacterStats.SkillBonus(stats, Ability.Wisdom, "Perception")
+                                + ItemEffectRules.SkillCheck(EquipmentItems.ActiveEffects(c).ToArray(), "Perception")
+                                + (c.Sheet.Feats.Contains("Observant") ? 5 : 0);
+                            <div class="mt-3"><strong>@hp / @max HP</strong>
+                                @if (TransformationRules.TemporaryHp(play) is > 0 and var temp) { <span> +@temp temp</span> }
+                            </div>
+                            <progress aria-label="@($"{c.Sheet.Name} HP")" class="@(hp * 2 <= max ? "low" : null)" value="@hp" max="@Math.Max(1,max)"></progress>
+                            <div>AC <b>@ac</b> · Passive Perception <b>@perception</b></div>
+                            @foreach (var effect in play.Effects.Where(e => e.AffectsSelf || e.Concentration))
+                            {
+                                <div class="effect">@(effect.Concentration ? "Concentrating · " : "")@effect.Name @(effect.Rounds > 0 ? $"· {effect.Rounds} rounds" : "")</div>
+                            }
+                        }
+                        else { <p class="my-3 text-muted">Status sharing off</p> }
+                        <DmTarget Target="c" Busy="@(stale || writing)" Save="SaveTarget" />
+                    </article>
+                }
+                </div>
+                <p class="mt-3 small">Players can share stats by checking “Show my HP and conditions” under Party dashboard on their sheets.</p>
+                <AreaAttack Source="DM" Members="members" Busy="@(writing || stale)" Save="SaveTarget" Dashboard="true" />
+                @if (order.Entries.Any(e => e.IsNpc))
+                {
+                    <h2>Enemies &amp; NPCs</h2>
+                    @foreach (var enemy in order.Entries.Where(e => e.IsNpc).OrderByDescending(e => e.Id == order.Current))
+                    {
+                        <EnemyCard @key="enemy.Id" Entry="enemy" Current="@(enemy.Id == order.Current)"
+                            Members="members" SaveTarget="SaveTarget" Turn="@order.TurnKey" Busy="@(writing || stale)" Changed="UpdateEnemy" />
+                    }
+                }
+            </section>
+            <aside>
+                <h2 data-quick="Initiative" data-fast-target="initiative">Initiative</h2>
+                @if (order.Gathering || order.Round > 0)
+                {
+                    <div aria-live="polite" class="banner">
+                        @if (order.Gathering) { <strong>Gathering rolls</strong> }
+                        else
+                        {
+                            <strong>Round @order.Round · @turn?.Name</strong>
+                            <div>Next · @order.Next?.Name</div>
+                        }
+                    </div>
+                    @if (order.TableTurn is {} table)
+                    {
+                        <button class="btn btn-primary w-100 mb-2" disabled="@(writing || stale)" @onclick="() => Save(order.Advance(completed: true))">End @table.Name’s turn</button>
+                    }
+                    @foreach (var entry in order.Entries)
+                    {
+                        <div class="row-entry @(entry.Id == order.Current ? "active-turn" : "")">
+                            <b>@entry.Score</b><span>@entry.Name @(entry.IsPaper ? "· Paper" : entry.IsNpc ? "· NPC" : "")</span>
+                            @if (entry.IsNpc)
+                            {
+                                <button class="btn btn-sm btn-outline-danger" disabled="@(writing || stale)" @onclick="() => Remove(entry)">Remove</button>
+                            }
+                        </div>
+                    }
+                    <h3 data-quick="Add NPC or enemy" class="mt-4">Add NPC or enemy</h3>
+                    <label>Creature
+                        <select class="form-select" @bind="preset" @bind:after="ChooseBlock">
+                            <option value="">Custom NPC</option>
+                            @foreach (var block in CreatureFormCatalog.All)
+                            {
+                                <option value="@block.Name">@block.Name · CR @block.Challenge</option>
+                            }
+                        </select>
+                    </label>
+                    @if (Block is {} selected)
+                    {
+                        <CreaturePresetDetails Transformation="Enemy" Preset="selected" />
+                    }
+                    <label>Name<input class="form-control" maxlength="60" @bind="npc" @bind:event="oninput" /></label>
+                    <label>Maximum HP<input class="form-control" type="number" min="1" placeholder="Optional" @bind="customHp" @bind:event="oninput" /></label>
+                    <label>Initiative<input class="form-control" type="number" @bind="score" @bind:event="oninput" /></label>
+                    <button class="btn btn-outline-primary mt-2" disabled="@(writing || stale || string.IsNullOrWhiteSpace(npc) || score == null || customHp is <= 0)" @onclick="Add">Add to order</button>
+                }
+                else
+                {
+                    <p>Open initiative to prompt connected players to roll. Players can enter paper rolls and begin combat from their sheets.</p>
+                    <button class="btn btn-primary" disabled="@(members.Length == 0 || stale || writing)" @onclick="() => Save(new InitiativeOrder([]) { LobbyId = Guid.NewGuid() })">Open initiative</button>
+                }
+            </aside>
+        </div>
+    }
+</div>

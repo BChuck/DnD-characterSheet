@@ -207,3 +207,23 @@ small.availability.blocked { background:#f7e6d4; color:#763412; }
 .companion-turns { overflow-wrap:anywhere; }
 .companion-turns button { min-height:44px; }
 .companion-turns summary { color:var(--ui-accent,#80372b); padding:.4rem 0; }
+
+.party-benefit {
+    position: fixed;
+    z-index: 1080;
+    right: max(.75rem, env(safe-area-inset-right));
+    bottom: calc(4.75rem + env(safe-area-inset-bottom));
+    width: min(23rem, calc(100vw - 1.5rem));
+    max-height: 48dvh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    padding: 1rem;
+    color: #302620;
+    background: #fffaf1;
+    border: 1px solid #d8c4a2;
+    border-top: 4px solid #80352b;
+    border-radius: .65rem;
+    box-shadow: 0 .4rem 1.8rem #36201233;
+}
+.party-benefit strong { color: #80352b; }
+.party-benefit button { min-height: 44px; }

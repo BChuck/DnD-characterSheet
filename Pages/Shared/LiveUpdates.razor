@@ -5,20 +5,38 @@
     [Parameter] public EventCallback OnRefresh { get; set; }
     [Parameter] public bool Paused { get; set; }
     private readonly string id = Guid.NewGuid().ToString("N");
+    private bool disposed;
     private IJSObjectReference? module;
     private DotNetObjectReference<LiveUpdates>? reference;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
-        module = await JS.InvokeAsync<IJSObjectReference>("import", "./characterStorage.js");
-        reference = DotNetObjectReference.Create(this);
+        while (!disposed)
+        {
+            try { await Subscribe(); return; }
+            catch (JSException) when (!disposed) { await Task.Delay(6000); }
+            catch (JSException) { return; }
+        }
+    }
+
+    private async Task Subscribe()
+    {
+        var imported = module ?? await JS.InvokeAsync<IJSObjectReference>("import", "./characterStorage.js");
+        if (disposed)
+        {
+            await imported.DisposeAsync();
+            return;
+        }
+        module = imported;
+        reference ??= DotNetObjectReference.Create(this);
         await module.InvokeVoidAsync("watch", id, reference);
     }
 
     [JSInvokable]
     public async Task<bool> RefreshRepository()
     {
+        if (disposed) return true;
         if (Paused) return false;
         try { await OnRefresh.InvokeAsync(); return true; }
         catch (JSException) { return false; }
@@ -26,11 +44,16 @@
 
     public async ValueTask DisposeAsync()
     {
-        if (module is not null)
+        disposed = true;
+        try
         {
-            await module.InvokeVoidAsync("unwatch", id);
-            await module.DisposeAsync();
+            if (module is not null)
+            {
+                await module.InvokeVoidAsync("unwatch", id);
+                await module.DisposeAsync();
+            }
         }
-        reference?.Dispose();
+        catch (JSException) { /* Closing tab. */ }
+        finally { reference?.Dispose(); }
     }
 }

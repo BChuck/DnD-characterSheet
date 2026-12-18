@@ -6,8 +6,13 @@ public sealed record ReviewMagic(string? Ability, int? SaveDc, int? AttackBonus,
     ReviewSpell[] Cantrips, ReviewSpell[] Spellbook, ReviewSpell[] Prepared, ReviewSpell[] Known,
     string[] AlwaysPrepared, string[] GrantedSpells, string[] Traditions, string[] Maneuvers, int Exertion);
 
+public sealed record ItemAppraisal(decimal UnitValue, bool FromDm);
+
 public sealed record ReviewEquipment(string[] Items, decimal Gold, string? Issue, CoinPurse? Coins = null, Dictionary<string, ItemDefinition>? Definitions = null, Guid? TransferRevision = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, ItemAppraisal>? Appraisals { get; init; }
+
     internal CoinPurse Wallet => Coins ?? CoinPurse.FromGold(Gold);
 
     internal ReviewEquipment WithWallet(CoinPurse wallet) =>

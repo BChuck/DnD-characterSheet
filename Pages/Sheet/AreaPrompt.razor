@@ -1,0 +1,44 @@
+@{
+    var (bonus, note) = Request.RollFor(Target);
+    var automatic = new Conditions(Target.Play).AutoFail(Request.Ability);
+}
+<aside class="save-request" aria-label="Saving throw requested" role="region">
+    <strong role="alert">@Request.Source · @Request.Ability save DC @Request.Dc</strong>
+    @if (!collapsed)
+    {
+        <div>@Request.Damage @Request.Type damage · @(Request.Evasion ? "Evasion · none on success, half on failure" : Request.HalfOnSave ? "Half on success" : "None on success")</div>
+        @if (!automatic)
+        {
+            <RollButton Label="@($"{Request.Ability} save DC {Request.Dc}")" Text="@($"Roll save {CharacterStats.Signed(bonus)}{note}")"
+                        Roll="SheetRoll.Check(bonus, note, effects: Target.Play)" SavingThrow="true" Disabled="Busy"
+                        Outcome="r => total = r.Total" />
+            <label>Final total including bonuses
+                <input class="form-control" type="number" inputmode="numeric" @bind="total" @bind:event="oninput" />
+            </label>
+        }
+        else { <div>Automatic failure due to a condition</div> }
+        @if (automatic || total != null)
+        {
+            <button class="btn btn-primary" disabled="@(sending || Busy)" @onclick="Submit">@(automatic || total < Request.Dc ? "Failed" : "Saved") · Apply damage</button>
+        }
+        @if (Busy) { <small>Finish saving your changes first.</small> }
+        @if (error) { <div role="alert">Check your connection and current sheet before retrying.</div> }
+    }
+    <button class="btn btn-sm btn-outline-secondary" @onclick="() => collapsed = !collapsed">@(collapsed ? "Show save" : "Later")</button>
+</aside>
+@code {
+    [Parameter] public SavedCharacter Target { get; set; } = default!;
+    [Parameter] public AreaSave Request { get; set; } = default!;
+    [Parameter] public EventCallback<SavedCharacter> Save { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    private int? total;
+    private bool sending, error, collapsed;
+    private async Task Submit()
+    {
+        if (sending || Busy || Target.PendingSave != Request) return;
+        sending = true;
+        try { await Save.InvokeAsync(Request.Resolve(Target, total)); }
+        catch (JSException) { error = true; }
+        finally { sending = false; }
+    }
+}

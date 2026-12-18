@@ -57,7 +57,7 @@
         <div class="spell-level-grid">
             @foreach (var card in cards)
             {
-                <article class="spell-level-card" aria-label="@($"Level {card.Level} spells")" @key="card.Level">
+                <article data-quick="@($"Level {card.Level} spells")" class="spell-level-card" aria-label="@($"Level {card.Level} spells")" @key="card.Level">
                     <header class="spell-level-header">
                         <h3 class="spell-level-title"><span>Level</span><strong>@card.Level</strong></h3>
                         @foreach (var slot in card.Slots)

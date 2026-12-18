@@ -74,6 +74,17 @@ function hasDraft() { return !!localStorage.getItem(draftKey); }
 function difference(left, right) {
     return [...new Set([...Object.keys(left), ...Object.keys(right)])].filter(k => left[k] !== right[k]);
 }
+// A failed replay can leave the last network snapshot behind the edits on
+// this device. Include the draft even in a second tab with an older cache.
+function offlineSnapshot(snapshot) {
+    const records = { ...snapshot.records };
+    for (const [key, change] of Object.entries(JSON.parse(localStorage.getItem(draftKey) || "{}"))) {
+        if (change.after === null) delete records[key];
+        else records[key] = change.after;
+    }
+    return { records };
+}
+
 function remember(before, after) {
     const prior = JSON.parse(localStorage.getItem(draftKey) || "{}");
     for (const key of difference(before, after)) {
@@ -112,7 +123,10 @@ async function recover(snapshot) {
             else merged[key] = value.after;
         }
         if (!await put(snapshot, merged)) throw new Error("Host changed, retrying.");
-        snapshot = { records: merged };
+        // The recovery PUT consumed the old revision. A write that triggered
+        // recovery must use a fresh ETag, even if another player just saved.
+        snapshot = await repository();
+        if (!snapshot) throw new Error("Could not refresh after recovery.");
     }
     if (localStorage.getItem(draftKey) === raw) localStorage.removeItem(draftKey);
     conflict = false;
@@ -121,8 +135,17 @@ async function recover(snapshot) {
     return snapshot;
 }
 
+// A timed-out poll can take longer than the interval. Never queue another
+// poll behind it or re-enter a sheet while it is still refreshing.
+let polling = false;
 async function checkConnection() {
-    if (document.hidden || pending) return;
+    if (document.hidden || pending || polling) return;
+    polling = true;
+    try { await pollAndRefresh(); }
+    finally { polling = false; }
+}
+
+async function pollAndRefresh() {
     try {
         if (mode !== false) await serialized(async () => {
             const latest = await repository(hasDraft() ? undefined : lastPoll);
@@ -131,6 +154,7 @@ async function checkConnection() {
                 mode = true;
                 lastPoll = latest.revision;
                 cache = await recover(latest);
+                lastPoll = cache.revision;
             } else if (!lastPoll && !hasDraft()) mode = false;
             connected = true;
         });
@@ -213,7 +237,14 @@ function localCommit(before, after) {
 }
 
 async function transact(operation, args, writes) {
-    for (let attempt = 0; attempt < 4; attempt++) {
+    // Stagger simultaneous party writes. Every retry re-checks the original
+    // character/inventory snapshot before updating the repository.
+    const deadline = Date.now() + 12000;
+    for (let attempt = 0; attempt === 0 || Date.now() < deadline; attempt++) {
+        if (attempt) {
+            const delay = Math.min(400, 20 * 2 ** (attempt - 1));
+            await new Promise(resolve => setTimeout(resolve, delay * (0.5 + Math.random())));
+        }
         let snapshot;
         if (mode !== false) {
             try {
@@ -228,8 +259,8 @@ async function transact(operation, args, writes) {
                 }
             } catch (error) {
                 connected = false;
-                if (!cache || mode !== true || !(error instanceof TypeError || error.name === "TimeoutError")) throw error;
-                snapshot = cache;
+                if (!(snapshot || cache) || mode !== true || !(error instanceof TypeError || error.name === "TimeoutError")) throw error;
+                cache = snapshot = offlineSnapshot(snapshot ?? cache);
             }
         }
         if (conflict && writes) throw new Error("Resolve the pending save conflict first.");
@@ -331,9 +362,16 @@ function updateCharacterLocal(key, value, previousSheet, savedAt) {
     return updateSavedCharacter(key, value, previousSheet, savedAt);
 }
 
+// Date.parse truncates .NET timestamps to milliseconds. Compare the remaining
+// four ticks too, allowing the serializer to trim trailing fractional zeros.
+function sameRevision(left, right) {
+    const ticks = value => (/\.(\d+)/.exec(value)?.[1] ?? "").padEnd(7, "0").slice(3, 7);
+    return Date.parse(left) === Date.parse(right) && ticks(left) === ticks(right);
+}
+
 function updateSavedCharacter(key, value, previousSheet, savedAt) {
     const current = readCharacter(key);
-    if (Date.parse(current.SavedAt) !== Date.parse(savedAt)) return null;
+    if (!sameRevision(current.SavedAt, savedAt)) return null;
     let character = JSON.parse(value);
     const original = JSON.parse(previousSheet);
     if (JSON.stringify(original.AbilityBoons ?? []) !== JSON.stringify(current.Sheet.AbilityBoons ?? []) ||
@@ -388,11 +426,24 @@ function updateSavedCharacter(key, value, previousSheet, savedAt) {
         updatedEquipment.Gold = storedEquipment.Gold;
     }
 
+    if ((character.Sheet.Party ?? "") !== (current.Sheet.Party ?? "")) delete character.PendingSave;
     character.Sheet.Name = current.Sheet.Name;
     const updated = JSON.stringify(character);
     writeLocal(key, updated);
     return updated;
 }
+
+// Run inside the same retryable transaction as other party edits. If another
+// device created the room first, return its id without changing any loot.
+function journalRoomLocal(key, emptyGroup, proposed) {
+    const group = JSON.parse(storage.getItem(key) ?? emptyGroup);
+    if (group.JournalId) return group.JournalId;
+    if (mode === true && (!connected || hasDraft())) throw new Error("Reconnect before creating a journal.");
+    group.JournalId = proposed;
+    storage.setItem(key, JSON.stringify(group));
+    return proposed;
+}
+export const journalRoom = (...args) => run(journalRoomLocal, args, true);
 
 function tryReplaceLocal(key, expected, value) {
     if (storage.getItem(key) !== expected) return false;

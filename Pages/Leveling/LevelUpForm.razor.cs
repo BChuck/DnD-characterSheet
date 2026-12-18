@@ -486,9 +486,9 @@ public partial class LevelUpForm
         prepared.Clear();
     }
 
-    private string AsiLabel(Ability ability) => Sheet.BoonBonus(ability) is 0
-        ? ability.ToString()
-        : $"{ability} · {Sheet.NormalScore(ability)} before boons";
+    private bool HasRoomForAsi => Enum.GetValues<Ability>().Sum(a => Math.Max(0, 20 - Sheet.NormalScore(a))) >= 2;
+
+    private void ClearImprovementError() => error = "";
 
     private bool ValidAsi =>
         Enum.TryParse<Ability>(firstAbility, out var first) && Enum.IsDefined(first) &&
@@ -656,7 +656,12 @@ public partial class LevelUpForm
         else if (rolled && (roll < 1 || roll > HitDie)) error = $"Enter a d{HitDie} result from 1 to {HitDie}.";
         else if (GrantsImprovement && (improvement == "" || (improvement == "feat" && !AvailableFeats.Contains(feat)) ||
           (improvement == "asi" && !ValidAsi)))
-            error = "Complete your feat or ability increases (normal score maximum 20).";
+            error = improvement switch
+            {
+                "asi" => "Choose both +1 increases. Each base score can reach 20.",
+                "feat" => "Choose an available feat.",
+                _ => "Choose an Ability Score Improvement or a feat."
+            };
         else if (FeatAbilityOptions.Length > 0 && (!Enum.TryParse<Ability>(featAbility, out var chosenAbility) ||
                  !FeatAbilityOptions.Contains(chosenAbility)))
             error = "Choose an eligible ability for your feat.";

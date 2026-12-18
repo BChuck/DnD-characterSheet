@@ -73,8 +73,20 @@ internal static class PortableLauncher
         {
             while (true)
             {
-                var client = listener.AcceptTcpClient();
-                ThreadPool.QueueUserWorkItem(delegate { Serve(client); });
+                TcpClient client;
+                try { client = listener.AcceptTcpClient(); }
+                catch (SocketException error)
+                {
+                    Console.Error.WriteLine("Accept failed, retrying: " + error.SocketErrorCode);
+                    Thread.Sleep(250);
+                    continue;
+                }
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    // Unhandled ThreadPool exceptions otherwise terminate the entire host.
+                    try { Serve(client); }
+                    catch (Exception error) { Console.Error.WriteLine("Request failed: " + error.GetType().Name); }
+                });
             }
         }
         finally
@@ -154,7 +166,7 @@ internal static class PortableLauncher
                         ServeShutdown(stream, client, request[0], header);
                         return;
                     }
-                    if (path == "/__repository" || path == "/__presence")
+                    if (path == "/__repository" || path == "/__presence" || path.StartsWith("/__journal/"))
                     {
                         var host = Header(header, "Host");
                         var local = (IPEndPoint)client.Client.LocalEndPoint;
@@ -162,6 +174,7 @@ internal static class PortableLauncher
                             IPAddress.IsLoopback(local.Address) && host.Equals("localhost:" + Port, StringComparison.OrdinalIgnoreCase))
                         {
                             if (path == "/__presence") ServePresence(stream, request[0], header);
+                            else if (path.StartsWith("/__journal/")) ServeJournal(stream, request[0], header, path.Substring(11));
                             else ServeRepository(stream, request[0], header);
                         }
                         else
@@ -197,7 +210,7 @@ internal static class PortableLauncher
                     }
                 }
             }
-            catch (IOException) { }
+            catch (IOException error) { Console.Error.WriteLine("I/O failure: " + error.Message); }
             catch (ArgumentException) { }
             catch (SocketException) { }
         }
@@ -267,19 +280,93 @@ internal static class PortableLauncher
         }
     }
 
+    // A journal owns a separate Yjs snapshot. Revision checks let clients
+    // merge concurrent edits without locking the character repository.
+    private static readonly object JournalLock = new object();
+    private static readonly Dictionary<Guid, string> JournalTags = new Dictionary<Guid, string>();
+    private static readonly Dictionary<Guid, Tuple<Guid, DateTime>> JournalReaders = new Dictionary<Guid, Tuple<Guid, DateTime>>();
+
+    private static void ServeJournal(Stream stream, string method, string header, string room)
+    {
+        Guid id, tab;
+        if (!Guid.TryParseExact(room, "N", out id) || !Guid.TryParseExact(Header(header, "X-Journal-Tab"), "N", out tab))
+        {
+            SendText(stream, "400 Bad Request", "Invalid journal.", false);
+            return;
+        }
+        byte[] incoming = null;
+        if (method == "PUT")
+        {
+            int length;
+            if (!int.TryParse(Header(header, "Content-Length"), out length) || length < 2 || length > MaxRepositoryBytes)
+            {
+                SendText(stream, "413 Payload Too Large", "Journal exceeds 16 MB.", false);
+                return;
+            }
+            incoming = new byte[length];
+            for (int offset = 0; offset < length;)
+            {
+                var read = stream.Read(incoming, offset, length - offset);
+                if (read == 0) return;
+                offset += read;
+            }
+        }
+        else if (method != "GET")
+        {
+            SendText(stream, "405 Method Not Allowed", "Use GET or PUT.", false);
+            return;
+        }
+        var folder = Path.Combine(Path.GetDirectoryName(RepositoryPath), "Journals");
+        var file = Path.Combine(folder, id.ToString("N") + ".yjs");
+        byte[] content = null;
+        string tag, status = "200 OK";
+        int count = 0;
+        lock (JournalLock)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var key in new List<Guid>(JournalReaders.Keys))
+                if (JournalReaders[key].Item2 <= now) JournalReaders.Remove(key);
+            JournalReaders[tab] = Tuple.Create(id, now.AddSeconds(12));
+            foreach (var reader in JournalReaders.Values) if (reader.Item1 == id) count++;
+            if (!JournalTags.TryGetValue(id, out tag)) JournalTags[id] = tag = "\"" + Guid.NewGuid().ToString("N") + "\"";
+            if (incoming == null)
+            {
+                if (Header(header, "If-None-Match") == tag) status = "304 Not Modified";
+                else if (File.Exists(file)) content = File.ReadAllBytes(file);
+            }
+            else if (Header(header, "If-Match") != tag) status = "412 Precondition Failed";
+            else
+            {
+                Directory.CreateDirectory(folder);
+                File.WriteAllBytes(file + ".tmp", incoming);
+                if (File.Exists(file)) File.Replace(file + ".tmp", file, file + ".previous");
+                else File.Move(file + ".tmp", file);
+                JournalTags[id] = tag = "\"" + Guid.NewGuid().ToString("N") + "\"";
+            }
+        }
+        WriteHeaders(stream, status, "application/octet-stream", content == null ? 0 : content.Length,
+            "ETag: " + tag + "\r\nX-Journal-Readers: " + count + "\r\n");
+        if (content != null) stream.Write(content, 0, content.Length);
+    }
+
     private static void ServeRepository(Stream stream, string method, string header)
     {
         if (method == "GET")
         {
+            // Capture an atomic snapshot, then release the lock before any network I/O.
+            byte[] data = null;
+            string tag;
             lock (RepositoryLock)
             {
-                if (Header(header, "If-None-Match") == "\"" + repositoryVersion + "\"")
-                {
-                    WriteHeaders(stream, "304 Not Modified", "application/json", 0);
-                    return;
-                }
-                var data = File.Exists(RepositoryPath) ? File.ReadAllBytes(RepositoryPath) : Encoding.UTF8.GetBytes("{}");
-                WriteHeaders(stream, "200 OK", "application/json", data.Length, "ETag: \"" + repositoryVersion + "\"\r\n");
+                tag = "\"" + repositoryVersion + "\"";
+                if (Header(header, "If-None-Match") != tag)
+                    data = File.Exists(RepositoryPath) ? File.ReadAllBytes(RepositoryPath) : Encoding.UTF8.GetBytes("{}");
+            }
+            if (data == null)
+                WriteHeaders(stream, "304 Not Modified", "application/json", 0);
+            else
+            {
+                WriteHeaders(stream, "200 OK", "application/json", data.Length, "ETag: " + tag + "\r\n");
                 stream.Write(data, 0, data.Length);
             }
             return;
@@ -308,27 +395,42 @@ internal static class PortableLauncher
             return;
         }
 
+        var saved = false;
         lock (RepositoryLock)
         {
-            if (Header(header, "If-Match") != "\"" + repositoryVersion + "\"")
+            if (Header(header, "If-Match") == "\"" + repositoryVersion + "\"")
             {
-                SendText(stream, "412 Precondition Failed", "The repository changed.", false);
-                return;
+                Directory.CreateDirectory(Path.GetDirectoryName(RepositoryPath));
+                var temporary = RepositoryPath + ".tmp";
+                File.WriteAllBytes(temporary, bytes);
+                if (File.Exists(RepositoryPath))
+                {
+                    // Retain complete recovery points outside the live repository.
+                    var backup = RepositoryPath + ".previous";
+                    // Windows can briefly hold either file open. Retry only while
+                    // both sides of the atomic replacement still exist.
+                    for (int retry = 0; ; retry++)
+                    {
+                        try
+                        {
+                            File.Replace(temporary, RepositoryPath, backup);
+                            break;
+                        }
+                        catch (IOException)
+                        {
+                            if (retry >= 4 || !File.Exists(temporary) || !File.Exists(RepositoryPath)) throw;
+                            Thread.Sleep(25 << retry);
+                        }
+                    }
+                }
+                else
+                    File.Move(temporary, RepositoryPath);
+                repositoryVersion = Guid.NewGuid().ToString("N");
+                saved = true;
             }
-            Directory.CreateDirectory(Path.GetDirectoryName(RepositoryPath));
-            var temporary = RepositoryPath + ".tmp";
-            File.WriteAllBytes(temporary, bytes);
-            if (File.Exists(RepositoryPath))
-            {
-                // Retain complete recovery points outside the live repository.
-                var backup = RepositoryPath + ".previous";
-                File.Replace(temporary, RepositoryPath, backup);
-            }
-            else
-                File.Move(temporary, RepositoryPath);
-            repositoryVersion = Guid.NewGuid().ToString("N");
-            SendText(stream, "200 OK", "Saved.", false);
         }
+        if (saved) SendText(stream, "200 OK", "Saved.", false);
+        else SendText(stream, "412 Precondition Failed", "The repository changed.", false);
     }
 
     private static bool IsRepositoryObject(byte[] bytes)

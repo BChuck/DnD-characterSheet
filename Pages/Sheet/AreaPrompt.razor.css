@@ -1,0 +1,9 @@
+.save-request {
+    position: fixed; top: max(1rem, env(safe-area-inset-top)); right: 1rem; z-index: 1040;
+    width: min(22rem, calc(100vw - 2rem)); max-height: 85dvh; overflow: auto;
+    display: grid; gap: .65rem; padding: 1rem; border: 1px solid #c7ae91;
+    border-top: 4px solid #80352b; border-radius: .65rem; background: #fffaf0;
+    box-shadow: 0 .5rem 2rem #30180733;
+}
+strong { color: #80352b; }
+button, .save-request ::deep .roll-trigger { min-height: 44px; }

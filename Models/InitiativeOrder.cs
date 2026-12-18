@@ -3,6 +3,9 @@ namespace DndCharacterSheet;
 public sealed record Participant(Guid Id, string Name, int Score, bool Guest = false,
     Guid? OwnerId = null, string? CompanionKey = null)
 {
+    // Kept on the encounter entry so identical creatures have independent state.
+    public CompanionCreature? Enemy { get; init; }
+    public string[]? EnemyConditions { get; init; }
     public bool Paper { get; init; }
     // Older orders recorded paper rolls only in their display text.
     internal bool IsNpc => Guest && OwnerId == null;
@@ -33,8 +36,16 @@ public sealed record InitiativeOrder(Participant[] Entries, int Round = 0, Guid?
     internal Participant? Next => Entries.Length == 0 ? null :
         Entries[(Array.FindIndex(Entries, p => p.Id == Current) + 1) % Entries.Length];
 
-    internal InitiativeOrder Advance() => Next is not { } next ? this :
-        this with { Current = next.Id, Round = Round + (next == Entries[0] ? 1 : 0) };
+    // Only an explicit End Turn can trigger end-of-turn party benefits.
+    public Guid? FinishedPlayer { get; init; }
+    public Guid? FinishedTurnId { get; init; }
+    internal InitiativeOrder Advance(bool completed = false) => Next is not { } next ? this :
+        this with
+        {
+            Current = next.Id, Round = Round + (next == Entries[0] ? 1 : 0),
+            FinishedPlayer = completed ? Current : null,
+            FinishedTurnId = completed && Current.HasValue ? Guid.NewGuid() : null
+        };
 
     internal InitiativeOrder Put(Participant entry) => this with
     {

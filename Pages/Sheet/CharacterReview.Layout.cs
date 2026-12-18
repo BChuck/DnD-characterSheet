@@ -27,17 +27,7 @@ public partial class CharacterReview
 
     private (int Bonus, string Note) SaveRoll(Ability ability)
     {
-        var play = SheetRecord?.Play;
-        var soul = ArtificerSorcererRules.Artificer(Data, play)?.Level >= 20 && Saved is { } artificer
-            ? GearState.From(artificer).Attuned.Length : 0;
-        var bonus = CharacterStats.Modifier(EffectiveData, ability) + soul + ItemEffectRules.SavingThrow(ItemEffects, ability)
-            + (Data.Saves.Contains(ability.ToString()) ? CharacterStats.Proficiency(Data) : 0)
-            - (ability == Ability.Dexterity && PlayRules.IsSlowed(play) ? 2 : 0);
-        var note = CurrentConditions.AutoFail(ability) ? " · Automatic failure" : Conditions.Roll(
-            ability == Ability.Strength && CurrentConditions.Has(RaceSpellRules.EnlargeEffect) ||
-            ability == Ability.Dexterity && PlayRules.IsHasted(play),
-            (UntrainedArmorPenalty && ability is Ability.Strength or Ability.Dexterity) || CurrentConditions.Save(ability));
-        return (bonus, note);
+        return AreaSave.Modifier(ability, Saved, Data, EffectiveData, ItemEffects, UntrainedArmorPenalty);
     }
 
     private string[] layout = Blocks.Keys.ToArray();

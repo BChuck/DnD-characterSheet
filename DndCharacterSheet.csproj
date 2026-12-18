@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
-    <DefaultItemExcludes>$(DefaultItemExcludes);tools/ProgressionChecks/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tools/ProgressionChecks/**;tools/journal/node_modules/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

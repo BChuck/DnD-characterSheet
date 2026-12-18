@@ -5,6 +5,16 @@ public sealed record CreaturePreset(string Name, string Size, string Type, strin
     string? Languages, string? Conditions, string[] Resistances, string[] Immunities, string[] Vulnerabilities,
     bool ResistsNonmagical, CreaturePresetAttack[] Attacks, string? Multiattack, string Notes, int Page)
 {
+    internal int SaveBonus(int index)
+    {
+        // Stat blocks list only exceptional saves. Others use the ability modifier.
+        string[] abilities = ["Str", "Dex", "Con", "Int", "Wis", "Cha"];
+        foreach (var save in Saves?.Split(',', StringSplitOptions.TrimEntries) ?? [])
+            if (save.StartsWith(abilities[index] + " ", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(save.AsSpan(4), out var bonus)) return bonus;
+        return (int)Math.Floor((Scores[index] - 10) / 2.0);
+    }
+
     internal int OwnerProficiency { get; init; }
     internal string? ReactionDice { get; init; }
     internal int SummonLevel { get; init; }

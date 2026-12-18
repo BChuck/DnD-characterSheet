@@ -43,6 +43,7 @@ internal static class InventoryTransfer
         if (target is not null && quantity > int.MaxValue - target.Quantity)
             throw new InvalidOperationException("The destination quantity is too large.");
 
+        var combined = target is null ? source : MergeAppraisal(target, source);
         if (toGroup)
         {
             var moved = GearRules.RemoveItems(character, source.Name, quantity) ??
@@ -55,7 +56,7 @@ internal static class InventoryTransfer
                     OneHandedExceptions = SetFlag(fromGear.OneHandedExceptions, source.Name, false),
                     ItemNotes = fromGear.ItemNotes?.Where(entry => entry.Key != source.Name).ToDictionary()
                 } };
-            return (moved, SetGroupItem(group, groupItem, source with
+            return (moved, SetGroupItem(group, groupItem, combined with
             {
                 Name = groupItem?.Name ?? source.Name, Quantity = (groupItem?.Quantity ?? 0) + quantity
             }));
@@ -67,6 +68,12 @@ internal static class InventoryTransfer
 
         var destinationName = personalName ?? source.Name;
         var equipment = character.Sheet.Equipment;
+        var appraisal = Appraisal(combined);
+        if (appraisal != null)
+            equipment = equipment with
+            {
+                Appraisals = new Dictionary<string, ItemAppraisal>(equipment.Appraisals ?? []) { [destinationName] = appraisal }
+            };
         if (personal is null && source.Definition is not null)
             equipment = equipment with
             {
@@ -107,6 +114,18 @@ internal static class InventoryTransfer
             SetGroupItem(group, groupItem, source with { Quantity = source.Quantity - quantity }));
     }
 
+    // Return a single snapshot so a competing edit cannot credit coins without removing the items.
+    internal static GroupInventoryState Sell(GroupInventoryState group, GroupItem item, int quantity, decimal unitPrice)
+    {
+        if (!group.Items.Contains(item) || quantity < 1 || quantity > item.Quantity)
+            throw new ArgumentOutOfRangeException(nameof(quantity));
+        if (unitPrice is < 0 or > 999999999 || decimal.Round(unitPrice, 2) != unitPrice)
+            throw new ArgumentOutOfRangeException(nameof(unitPrice));
+
+        var remaining = SetGroupItem(group, item, item with { Quantity = item.Quantity - quantity });
+        return remaining with { Coins = group.Coins.CreditGold(quantity * unitPrice) };
+    }
+
     internal static GroupInventoryState AddToGroup(GroupInventoryState group, GroupItem item)
     {
         var previous = group.Items.FirstOrDefault(candidate => candidate.Name.Equals(item.Name, StringComparison.OrdinalIgnoreCase));
@@ -116,11 +135,12 @@ internal static class InventoryTransfer
             throw new InvalidOperationException("The group inventory already has an item with this name and different properties or charges.");
         if (item.Quantity > int.MaxValue - previous.Quantity)
             throw new InvalidOperationException("The destination quantity is too large.");
-        return SetGroupItem(group, previous, previous with { Quantity = previous.Quantity + item.Quantity });
+        return SetGroupItem(group, previous, MergeAppraisal(previous, item) with { Quantity = previous.Quantity + item.Quantity });
     }
 
     internal static GroupItem Describe(SavedCharacter character, string name)
     {
+        var appraisal = character.Sheet.Equipment.Appraisals?.GetValueOrDefault(name);
         var gear = GearState.From(character);
         var definition = character.Sheet.Equipment.Definitions?.GetValueOrDefault(name);
         var preset = EquipmentItems.Preset(character.Sheet.Advanced, name) ?? new ItemDefinition(ItemKind.Gear);
@@ -136,13 +156,31 @@ internal static class InventoryTransfer
             gear.RequiresAttunement.Contains(name) && !(definition?.Attunement == true || naturallyAttunable),
             character.Play?.Uses.GetValueOrDefault(EquipmentItems.ChargeKey(name)) ?? 0)
         {
+            RewardUnitValue = appraisal is { FromDm: true } ? appraisal.UnitValue : null,
+            ListedUnitValue = appraisal is { FromDm: false } ? appraisal.UnitValue : null,
             ChargeCapacity = character.Play?.Uses.GetValueOrDefault(MagicItemCharges.CustomPoolKey(name)) ?? 0,
             SpellUses = spellUses?.Count > 0 ? spellUses : null
         };
     }
 
+    internal static ItemAppraisal? Appraisal(GroupItem item) =>
+        item.RewardUnitValue is decimal dm ? new(dm, true) :
+        item.ListedUnitValue is decimal listed ? new(listed, false) : null;
+
+    // Inventories store one stack per name. Never silently discard a competing DM appraisal.
+    internal static GroupItem MergeAppraisal(GroupItem owned, GroupItem incoming)
+    {
+        if (owned.RewardUnitValue is decimal current && incoming.RewardUnitValue is decimal next && current != next)
+            throw new InvalidOperationException($"{owned.Name} has two different DM values ({CoinPurse.FormatPrice(current)} and {CoinPurse.FormatPrice(next)}). Keep the stacks separate or match the queued value.");
+        return owned with
+        {
+            RewardUnitValue = owned.RewardUnitValue ?? incoming.RewardUnitValue,
+            ListedUnitValue = owned.ListedUnitValue ?? incoming.ListedUnitValue
+        };
+    }
+
     private static bool Matches(GroupItem first, GroupItem second) =>
-        first with { Name = second.Name, Quantity = second.Quantity, Definition = second.Definition, SpellUses = second.SpellUses } == second &&
+        first with { RewardUnitValue = second.RewardUnitValue, ListedUnitValue = second.ListedUnitValue, Name = second.Name, Quantity = second.Quantity, Definition = second.Definition, SpellUses = second.SpellUses } == second &&
         (first.SpellUses ?? []).OrderBy(entry => entry.Key).SequenceEqual((second.SpellUses ?? []).OrderBy(entry => entry.Key)) &&
         ItemEffectRules.SameDefinition(first.Definition, second.Definition);
 

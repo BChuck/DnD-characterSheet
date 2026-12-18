@@ -1,0 +1,35 @@
+.journal-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; margin-bottom:1rem; }
+.journal-head h1 { font: bold 2rem Georgia,serif; color:var(--ui-accent,#78312a); margin:0; }
+.journal-head label { min-width:0; max-width:100%; }
+.campaign-journal { --edge:var(--ui-border,#d9c8ae); --ink:var(--ui-accent,#78312a); container-type:inline-size; }
+.campaign-journal ::deep .journal-controls { display:flex; gap:.55rem; align-items:center; flex-wrap:wrap; }
+.campaign-journal ::deep .readers { margin-left:auto; }
+.campaign-journal ::deep [role=status] { color:var(--ink); font-weight:600; }
+.campaign-journal ::deep .feedback:not(:empty) { margin-top:.7rem; font-size:.9rem; }
+.campaign-journal ::deep .journal-layout { display:grid; grid-template-columns:minmax(11rem,21%) minmax(0,1fr); gap:1rem; margin-top:1rem; }
+.campaign-journal ::deep nav { margin-top:.6rem; max-height:65vh; overflow:auto; }
+.campaign-journal ::deep nav button { display:block; width:100%; text-align:left; padding:.65rem; overflow-wrap:anywhere; }
+.campaign-journal ::deep :is(nav,.tools) button { background:none; color:var(--ink); border:0; border-radius:.35rem; }
+.campaign-journal ::deep :is(nav,.tools) :is([aria-current],[aria-pressed=true],button:hover) { background:var(--ink); color:var(--ui-surface,#fffaf3); }
+.campaign-journal ::deep .paper { background:var(--ui-surface,#fffcf6); border:1px solid var(--edge); border-top:4px solid var(--ink); border-radius:.55rem; min-width:0; }
+.campaign-journal ::deep .page-title { background:none; width:100%; padding:1rem; border:0; color:var(--ink); font:bold 1.55rem Georgia,serif; }
+.campaign-journal ::deep .tools { display:flex; flex-wrap:wrap; padding:.3rem; gap:.2rem; background:var(--ui-raised,#f3e8d8); border-block:1px solid var(--edge); position:sticky; top:0; z-index:3; }
+.campaign-journal ::deep .tools button { min-height:2.5rem; min-width:2.4rem; font-weight:600; }
+.campaign-journal ::deep .tools [title=Italic] { font-style:italic; }
+.campaign-journal ::deep .tools [title=Underline] { text-decoration:underline; }
+.campaign-journal ::deep .editor { overflow-x:auto; }
+.campaign-journal ::deep .tiptap { min-height:55vh; padding:clamp(.9rem,3vw,2.4rem); line-height:1.65; outline:none; overflow-wrap:anywhere; }
+.campaign-journal ::deep .tiptap :is(h1,h2,h3) { color:var(--ink); font-family:Georgia,serif; }
+.campaign-journal ::deep .tiptap p { margin-bottom:.65em; }
+.campaign-journal ::deep .tiptap img { max-width:100%; }
+.campaign-journal ::deep table { width:100%; border-collapse:collapse; }
+.campaign-journal ::deep :is(td,th) { border:1px solid var(--edge); padding:.45rem; min-width:4rem; }
+.campaign-journal ::deep :is(th,.selectedCell) { background:var(--ui-raised,#f3e8d8); }
+.campaign-journal ::deep ul[data-type=taskList] { padding:0; list-style:none; }
+.campaign-journal ::deep ul[data-type=taskList] li { display:flex; gap:.6rem; }
+@container (max-width:42rem) {
+    .campaign-journal ::deep .journal-layout { grid-template-columns:minmax(0,1fr); gap:.55rem; }
+    .campaign-journal ::deep nav { display:flex; max-height:8rem; }
+    .campaign-journal ::deep nav button { flex:0 0 auto; width:auto; max-width:14rem; }
+    .campaign-journal ::deep .tools button { min-height:44px; }
+}

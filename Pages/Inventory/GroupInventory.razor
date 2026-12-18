@@ -6,10 +6,26 @@
     <p>Loot and coins for <strong>@(Party ?? "Default party")</strong>.</p>
     @if (inventory is { } group)
     {
+        @if (Recipients is { Length: > 0 })
+        {
+            <label for="loot-recipient" class="form-label fw-semibold">Transfer loot to</label>
+            <select id="loot-recipient" class="form-select mb-2" @bind="recipientId" @bind:after="RecipientChanged" disabled="@busy">
+                <option value="">Choose a party member</option>
+                @foreach (var member in Recipients)
+                {
+                    <option value="@member.Id">@member.Sheet.Name · Level @member.Sheet.CharacterLevel @member.Sheet.ClassName</option>
+                }
+            </select>
+            <p class="form-text">Choose a character to move coins or items into their personal inventory.</p>
+        }
+        else if (Recipients != null)
+        {
+            <p class="form-text">Add a character to this party before transferring loot.</p>
+        }
         <h3 class="h5">Group coins</h3>
-        <CoinControls Id="group-coins" Label="Group coin balances" Coins="group.Coins" Busy="busy"
-                      OnChange="UpdateCoinsAsync" Transfer="@(WithdrawCoins is null ? null : MoveCoinsAsync)"
-                      TransferLabel="Move to personal" Destination="@CharacterName" />
+        <CoinControls @key="recipientId" Id="group-coins" Label="Group coin balances" Coins="group.Coins" Busy="busy"
+                      OnChange="UpdateCoinsAsync" Transfer="@(CanMoveCoins ? MoveCoinsAsync : null)"
+                      TransferLabel="@(Recipients == null ? "Move to personal" : "Transfer coins")" Destination="@Destination" />
         <h3 class="h5 mt-4">Group inventory</h3>
         <InventoryFilter @bind-Query="inventorySearch" @bind-Category="inventoryCategory" />
         var visibleItems = group.Items.Where(MatchesFilter).ToArray();
@@ -26,19 +42,23 @@
             <ul class="list-group mb-3">
                 @foreach (var item in visibleItems.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
                 {
-                    <li class="list-group-item" @key="item.Name">
+                    <li class="list-group-item" data-loot-name="@item.Name" @key="item.Name">
                         <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
-                            <span><strong>@item.Quantity ×</strong> @item.Name</span>
+                            <span><strong>@item.Quantity ×</strong> @item.Name
+                                <InventoryValue Name="@item.Name" Quantity="item.Quantity" Advanced="Advanced" Appraisal="InventoryTransfer.Appraisal(item)" />
+                            </span>
                             <div class="d-flex flex-wrap gap-2">
                                 <button type="button" class="btn btn-sm btn-outline-secondary" aria-expanded="@((inspecting == item.Name).ToString().ToLowerInvariant())"
                                         aria-label="@($"About {item.Name}")" @onclick="() => Inspect(item.Name)">ⓘ</button>
-                                @if (MoveToPersonal is not null)
+                                @if (CanMoveItems)
                                 {
                                     <button type="button" class="btn btn-sm btn-outline-primary" disabled="@busy"
-                                            aria-label="@($"Move {item.Name} to personal inventory")" @onclick="() => SelectRemoval(item, true)">Move to personal</button>
+                                            aria-label="@($"Move {item.Name} to {ItemDestination}")" data-quick-form="group-remove-quantity" @onclick="() => SelectRemoval(item, ItemAction.Move)">@(Recipients == null ? "Move to personal" : $"Move to {Destination}")</button>
                                 }
+                                <button type="button" class="btn btn-sm btn-outline-success" disabled="@busy"
+                                        aria-label="@($"Sell {item.Name}")" data-quick-form="group-sale-price" @onclick="() => SelectRemoval(item, ItemAction.Sell)">Sell</button>
                                 <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@busy"
-                                        aria-label="@($"Remove {item.Name}")" @onclick="() => SelectRemoval(item, false)">Remove</button>
+                                        aria-label="@($"Remove {item.Name}")" @onclick="() => SelectRemoval(item, ItemAction.Remove)">Remove</button>
                             </div>
                         </div>
                         @if (inspecting == item.Name)
@@ -51,12 +71,23 @@
                         {
                             <form class="d-flex flex-wrap gap-2 align-items-end mt-2" @onsubmit="RemoveItemAsync" @onsubmit:preventDefault>
                                 <div>
-                                    <label for="group-remove-quantity" class="form-label">@(transferring ? "Quantity to move to personal inventory" : "Quantity to remove")</label>
+                                    <label for="group-remove-quantity" class="form-label">@(action == ItemAction.Move ? $"Quantity to move to {ItemDestination}" : Selling ? "Quantity to sell" : "Quantity to remove")</label>
                                     <input id="group-remove-quantity" type="number" class="form-control group-quantity" min="1"
                                            max="@item.Quantity" step="1" @bind="removeQuantity" @bind:event="oninput" disabled="@busy" />
                                 </div>
-                                <button type="submit" class="btn @(transferring ? "btn-primary" : "btn-outline-danger")"
-                                        disabled="@(busy || removeQuantity is not > 0 || removeQuantity > item.Quantity)">@(transferring ? "Confirm move" : "Confirm removal")</button>
+                                @if (Selling)
+                                {
+                                    <label>Price per item (GP)
+                                        <input id="group-sale-price" type="number" inputmode="decimal" class="form-control" min="0"
+                                               max="999999999" step="0.01" required @bind="unitPrice" @bind:event="oninput" disabled="@busy" />
+                                    </label>
+                                    @if (ValidPrice && removeQuantity is > 0 && removeQuantity <= item.Quantity)
+                                    {
+                                        <output class="pb-2">Party receives <strong>@CoinPurse.FormatPrice(unitPrice!.Value * removeQuantity.Value)</strong></output>
+                                    }
+                                }
+                                <button type="submit" class="btn @(action == ItemAction.Remove ? "btn-outline-danger" : "btn-primary")"
+                                        disabled="@(busy || removeQuantity is not > 0 || removeQuantity > item.Quantity || Selling && !ValidPrice)">@(Selling ? "Confirm sale" : action == ItemAction.Move ? "Confirm move" : "Confirm removal")</button>
                                 <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="() => removing = null">Cancel</button>
                             </form>
                         }
@@ -92,13 +123,49 @@
     [Parameter] public string? CharacterName { get; set; }
     [Parameter] public Func<CoinDenomination, long, string?, Task<string?>>? WithdrawCoins { get; set; }
 
+    // The party page keys this component by party, so switching parties clears the recipient.
+    [Parameter] public SavedCharacter[]? Recipients { get; set; }
+    private Guid? recipientId;
+    private SavedCharacter? Recipient => Recipients?.FirstOrDefault(m => m.Id == recipientId);
+    private string? Destination => Recipient?.Sheet.Name ?? CharacterName;
+    private string ItemDestination => Recipients == null ? "personal inventory" : $"{Destination}’s inventory";
+    private bool CanMoveCoins => WithdrawCoins != null || Recipient != null;
+    private bool CanMoveItems => MoveToPersonal != null || Recipient != null;
+
+    private void RecipientChanged()
+    {
+        removing = null;
+        action = ItemAction.Remove;
+        message = "";
+        failed = false;
+    }
+
+    private async Task<string?> TransferToMemberAsync(string? revision,
+        Func<SavedCharacter, GroupInventoryState, (SavedCharacter, GroupInventoryState)> move)
+    {
+        if (Recipient is not { } member) return "Choose a party member first.";
+        try
+        {
+            // Re-read both inventories and verify membership at the time of the transfer.
+            await CharacterStore.TransferInventoryAsync(member.Id, false, revision, Party, move);
+            return null;
+        }
+        catch (InvalidOperationException error) { return error.Message; }
+        catch (Exception error) when (error is JSException or System.Text.Json.JsonException)
+        {
+            return "Couldn’t complete the transfer. Refresh both inventories before trying again.";
+        }
+    }
+
     private async Task<string?> MoveCoinsAsync(CoinDenomination coin, long amount)
     {
-        if (busy || WithdrawCoins is null) return "Another transfer is in progress.";
+        if (busy || !CanMoveCoins) return "Another transfer is in progress.";
         busy = true;
         try
         {
-            var error = await WithdrawCoins(coin, amount, snapshot);
+            var error = WithdrawCoins != null
+                ? await WithdrawCoins(coin, amount, snapshot)
+                : await TransferToMemberAsync(snapshot, (record, group) => InventoryTransfer.MoveCoins(record, group, coin, amount, false));
             await LoadAsync();
             return error;
         }
@@ -141,7 +208,7 @@
 
     private ChoiceInfo DescribeItem(GroupItem item)
     {
-        var info = EquipmentItems.Describe(Advanced, item.Name, DefinitionWithFlags(item));
+        var info = EquipmentItems.Describe(Advanced, item.Name, DefinitionWithFlags(item), InventoryTransfer.Appraisal(item)?.UnitValue);
         if (item.SpentCharges > 0)
             info = info with { Benefits = [.. info.Benefits, $"Spent charges · {item.SpentCharges}"] };
         if (item.ChargeCapacity > 0)
@@ -152,7 +219,11 @@
 
     private void Inspect(string name) => inspecting = inspecting == name ? null : name;
 
-    private bool transferring;
+    private enum ItemAction { Remove, Move, Sell }
+    private ItemAction action;
+    private bool Selling => action == ItemAction.Sell;
+    private decimal? unitPrice;
+    private bool ValidPrice => unitPrice is >= 0 and <= 999999999 && decimal.Round(unitPrice.Value, 2) == unitPrice.Value;
     private GroupInventoryState? inventory;
     private string? snapshot, removing, inspecting;
     private string message = "";
@@ -250,9 +321,10 @@
         return saved;
     }
 
-    private void SelectRemoval(GroupItem item, bool move)
+    private void SelectRemoval(GroupItem item, ItemAction selected)
     {
-        transferring = move;
+        action = selected;
+        unitPrice = Selling ? EncounterRewards.UnitValue(item.Name, Advanced, InventoryTransfer.Appraisal(item)) : null;
         removing = item.Name;
         removeQuantity = 1;
     }
@@ -264,12 +336,32 @@
             return;
 
         var quantity = removeQuantity.Value;
-        if (transferring && MoveToPersonal is not null)
+        if (Selling)
+        {
+            if (!ValidPrice) return;
+            var price = unitPrice!.Value;
+            try
+            {
+                var next = InventoryTransfer.Sell(group, existing, quantity, price);
+                await SaveAsync(next, $"Sold {quantity} × {existing.Name}. Added {CoinPurse.FormatPrice(price * quantity)} to group coins.");
+                removing = null;
+            }
+            catch (OverflowException)
+            {
+                failed = true;
+                message = "The sale would exceed the party coin limit.";
+            }
+            return;
+        }
+        if (action == ItemAction.Move)
         {
             busy = true;
             try
             {
-                var error = await MoveToPersonal(existing.Name, quantity, snapshot);
+                var error = MoveToPersonal != null
+                    ? await MoveToPersonal(existing.Name, quantity, snapshot)
+                    : await TransferToMemberAsync(snapshot, (record, loot) =>
+                        InventoryTransfer.Move(ItemCurseRules.Initialize(record), loot, existing.Name, quantity, false));
                 await LoadAsync();
                 if (error is not null)
                 {
@@ -279,7 +371,7 @@
                 else if (!failed)
                 {
                     removing = null;
-                    message = $"Moved {quantity} × {existing.Name} to personal inventory.";
+                    message = $"Moved {quantity} × {existing.Name} to {ItemDestination}.";
                 }
             }
             finally

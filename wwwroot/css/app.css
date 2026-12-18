@@ -279,3 +279,61 @@ aside.wizard-info h2 { margin: 0; }
 
 sync-recovery:not([hidden]) { display: block; overflow-wrap: anywhere; }
 sync-recovery button { margin-top: .3rem; }
+
+/* Shared shortcuts sit in the space already reserved below the content. */
+.table-dock {
+    position: fixed; right: 1rem; bottom: calc(.65rem + env(safe-area-inset-bottom));
+    z-index: 1020; display: flex; align-items: center; gap: .2rem; padding: .25rem;
+    background: var(--ui-surface,#fffaf2); border: 1px solid #cbb599; border-radius: 2rem;
+    box-shadow: 0 3px 16px #2d1a172b;
+}
+.table-dock > button, .table-dock > button.rules-launch {
+    position: static; padding: .4rem .8rem; min-height: 44px; border: none;
+    background: transparent; color: var(--ui-accent,#78312a); border-radius: 2rem;
+    font-size: .94rem; font-weight: 600; box-shadow: none;
+}
+.table-dock > button[data-open-quick] { background: #79332b; color: white; }
+.table-dock > button:hover { background: #eddcc4; color: #55241b; }
+.table-dock > [data-fast] { display: none; }
+main:has(.saved-character [data-jump=health]) [data-fast=health],
+main:has(.saved-character [data-jump=inventory]) [data-fast=inventory],
+main:has([data-fast-target=initiative]) [data-fast=initiative],
+main:has([data-fast-target=rewards]) [data-fast=rewards],
+main:not(:has(.saved-character,.dm)) [data-fast=top] { display: block; }
+#quick-access {
+    color: var(--ui-ink,#30261d); background: var(--ui-surface,#fffaf3);
+    width: min(42rem,96vw); max-height: 82dvh; padding: 1rem;
+    border: 1px solid #c4aa87; border-top: 4px solid #80362a; border-radius: 1rem;
+    box-shadow: 0 16px 60px #26170d44;
+}
+#quick-access[open] { display: flex; flex-direction: column; gap: .65rem; }
+#quick-access::backdrop { background: #17121a75; }
+#quick-access header { display:flex; justify-content:space-between; align-items:center; }
+#quick-access .btn-close { padding:.85rem; }
+#quick-access h2 { font: 1.55rem Georgia, serif; color: var(--ui-accent,#78312a); margin:0; }
+#quick-access input { width:100%; padding:.65rem; border:1px solid #baa788; border-radius:.5rem; font-size:1rem; }
+.quick-results { overflow:auto; overscroll-behavior:contain; padding:.25rem; }
+.quick-results section { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.4rem; margin-bottom:1rem; }
+.quick-results h3 { grid-column:1/-1; font:600 .79rem system-ui; letter-spacing:.06em; text-transform:uppercase; color:var(--ui-accent,#78312a); }
+.quick-results button { min-height:44px; background:var(--ui-raised,#f6ecde); color:inherit; border:1px solid #d8c5aa; border-radius:.5rem; text-align:left; padding:.45rem .6rem; overflow-wrap:anywhere; }
+.quick-results button:is(:hover,:focus-visible) { color:#fff; background:#77352d; }
+html:has(#quick-access[open]) { overflow:hidden; }
+html { scroll-padding-bottom:calc(5rem + env(safe-area-inset-bottom)); }
+@media(max-width:600px) {
+    .table-dock { left:0; right:0; bottom:0; justify-content:space-evenly; border-radius:0; padding-bottom:calc(.25rem + env(safe-area-inset-bottom)); }
+    .table-dock > button, .table-dock > button.rules-launch { padding:.35rem .55rem; font-size:.9rem; }
+    .table-dock > button span { display:none; }
+    #quick-access { width:100%; max-width:100%; margin:auto 0 0; border-radius:1rem 1rem 0 0; padding:.75rem .75rem calc(.75rem + env(safe-area-inset-bottom)); }
+    .quick-results section { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media print { .table-dock, #quick-access { display:none !important; } }
+
+main:has(.wizard-form > div:not([hidden]) .wizard-navigation, .wizard-form > .wizard-navigation) [data-fast=steps] { display:block; }
+@media(max-width:450px) {
+    .table-dock > button { padding-inline:.36rem; }
+    main:has(.wizard-navigation) [data-fast=top] { display:none; }
+}
+@media (any-pointer:coarse) {
+    .action-categories button, .turn-buttons button, .hp-actions button,
+    .character-views button, .coin-purse button, [data-loot-name] button { min-height:44px; }
+}

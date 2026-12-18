@@ -103,6 +103,8 @@ internal static class GearRules
             };
         }
         var equipment = character.Sheet.Equipment with { Items = items.ToArray() };
+        if (count == 0 && equipment.Appraisals?.ContainsKey(name) == true)
+            equipment = equipment with { Appraisals = equipment.Appraisals.Where(entry => entry.Key != name).ToDictionary() };
         if (count == 0 && equipment.Definitions?.ContainsKey(name) == true)
             equipment = equipment with { Definitions = equipment.Definitions.Where(entry => entry.Key != name).ToDictionary() };
         if (received > 0)

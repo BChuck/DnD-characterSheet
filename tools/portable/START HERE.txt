@@ -48,3 +48,18 @@ When a device shows Pending sync, leave its browser data intact. Reconnect to
 the same laptop address and wait for Saved before switching devices. If the
 host was edited separately, download pending changes before choosing the
 host version. The download is a recovery copy, not an automatic merge.
+
+Campaign Journal
+Open Campaign Journal, select the same party on each device, then choose a page.
+The journal link on a character sheet opens that party in a separate tab.
+Use Import Word with a downloaded .docx file. Import once for the group. Each
+import adds a shared page and leaves the Word file unchanged. Export page
+downloads an HTML copy of the current page. Word Online does not sync back.
+Wait for Saved in the journal before closing the host. The editor count is
+based on recently active tabs. Party selection is not a privacy boundary.
+Use only with trusted players. The shared journal limit is 16 MB per party.
+
+For a complete backup, stop the launcher and copy the entire folder
+%LOCALAPPDATA%\DnD Character Sheet including repository.json and Journals.
+Restore both together with the app closed. Character and party loot exports
+do not include journal files. Deleting a party disconnects its journal.

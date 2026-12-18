@@ -17,3 +17,5 @@
     grid-row: 1;
     justify-self: end;
 }
+
+.wizard-navigation button { min-height: 44px; }

@@ -1,0 +1,236 @@
+@inject IJSRuntime JS
+
+<details class="rewards mb-3" data-quick="Encounter loot" data-fast-target="rewards">
+    <summary>Encounter loot · @Summary queued</summary>
+    <p class="small">Items and coins stay here until you transfer them to <strong>@PartyName</strong>. Ending combat keeps this queue.</p>
+    @if (message.Length > 0)
+    {
+        <p role="status" class="@(failed ? "text-danger" : "text-success")">@message</p>
+    }
+    <div class="mb-3">
+        @if (draft is null)
+        {
+            <button class="btn btn-outline-primary" disabled="@Busy" data-quick-open="Encounter coins" @onclick="EditCoins">
+                @(Group.PendingCoins is null ? "Add coins" : "Edit coins")
+            </button>
+        }
+        else
+        {
+            <form @onsubmit="SaveCoins" @onsubmit:preventDefault>
+                <strong>Queued coin totals</strong>
+                <div class="coin-grid">
+                    @foreach (var coin in Denominations)
+                    {
+                        <label>@coin
+                            <input class="form-control" inputmode="numeric" maxlength="19" required
+                                   @bind="draft[coin]" @bind:event="oninput" />
+                        </label>
+                    }
+                </div>
+                <p class="small">Enter whole coins. Set all four to zero to remove the coins.</p>
+                <button type="submit" class="btn btn-primary" disabled="@Busy">Save coins</button>
+                <button type="button" class="btn btn-outline-secondary" disabled="@Busy" @onclick="CancelCoins">Cancel</button>
+            </form>
+        }
+    </div>
+    @foreach (var item in Queue)
+    {
+        var unit = Value(item);
+        <div class="reward">
+            <div class="valuation">
+                <strong>@item.Name</strong>
+                <div class="small">
+                    @if (unit is decimal price)
+                    {
+                        <span>@CoinPurse.FormatPrice(price) each</span>
+                        @if (item.Quantity > 1) { <strong> · @CoinPurse.FormatPrice(price * item.Quantity) total</strong> }
+                        @if (item.RewardUnitValue.HasValue) { <span> · DM value</span> }
+                    }
+                    else { <span>Unpriced</span> }
+                    <button class="btn btn-link btn-sm" disabled="@Busy" @onclick="() => EditValue(item)">@(unit.HasValue ? "Edit value" : "Set value")</button>
+                </div>
+                @if (editing == item.Name)
+                {
+                    <form class="appraisal" @onsubmit="() => SaveValue(item)" @onsubmit:preventDefault>
+                        <label>GP per item<input class="form-control" type="number" min="0" max="10000000" step="0.01" required @bind="amount" /></label>
+                        <button type="submit" class="btn btn-primary" disabled="@Busy">Save</button>
+                        @if (item.RewardUnitValue.HasValue)
+                        {
+                            <button type="button" class="btn btn-outline-secondary" disabled="@Busy" @onclick="() => UpdateValue(item, null)">Reset</button>
+                        }
+                        <button type="button" class="btn btn-outline-secondary" @onclick="() => editing = null">Cancel</button>
+                    </form>
+                }
+            </div>
+            <button class="btn btn-outline-secondary" disabled="@Busy" aria-label="Subtract one @item.Name" @onclick="() => Adjust(item, -1)">−</button>
+            <b>@item.Quantity</b>
+            <button class="btn btn-outline-secondary" disabled="@(Busy || item.Quantity == int.MaxValue)" aria-label="Add one @item.Name" @onclick="() => Adjust(item, 1)">+</button>
+            <button class="btn btn-outline-danger" disabled="@Busy" aria-label="Remove @item.Name" @onclick="() => Adjust(item, -item.Quantity)">Remove</button>
+        </div>
+    }
+    @if (Count > 0)
+    {
+        var unpriced = Queue.Count(i => Value(i) is null);
+        var subtotal = Queue.Sum(i => (Value(i) ?? 0m) * i.Quantity);
+        <div class="totals">
+            Items · @CoinPurse.FormatPrice(subtotal)
+            @if (Group.PendingCoins is {} coins)
+            {
+                <strong> · With coins @CoinPurse.FormatPrice(subtotal + coins.TotalGold)</strong>
+            }
+            @if (unpriced > 0) { <div class="small">Excludes @unpriced unpriced @(unpriced == 1 ? "stack" : "stacks").</div> }
+        </div>
+    }
+    @if (HasLoot)
+    {
+        <button class="btn btn-primary my-3" disabled="@(Busy || draft != null || editing != null)" @onclick="Transfer">Transfer all to party loot</button>
+    }
+    <AddInventoryItem ShowRewardValue="true" Advanced="Advanced" Busy="Busy" FormLabel="Queue encounter loot" SubmitLabel="Add to queue"
+                      IdPrefix="reward" PreviewId="reward-preview" FindExisting="Find" AddItem="Add" />
+</details>
+
+@code {
+    [Parameter, EditorRequired] public GroupInventoryState Group { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<GroupInventoryState, Task<bool>> Save { get; set; } = default!;
+    [Parameter] public string? Snapshot { get; set; }
+    [Parameter] public string Party { get; set; } = "";
+    [Parameter] public bool Advanced { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    private string PartyName => Party.Length == 0 ? CharacterStore.DefaultPartyLabel : Party;
+    private GroupItem[] Queue => Group.PendingLoot ?? [];
+    private long Count => Queue.Sum(i => (long)i.Quantity);
+    private static readonly CoinDenomination[] Denominations = Enum.GetValues<CoinDenomination>();
+    private bool HasLoot => Count > 0 || Group.PendingCoins is not null;
+    private string Summary
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (Count > 0) parts.Add(Count == 1 ? "1 item" : $"{Count} items");
+            if (Group.PendingCoins is {} coins)
+                foreach (var coin in Denominations)
+                    if (coins.Count(coin) > 0) parts.Add($"{coins.Count(coin)} {coin}");
+            return parts.Count == 0 ? "Nothing" : string.Join(", ", parts);
+        }
+    }
+
+    private Dictionary<CoinDenomination, string>? draft;
+    private CoinPurse? originalCoins;
+    private void EditCoins()
+    {
+        message = "";
+        originalCoins = Group.PendingCoins;
+        draft = Denominations.ToDictionary(c => c, c => (originalCoins?.Count(c) ?? 0).ToString());
+    }
+
+    private void CancelCoins()
+    {
+        draft = null;
+        message = "";
+    }
+
+    private async Task SaveCoins()
+    {
+        if (Busy || draft is null) return;
+        failed = true;
+        if (originalCoins != Group.PendingCoins)
+        {
+            message = "Queued coins changed on another device. Cancel and reopen to review the latest amounts.";
+            return;
+        }
+        var coins = new CoinPurse();
+        foreach (var coin in Denominations)
+        {
+            if (!long.TryParse(draft[coin], out var amount) || amount < 0)
+            {
+                message = $"Enter a whole number of {coin} from 0 to {long.MaxValue}.";
+                return;
+            }
+            coins = coins.Adjust(coin, amount);
+        }
+        var empty = coins.TotalGold == 0;
+        if (await Commit(Group with { PendingCoins = empty ? null : coins }, empty ? "Coins removed." : "Coins queued."))
+            draft = null;
+    }
+
+    private string? editing;
+    private decimal? amount;
+    private decimal? Value(GroupItem item) => item.RewardUnitValue ?? EncounterRewards.ListedValue(item.Name, Advanced);
+    private void EditValue(GroupItem item)
+    {
+        editing = item.Name;
+        amount = Value(item);
+    }
+
+    private Task SaveValue(GroupItem item) =>
+        amount is >= 0 and <= 10000000 && decimal.Round(amount.Value, 2) == amount
+            ? UpdateValue(item, amount) : Task.CompletedTask;
+
+    private async Task UpdateValue(GroupItem item, decimal? value)
+    {
+        var items = Queue.Select(i => i == item ? i with { RewardUnitValue = value } : i).ToArray();
+        if (await Commit(Group with { PendingLoot = items }, "")) editing = null;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!Queue.Any(i => i.Name == editing)) editing = null;
+    }
+
+    private string message = "";
+    private bool failed;
+
+    private (string Name, ItemDefinition? Definition)? Find(string name) =>
+        Queue.FirstOrDefault(i => i.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is {} item
+            ? (item.Name, item.Definition ?? EquipmentItems.Preset(Advanced, item.Name)) : null;
+
+    private async Task<bool> Commit(GroupInventoryState next, string success)
+    {
+        message = "";
+        failed = false;
+        if (Busy || !await Save(next)) return false;
+        message = success;
+        return true;
+    }
+
+    private Task<bool> Add(string name, int quantity, ItemDefinition definition)
+    {
+        var existing = Queue.FirstOrDefault(i => i.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            if (quantity <= int.MaxValue - existing.Quantity) return Adjust(existing, quantity);
+            failed = true;
+            message = "The quantity is too large.";
+            return Task.FromResult(false);
+        }
+        var item = new GroupItem(name, quantity, EquipmentItems.CustomDefinition(Advanced, name, definition));
+        return Commit(Group with { PendingLoot = [.. Queue, item] }, $"Queued {quantity} × {name}.");
+    }
+
+    private Task<bool> Adjust(GroupItem item, int delta)
+    {
+        var updated = Queue.Select(i => i == item ? i with { Quantity = i.Quantity + delta } : i)
+            .Where(i => i.Quantity > 0).ToArray();
+        return Commit(Group with { PendingLoot = updated.Length == 0 ? null : updated }, "");
+    }
+
+    private async Task Transfer()
+    {
+        var summary = Summary;
+        var reviewed = Snapshot;
+        if (Busy || draft != null || !HasLoot || !await JS.InvokeAsync<bool>("confirm",
+            $"Transfer {summary} to {PartyName} and empty the queue?")) return;
+        if (reviewed != Snapshot)
+        {
+            failed = true;
+            message = "Party data refreshed. Review the queue and try again.";
+            return;
+        }
+        try
+        {
+            await Commit(EncounterRewards.Transfer(Group, Advanced), $"Transferred {summary} to {PartyName}.");
+        }
+        catch (InvalidOperationException error) { failed = true; message = error.Message; }
+        catch (OverflowException) { failed = true; message = "An item or coin total would be too large. Reduce the queued amount."; }
+    }
+}

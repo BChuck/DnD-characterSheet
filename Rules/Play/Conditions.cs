@@ -15,6 +15,15 @@ internal readonly struct Conditions(PlayState? play)
         (Common.Contains(e.Name, StringComparer.OrdinalIgnoreCase) || Advanced.Contains(e.Name, StringComparer.OrdinalIgnoreCase)
         || e.Name == HiddenFear || OnTrack(e,"Exhaustion") || OnTrack(e,"Fatigue") || OnTrack(e,"Strife"));
     internal const string HiddenFear = "Frightened (source unseen)";
+    internal static string? SanctuaryCondition(ActiveEffect effect) => !effect.AffectsSelf ? null :
+        effect.Name.Trim().ToUpperInvariant() switch
+        {
+            "CHARMED" or "CHARM PERSON" or "CHARM MONSTER" or "HYPNOTIC PATTERN" or
+                "DOMINATE PERSON" or "DOMINATE MONSTER" or "DOMINATE BEAST" => "Charmed",
+            "FRIGHTENED" or "FRIGHTENED (SOURCE UNSEEN)" or "FEAR" or "CAUSE FEAR" => "Frightened",
+            _ => null
+        };
+
     internal int Level(string track)
     {
         var highest = 0;

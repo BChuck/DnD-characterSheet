@@ -185,7 +185,7 @@ public partial class PlayControls
     private const string Reaction = "Reaction";
     private const string HasteAction = "Haste action";
     private static readonly string[] Timings = [Action, Bonus, Reaction];
-    private sealed record Move(string Label, string Kind = "general", string Key = "", int Limit = 0, int SpellLevel = -1, int Cost = 1, ActiveEffect? Effect = null, string? Item = null, bool TwoHandedAttack = false, bool FeatureActivation = false, string? SecondaryUse = null, string? Instruction = null, string? EndEffect = null, int SecondaryLimit = 1, bool MeleeAttack = false, string? CastingTime = null, bool RacialSpell = false, string? OriginalTiming = null, bool IsRitual = false, string? ActivationItem = null, ItemSpellRules.Source? ItemSpell = null, bool BreakItem = false, ActiveEffect? Source = null, EffectAction? FollowUp = null, string? WeaponName = null, CharacterStats.Attack? OffHand = null);
+    private sealed record Move(string Label, string Kind = "general", string Key = "", int Limit = 0, int SpellLevel = -1, int Cost = 1, ActiveEffect? Effect = null, string? Item = null, bool TwoHandedAttack = false, bool FeatureActivation = false, string? SecondaryUse = null, string? Instruction = null, string? EndEffect = null, int SecondaryLimit = 1, bool MeleeAttack = false, string? CastingTime = null, bool RacialSpell = false, string? OriginalTiming = null, bool IsRitual = false, string? ActivationItem = null, ItemSpellRules.Source? ItemSpell = null, bool BreakItem = false, ActiveEffect? Source = null, EffectAction? FollowUp = null, string? WeaponName = null, CharacterStats.Attack? OffHand = null, PartyHealing[]? Healing = null);
 
     private IEnumerable<Move> Actions(string timing)
     {
@@ -377,7 +377,7 @@ public partial class PlayControls
         if (BlockReason(timing, move) is not null)
             return Task.FromResult(false);
         Task<bool> SaveMove(PlayState result, string message, CharacterReviewData? sheet = null, SavedCharacter? owner = null) =>
-            Commit(CountAction(result, PinFor(timing, move)), message, sheet, owner, trigger: CastsSpell(move) || move.SpellLevel >= 0 ? ReminderTrigger.Spell :
+            Commit(CountAction(ApplyHealing(result, move.Healing, ref message), PinFor(timing, move)), message, sheet, owner, trigger: CastsSpell(move) || move.SpellLevel >= 0 ? ReminderTrigger.Spell :
                 move.FollowUp?.Attack == true || move.Kind is "attack" or "off-hand" or "form-attack" || move.Label == "Opportunity attack" ? ReminderTrigger.Attack : null,
                 detail: move.Label);
 
@@ -452,7 +452,8 @@ public partial class PlayControls
         if (move.Kind == "lay-self")
             return SaveMove(TransformationRules.Heal(state, cost, MaxHp), $"Lay on Hands restored {cost} HP.");
         if (move.Kind == "lay-ally")
-            return SaveMove(state, $"Lay on Hands spent {cost} points. Record the healing on the recipient’s sheet.");
+            return SaveMove(state, $"Lay on Hands spent {cost} {(cost == 1 ? "point" : "points")}." +
+                (move.Healing == null ? " Record the healing on the recipient’s sheet." : ""));
         if (move.Kind == "elf-future-roll")
         {
             var future = Random.Shared.Next(1, 21);
@@ -507,6 +508,11 @@ public partial class PlayControls
         var precision = move.MeleeAttack && state.ClericalPrecision;
         if (precision)
             state = state with { ClericalPrecision = false };
+        // Combat already ticks durations at turn end. Outside combat each
+        // pulse represents one round of the aura's remaining duration.
+        if (!State.InCombat && move.Source is { Name: "Aura of Vitality", Rounds: > 0 } aura && move.FollowUp != null)
+            state = state with { Effects = state.Effects.Where(e => e != aura || e.Rounds > 1)
+                .Select(e => e == aura ? e with { Rounds = e.Rounds - 1 } : e).ToArray() };
         if (move.FollowUp is { Spend: > 0 } use && move.Source is { } origin)
         {
             var spent = origin.EffectUses + use.Spend;

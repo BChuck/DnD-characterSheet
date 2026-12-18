@@ -65,7 +65,7 @@ public partial class PartyInitiativePanel
         if (busy || Saving || Order.TableTurn == null || Order.TurnKey != key) return;
         // Another player may have ended the same turn. The repository rejects
         // stale writes. Never retry against a different participant or round.
-        if (!await Write(Order.Advance()) && Order.TurnKey != key)
+        if (!await Write(Order.Advance(completed: true)) && Order.TurnKey != key)
             notice = "";
     }
     private bool syncing;
@@ -85,10 +85,22 @@ public partial class PartyInitiativePanel
         {
             try
             {
-                presenceModule = await JS.InvokeAsync<IJSObjectReference>("import", "./partyPresence.js");
-                if (disposed) return;
+                var module = await JS.InvokeAsync<IJSObjectReference>("import", "./partyPresence.js");
+                if (disposed)
+                {
+                    await module.DisposeAsync();
+                    return;
+                }
+                presenceModule = module;
                 reference = DotNetObjectReference.Create(this);
-                lease = await presenceModule.InvokeAsync<IJSObjectReference>("watch", Character.Id, reference);
+                var subscription = await module.InvokeAsync<IJSObjectReference>("watch", Character.Id, reference);
+                if (disposed)
+                {
+                    await subscription.InvokeVoidAsync("stop");
+                    await subscription.DisposeAsync();
+                    return;
+                }
+                lease = subscription;
             }
             catch (JSException) { online = null; }
         }

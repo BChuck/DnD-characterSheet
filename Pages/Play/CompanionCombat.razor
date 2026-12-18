@@ -41,10 +41,10 @@
                 {
                     <span class="small">@hit.Reach</span>
                     <RollButton Label="@(label + " attack")" Text="@($"{CharacterStats.Signed(hit.Bonus)} to hit")"
-                                Roll="SheetRoll.Check(hit.Bonus)" Disabled="disabled" OnRolled="() => Use(move)" />
+                                Outcome="Outcome" Roll="SheetRoll.Check(hit.Bonus)" Disabled="disabled" OnRolled="() => Use(move)" />
                     @if (move.Dice != null)
                     {
-                        <RollButton Label="@(label + " damage")" Text="@move.Dice" Roll="SheetRoll.CreatureDice(move.Dice)"
+                        <RollButton Label="@(label + " damage")" Text="@move.Dice" Outcome="Outcome" Roll="SheetRoll.CreatureDice(move.Dice)"
                                     Disabled="@(Busy || Pet.Hp == 0)" />
                     }
                     <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@disabled"
@@ -52,7 +52,7 @@
                 }
                 else if (move.Dice != null)
                 {
-                    <RollButton Label="@label" Text="@move.Dice" Roll="SheetRoll.CreatureDice(move.Dice, false)"
+                    <RollButton Label="@label" Text="@move.Dice" Outcome="Outcome" Roll="SheetRoll.CreatureDice(move.Dice, false)"
                                 Disabled="disabled" OnRolled="() => Use(move)" />
                     @if (move.Timing != "Effect")
                     {
@@ -106,6 +106,7 @@
 @code {
     [Parameter, EditorRequired] public CompanionCreature Pet { get; set; } = default!;
     [Parameter, EditorRequired] public CreaturePreset Block { get; set; } = default!;
+    [Parameter] public EventCallback<EnemyRoll> Outcome { get; set; }
     [Parameter] public bool Familiar { get; set; }
     [Parameter] public bool Busy { get; set; }
     [Parameter] public EventCallback<CompanionCreature> Changed { get; set; }

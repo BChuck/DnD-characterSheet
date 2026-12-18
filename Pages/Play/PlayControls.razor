@@ -1,9 +1,31 @@
 @inject CharacterStore Store
 @inject IJSRuntime TargetJs
 
+@if (noticeRecipient == Character.Id && partyNotices.TryPeek(out var notice))
+{
+    <aside class="party-benefit" aria-label="Party update">
+        <div role="status" aria-atomic="true">
+            <strong>From @notice.Sender</strong>
+            <div class="fw-semibold">@notice.Benefit</div>
+            @if (!string.IsNullOrWhiteSpace(notice.Explanation))
+            {
+                <div>@notice.Explanation</div>
+            }
+        </div>
+        <div class="d-flex align-items-center justify-content-between mt-2">
+            <small>@(partyNotices.Count > 1 ? $"{partyNotices.Count - 1} more" : "")</small>
+            <button type="button" class="btn btn-outline-secondary" @onclick="() => partyNotices.TryDequeue(out _)">Dismiss</button>
+        </div>
+    </aside>
+}
+
 @if (targeting is { } pick)
 {
-    var name = pick.Move.Effect!.Name;
+    var name = healingSpell?.Name ?? pick.Move.Effect!.Name;
+    var layHands = pick.Move.Kind == "lay-ally";
+    var followUp = pick.Move.FollowUp != null;
+    var poolLeft = LayOnHandsLimit - Uses(LayOnHandsKey);
+    var invalidCost = layHands && (healingTotal is not > 0 || healingTotal > poolLeft);
     <dialog class="party-targets rounded border shadow p-3" style="width:min(26rem,94vw);max-height:85dvh" @ref="targetDialog" aria-labelledby="target-title">
         <h2 id="target-title" class="h4">@name</h2>
         <p>Choose up to @pick.Limit · @selectedTargets.Count selected</p>
@@ -13,7 +35,7 @@
         }
         @foreach (var member in Allies.Prepend(Character))
         {
-            if (name == SubclassFeatureRules.VigilantBlessing && member.Id == Character.Id) continue;
+            if ((layHands || name == SubclassFeatureRules.VigilantBlessing) && member.Id == Character.Id) continue;
             var chosen = selectedTargets.Contains(member.Id);
             <label class="d-flex gap-2 align-items-center border rounded p-2 mb-2 text-break" @key="member.Id">
                 <input type="checkbox" class="form-check-input flex-shrink-0 m-0" checked="@chosen"
@@ -22,11 +44,33 @@
                 @member.Sheet.Name @(member.Id == Character.Id ? "(you)" : "")
             </label>
         }
+        @if (layHands)
+        {
+            <label class="d-block mb-2">HP to restore · @poolLeft points available
+                <input id="lay-heal-total" class="form-control" type="number" inputmode="numeric" min="1" max="@poolLeft"
+                       @bind="healingTotal" @bind:event="oninput" />
+            </label>
+        }
+        else if (healingSpell is { } healing)
+        {
+            <div class="border-top py-2 mt-2">
+                <button type="button" class="btn btn-outline-success mb-2" @onclick="RollHealing">Roll @healing</button>
+                @if (healingRoll != null) { <div role="status">@healingRoll</div> }
+                <label class="d-block">Total healing per target
+                    <input type="number" class="form-control" min="1" inputmode="numeric" placeholder="Enter total including bonuses"
+                           @bind="healingTotal" @bind:event="oninput" @bind:after="() => healingRoll = null" />
+                </label>
+                @if (SupplementalDomain.Name == SupplementalClericDomains.Grave)
+                {
+                    <small>App rolls use maximum healing for targets at 0 HP.</small>
+                }
+            </div>
+        }
         <small>Selected sheets update automatically. Check range and eligibility at the table.</small>
         <div class="d-flex flex-wrap gap-2 mt-3">
-            <button class="btn btn-primary" disabled="@(Busy || selectedTargets.Count == 0)" @onclick="() => CastAtTargets(false)">Apply to selected</button>
+            <button class="btn btn-primary" disabled="@(Busy || invalidCost || selectedTargets.Count == 0 || healingSpell != null && healingTotal is not > 0)" @onclick="() => CastAtTargets(false)">@(healingSpell == null ? "Apply to selected" : layHands || followUp ? "Send healing" : "Cast and heal")</button>
             <button class="btn btn-outline-secondary" data-rest-done @onclick="() => targeting = null">Cancel</button>
-            <button class="btn btn-link" disabled="@Busy" @onclick="() => CastAtTargets(true)">Track manually instead</button>
+            <button class="btn btn-link" disabled="@(Busy || invalidCost)" @onclick="() => CastAtTargets(true)">@(healingSpell == null || layHands || followUp ? "Track manually instead" : "Cast without updating HP")</button>
         </div>
     </dialog>
 }
@@ -50,6 +94,31 @@
         </details>
     }
     <PartyInitiativePanel @key="Sheet.Party" @ref="initiative" Character="Character" EnterCombat="EnterSharedCombat" LeaveCombat="LeaveCombat" FollowTurn="FollowTurn" Saving="@Busy" ConsumeBlessing="ConsumeBlessing" OnLinked="order => sharedOrder = order" />
+    @if (SanctuaryRecipient is { } recipient && sharedOrder.FinishedTurnId is Guid finished)
+    {
+        <div class="focus-reminder mb-2" role="status" @key="finished">
+            <strong>Twilight Sanctuary · @recipient.Sheet.Name ended their turn</strong>
+            <div>If they ended within 30 feet, choose one benefit. Grant temporary HP (keep the higher amount) or end one charm or fear effect.</div>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+                <button type="button" class="btn btn-outline-success" disabled="@Busy"
+                        @onclick="() => SendHp(recipient.Id, TwilightLevel + Random.Shared.Next(1, 7), true, finished)">
+                    Roll 1d6 + @TwilightLevel and send
+                </button>
+                @foreach (var effect in recipient.Play?.Effects ?? [])
+                {
+                    @if (Conditions.SanctuaryCondition(effect) is { } condition)
+                    {
+                        <button type="button" class="btn btn-outline-primary" disabled="@Busy"
+                                @onclick="() => EndSanctuaryEffect(recipient.Id, finished, effect)">
+                            Remove @condition@(effect.Name == condition ? "" : $" · {effect.Name}")
+                        </button>
+                    }
+                }
+                <button type="button" class="btn btn-outline-secondary" disabled="@Busy"
+                        @onclick="() => dismissedSanctuary = finished">Skip</button>
+            </div>
+        </div>
+    }
     @foreach (var invite in Invitations().Where(i => !i.Effect.DirectTargets && !State.HandledOffers.Contains(i.Id) && !State.Effects.Any(e => e.ReceivedOffer == i.Id)))
     {
         <div class="focus-reminder" role="status">
@@ -112,8 +181,8 @@
                 @if (MaxHp != baseHp) { <span class="text-body-secondary">(@baseHp base · @CharacterStats.Signed(MaxHp - baseHp) from effects)</span> }
             }
             <span class="text-body-secondary">· @TransformationRules.TemporaryHp(State) temporary</span></strong>
-        <button class="btn btn-primary" disabled="@(Busy || Sheet.CharacterLevel >= 20)" @onclick="() => showLevel = !showLevel">Level Up</button>
-        <button class="btn btn-outline-danger" disabled="@Busy" @onclick="ToggleCombat">@(State.InCombat ? "End combat" : "Start combat")</button>
+        <button class="btn btn-primary" disabled="@(Busy || Sheet.CharacterLevel >= 20)" aria-expanded="@(showLevel ? "true" : "false")" data-quick-open="Level up" @onclick="() => showLevel = !showLevel">Level Up</button>
+        <button class="btn btn-outline-danger" disabled="@Busy" data-quick-open="@(State.InCombat ? "End combat" : "Start combat")" @onclick="ToggleCombat">@(State.InCombat ? "End combat" : "Start combat")</button>
         @if (!State.InCombat)
         {
             <button type="button" class="btn btn-outline-primary" aria-expanded="@(openMenu == ExplorationCasting ? "true" : "false")"
@@ -125,12 +194,12 @@
                 <button type="button" class="btn btn-outline-primary" aria-expanded="@(openMenu == ExplorationItems ? "true" : "false")"
                         aria-controls="play-action-picker" @onclick="() => ToggleMenu(ExplorationItems)">Use items</button>
             }
-            <button class="btn btn-outline-secondary" disabled="@Busy" @onclick="() => ConfirmRest(false)">Short rest</button>
-            <button class="btn btn-outline-secondary" disabled="@Busy" @onclick="() => ConfirmRest(true)">Long rest</button>
+            <button class="btn btn-outline-secondary" disabled="@Busy" data-quick-open="Short rest" @onclick="() => ConfirmRest(false)">Short rest</button>
+            <button class="btn btn-outline-secondary" disabled="@Busy" data-quick-open="Long rest" @onclick="() => ConfirmRest(true)">Long rest</button>
             @foreach (var moment in ItemRechargeEvents)
             {
                 <button type="button" class="btn btn-outline-secondary" disabled="@(Busy || !HasItemRecharge(moment))"
-                        @onclick="() => ConfirmRecharge(moment)">@moment</button>
+                        data-quick-open="@moment" @onclick="() => ConfirmRecharge(moment)">@moment</button>
             }
         }
     </div>
@@ -920,7 +989,7 @@
             <strong>@(State.TurnActive ? "Your turn" : "Between turns")</strong>
             @if (Focused)
             {
-                <button class="btn btn-outline-danger btn-sm ms-auto" disabled="@Busy" @onclick="ToggleCombat">End combat</button>
+                <button class="btn btn-outline-danger btn-sm ms-auto" disabled="@Busy" data-quick-open="End combat" @onclick="ToggleCombat">End combat</button>
             }
         </div>
         <section class="companion-turns mb-2" aria-label="Companion turns">
@@ -970,7 +1039,7 @@
                 <button class="btn btn-primary" disabled="@Busy" @onclick="() => EndTurn(sanctuary, true)">Skip remaining and end turn</button>
             </div>
         }
-        <div class="turn-buttons">
+        <div class="turn-buttons" data-quick="Turn controls">
             @foreach (var timing in Timings)
             {
                 <button type="button" class="btn btn-outline-primary @(Used(timing) && !(timing == Bonus && State.SecondOffHand is not null) ? "spent" : "")" aria-expanded="@(openMenu == timing ? "true" : "false")"
@@ -1058,7 +1127,7 @@
             @foreach (var action in Enum.GetValues<HpAction>())
             {
                 <button type="button" class="btn @HpButtonStyle(action)" aria-expanded="@(hpAction == action ? "true" : "false")"
-                        disabled="@Busy" @onclick="() => ToggleHpAction(action)">@HpActionLabel(action)</button>
+                        disabled="@Busy" data-quick-open="@HpActionLabel(action)" @onclick="() => ToggleHpAction(action)">@HpActionLabel(action)</button>
             }
         </div>
         @if (hpAction is { } openAction)
@@ -1069,6 +1138,21 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@Busy" @onclick="CloseHpAction">Cancel</button>
                 </div>
                 @if (openAction == HpAction.Damage && State.InCombat) { @ReactionHints(true) }
+                @if (openAction != HpAction.Damage && (Allies.Any() || healingRecipient != Guid.Empty))
+                {
+                    <label for="heal-recipient" class="form-label mb-1">@(openAction == HpAction.Heal ? "Heal whom?" : "Grant temporary HP to")</label>
+                    <select id="heal-recipient" class="form-select mb-2" @bind="healingRecipient" disabled="@Busy">
+                        <option value="@Guid.Empty">@Character.Sheet.Name (you)</option>
+                        @foreach (var ally in Allies.OrderBy(a => a.Sheet.Name))
+                        {
+                            <option value="@ally.Id">@ally.Sheet.Name</option>
+                        }
+                    </select>
+                    @if (healingRecipient != Guid.Empty)
+                    {
+                        <small class="d-block mb-2">@(openAction == HpAction.Heal ? "Manual healing only. No action, spell slot or class points spent." : "Temporary HP does not stack. The recipient keeps the higher amount.")</small>
+                    }
+                }
                 <div class="hp-increments" aria-label="Quick amounts" role="group">
                     @foreach (var increment in HpIncrements)
                     {
@@ -1148,7 +1232,7 @@
                 else
                 {
                     <button type="button" class="btn @(openAction == HpAction.Heal ? "btn-success" : "btn-primary")" disabled="@(!CanApplyHp)"
-                            @onclick="() => ApplyHpAction()">@(openAction == HpAction.Heal ? "Confirm healing" : "Confirm temporary HP")</button>
+                            @onclick="() => ApplyHpAction()">@(openAction != HpAction.Heal ? (healingRecipient == Guid.Empty ? "Confirm temporary HP" : "Send temporary HP") : healingRecipient == Guid.Empty ? "Confirm healing" : "Send healing")</button>
                 }
             </section>
         }

@@ -1,0 +1,14 @@
+@if (EncounterRewards.UnitValue(Name, Advanced, Appraisal) is decimal price)
+{
+    <small class="text-body-secondary">
+        · @(Appraisal?.FromDm == true ? "DM value" : "Value") @CoinPurse.FormatPrice(price)
+        @if (Quantity > 1) { <span>each · @CoinPurse.FormatPrice(price * Quantity) total</span> }
+    </small>
+}
+
+@code {
+    [Parameter] public string Name { get; set; } = "";
+    [Parameter] public int Quantity { get; set; }
+    [Parameter] public bool Advanced { get; set; }
+    [Parameter] public ItemAppraisal? Appraisal { get; set; }
+}

@@ -23,3 +23,25 @@
 }
 
 .level-gain-link { color: var(--ui-accent, #78312a); }
+
+.ability-preview {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(5.6rem, 100%), 1fr));
+    gap: .4rem;
+}
+.ability-tile {
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+    border: 1px solid var(--ui-border, #d8c4aa);
+    border-radius: .45rem;
+    background: var(--ui-raised, #fffaf3);
+    padding: .4rem .15rem;
+}
+.ability-tile > span, .ability-tile small {
+    color: var(--ui-accent, #78312a);
+    font-size: .8rem;
+    font-weight: 600;
+}
+.ability-tile strong { font-size: 1.1rem; }
+.ability-pick { flex: 1 1 14rem; }

@@ -13,13 +13,14 @@ else if (hasParties)
     <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
         <label>
             Party
-            <select class="form-select" @bind="selected" @bind:after="ResetForm" disabled="@busy">
+            <select data-quick="Switch party" class="form-select" @bind="selected" @bind:after="ResetForm" disabled="@busy">
                 @foreach (var party in parties)
                 {
                     <option value="@party">@Label(party)</option>
                 }
             </select>
         </label>
+        <a class="btn btn-outline-primary" href="@($"journal?party={Uri.EscapeDataString(selected)}")">Campaign Journal</a>
         <button type="button" class="btn btn-outline-primary" disabled="@busy" @onclick="DownloadAsync">Back up loot</button>
         <button type="button" class="btn btn-outline-secondary" disabled="@(busy || selected.Length == 0)" @onclick="BeginRename">Rename party</button>
         <button type="button" class="btn btn-outline-danger" disabled="@(busy || selected.Length == 0)" @onclick="BeginDelete">Delete party</button>
@@ -59,7 +60,7 @@ else if (hasParties)
             <button type="button" class="btn btn-outline-secondary" disabled="@busy" @onclick="ResetForm">Cancel</button>
         </form>
     }
-    <GroupInventory @key="selected" Party="@(selected.Length == 0 ? null : selected)" Advanced="@(Members.FirstOrDefault()?.Sheet.Advanced == true)" />
+    <GroupInventory @key="selected" Recipients="Members" Party="@(selected.Length == 0 ? null : selected)" Advanced="@(Members.FirstOrDefault()?.Sheet.Advanced == true)" />
 }
 @if (message is not null)
 {

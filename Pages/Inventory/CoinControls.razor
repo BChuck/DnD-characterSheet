@@ -1,26 +1,33 @@
 <div class="coin-purse mb-3">
-    <dl class="coin-balances" aria-label="@Label">
+    <div class="coin-balances" role="group" aria-label="@Label">
         @foreach (var coin in Enum.GetValues<CoinDenomination>())
         {
-            <div>
-                <dt><abbr title="@CoinName(coin)">@coin</abbr></dt>
-                <dd>@Coins.Count(coin).ToString("0.############################")</dd>
-                <dd class="exchange">
-                    @foreach (var target in Enum.GetValues<CoinDenomination>().Where(other => Math.Abs(other - coin) == 1))
+            var selected = selectedCoin == coin;
+            <div class="coin-box @(selected ? "selected" : "")" @key="coin">
+                <button type="button" class="balance" title="@CoinName(coin)"
+                        aria-expanded="@(selected ? "true" : "false")"
+                        aria-label="@($"{coin} · {Coins.Count(coin)} · Show or hide exchanges")"
+                        @onclick="() => selectedCoin = selected ? null : coin">
+                    <span>@coin</span>
+                    <strong>@Coins.Count(coin).ToString("0.############################")</strong>
+                </button>
+                @if (selected)
+                {
+                    @foreach (var (from, target) in Routes.Where(route => route.From == coin))
                     {
-                        var cost = coin > target ? 1 : 10;
-                        var received = coin > target ? 10 : 1;
-                        <button class="exchange-button" type="button"
-                                aria-label="@($"Exchange {cost} {coin} for {received} {target}")"
-                                disabled="@(Locked || Coins.Exchange(coin, target) is null)"
-                                @onclick="() => ExchangeAsync(coin, target)">
-                            @cost @coin <span aria-hidden="true">→</span> @received @target
+                        var left = from > target;
+                        var description = left ? $"Exchange 1 {from} for 10 {target}" : $"Exchange 10 {from} for 1 {target}";
+                        <button class="exchange-button @(left ? "left" : "right")" type="button"
+                                title="@description" aria-label="@description"
+                                disabled="@(Locked || Coins.ExchangeMaximum(from, target) == 0)"
+                                @onclick="() => ExchangeAsync(from, target)">
+                            <span aria-hidden="true">@(left ? "←" : "→")</span>
                         </button>
                     }
-                </dd>
+                }
             </div>
         }
-    </dl>
+    </div>
     <p class="wallet-total" aria-live="polite">Total value · <strong>@Coins.TotalGold.ToString("0.############################") GP</strong></p>
     <details class="bulk-exchange mb-3">
         <summary>Exchange multiple coins</summary>
@@ -165,6 +172,7 @@
          where Math.Abs(source - target) == 1
          orderby source == CoinDenomination.GP && target == CoinDenomination.PP descending
          select (source, target)).ToArray();
+    private CoinDenomination? selectedCoin;
     private int routeIndex;
     private string spend = "10";
     private (CoinDenomination From, CoinDenomination To) Route => Routes[routeIndex];

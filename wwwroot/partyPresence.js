@@ -36,7 +36,7 @@ export function watch(id, receiver) {
         const current = JSON.stringify(ids?.sort() ?? null);
         if (previous !== current) {
             try { await receiver.invokeMethodAsync("PresenceChanged", ids); previous = current; }
-            catch { return; }
+            catch { /* Retry on the next heartbeat unless this sheet was closed. */ }
         }
         if (!stopped) timer = setTimeout(tick, 4000);
     }

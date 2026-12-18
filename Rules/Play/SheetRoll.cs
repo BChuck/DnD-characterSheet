@@ -69,7 +69,7 @@ public sealed class SheetRoll
         Terms.Select((term, i) => term with { Count = term.Count *
             (Damage ? (critical ? 2 : 1) : (i == 0 && mode != "Normal" ? 2 : 1)) });
 
-    internal (int Total, string[] Lines) Resolve(string mode, bool critical, Func<int,int> next)
+    internal (int Total, string[] Lines) Resolve(string mode, bool critical, Func<int,int> next, List<RolledPart>? parts = null)
     {
         var lines = new List<string>();
         var total = 0;
@@ -83,6 +83,7 @@ public sealed class SheetRoll
             var dice = values.Length == 0 ? "" : $"d{term.Sides} [{string.Join(", ", values)}]";
             var modifier = term.Flat == 0 ? "" : " " + CharacterStats.Signed(term.Flat);
             lines.Add($"{term.Label} {dice}{(choose ? $" keep {kept}" : "")}{modifier} = {subtotal}");
+            parts?.Add(new(term.Label, subtotal));
             total += subtotal;
         }
         return (Damage ? Math.Max(0, total) : total, lines.ToArray());

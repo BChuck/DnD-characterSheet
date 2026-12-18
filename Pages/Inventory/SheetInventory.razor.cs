@@ -203,7 +203,16 @@ public partial class SheetInventory
         }
     }
 
-    private void OfferSale(string name) { sellItem = name; salePrice = null; discardItem = null; }
+    private void OfferSale(string name)
+    {
+        sellItem = name;
+        discardItem = null;
+        // Seed only when opening the sale. Party refreshes must not reset a negotiated price.
+        salePrice = EncounterRewards.UnitValue(name, Sheet.Advanced, Sheet.Equipment.Appraisals?.GetValueOrDefault(name));
+    }
+
+    private bool ValidSalePrice => salePrice is >= 0 and <= 999999999 &&
+        decimal.Round(salePrice.Value, 2) == salePrice.Value;
     private Task SetGrip(bool both) => SaveGear(Gear with { TwoHanded = both, Left = both ? "" : Gear.Left });
     private Task GripLeft() => SaveGear(Gear with { Right = Gear.Left, Left = "", TwoHanded = true });
     private Task EquipArmor(string item) => Save(Character with { WornArmor = item }, item.Length == 0 ? "Armor removed." : $"{item} equipped.");
@@ -335,9 +344,7 @@ public partial class SheetInventory
         if (GearRules.HealingDice(name) is { } potion)
             return $"Consumable · restores {potion.Dice}d4 + {potion.Bonus} HP";
         if (IsConsumable(name)) return "Consumable · using it removes one from inventory.";
-        var stock = StartingEquipmentRules.Shop(Sheet.Advanced).FirstOrDefault(item => item.Name == name);
-        var label = Item(name) is { } item ? EquipmentItems.KindLabel(item.Kind) : "Equipment";
-        return stock is not null ? $"{label} · listed price {stock.Cost:0.##} gp" : label;
+        return Item(name) is { } item ? EquipmentItems.KindLabel(item.Kind) : "Equipment";
     }
 
     private async Task Remove(string name, string operation)
@@ -350,7 +357,7 @@ public partial class SheetInventory
         }
         else
         {
-            if (operation == "sell" && salePrice is null or < 0 or > 999999999)
+            if (operation == "sell" && !ValidSalePrice)
                 return;
             update = GearRules.RemoveOne(Character, name, operation == "sell" ? salePrice!.Value : 0);
             message = operation == "sell" ? $"Sold one {name} for {salePrice:0.##} gp." : $"Discarded one {name}.";

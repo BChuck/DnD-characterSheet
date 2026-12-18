@@ -71,9 +71,7 @@ public partial class PlayControls
         SupplementalDomain.Level > 0 ? SupplementalClericDomains.StrikeTypes(SupplementalDomain.Name) : PhbDomainRules.StrikeTypes(PhbDomain.Name);
     private int DivineStrikeDice => DivineStrikeTypes.Length > 0
         ? TwilightDomainRules.DivineStrikeDice(Math.Max(TwilightLevel, Math.Max(PhbDomain.Level, SupplementalDomain.Level))) : 0;
-    private bool HasNonmagicalResistance(string damageType) => (NativeArchetype is (AdvancedClericArchetypes.Warpriest, >= 17)
-        && (State.WarpriestResistance is "All three" || State.WarpriestResistance == damageType)) || PhbDomain is (PhbDomainRules.War, >= 17) ||
-        (SupplementalDomain is (SupplementalClericDomains.Forge, >= 17) && SupplementalClericDomains.HeavyArmor(Character));
+    private bool HasNonmagicalResistance(string damageType) => new HitRules(Character, State).HasNonmagicalResistance(damageType);
     private bool interceptDamage, invokeOrdersWrath;
     private bool CanInterceptDamage => SupplementalDomain is (SupplementalClericDomains.Peace, >= 6) &&
         PlayRules.HasSelfEffect(State, SupplementalClericDomains.Bond) && State.HitPoints > 0 &&

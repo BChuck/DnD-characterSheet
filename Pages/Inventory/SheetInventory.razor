@@ -154,6 +154,7 @@ else if (!ItemSpellRules.Sources(Character).Any(source => source.Held && source.
                                             @onclick="() => ToggleItem(name)" @onblur="() => ResetDismissed(name)">@group.Count() × @name</button>
                                     @if (equipped.Length > 0) { <small class="text-body-secondary"> · @equipped</small> }
                                     @if (Item(name)?.Curse is not null) { <small class="text-body-secondary"> · Cursed</small> }
+                                    <InventoryValue Name="@name" Quantity="group.Count()" Advanced="Sheet.Advanced" Appraisal="Sheet.Equipment.Appraisals?.GetValueOrDefault(name)" />
                                     <div class="gear-menu">
                                         <button class="btn btn-sm btn-outline-secondary" aria-expanded="@(selectedInfo == name ? "true" : "false")"
                                                 @onclick="() => ToggleInfo(name)">Details &amp; notes</button>
@@ -179,11 +180,11 @@ else if (!ItemSpellRules.Sources(Character).Any(source => source.Held && source.
                                             <button type="button" class="btn btn-sm btn-outline-danger" disabled="@busy"
                                                     @onclick="() => RecordCurse(name, manual)">Record curse</button>
                                         }
-                                        <button class="btn btn-sm btn-outline-secondary" disabled="@(busy || ItemCurseRules.BlocksRemoval(Character, name))" @onclick="() => OfferSale(name)">Sell</button>
+                                        <button class="btn btn-sm btn-outline-secondary" disabled="@(busy || ItemCurseRules.BlocksRemoval(Character, name))" data-quick-form="gear-price" @onclick="() => OfferSale(name)">Sell</button>
                                         @if (MoveToGroup is not null)
                                         {
                                             <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(busy || ItemCurseRules.BlocksRemoval(Character, name))"
-                                                    @onclick="() => BeginMove(name)">Move to group</button>
+                                                    data-quick-form="personal-transfer-quantity" @onclick="() => BeginMove(name)">Move to group</button>
                                         }
                                         <button class="btn btn-sm btn-outline-danger" disabled="@(busy || ItemCurseRules.BlocksRemoval(Character, name))" @onclick="() => discardItem = name">Discard</button>
                                     </div>
@@ -235,8 +236,8 @@ else if (!ItemSpellRules.Sources(Character).Any(source => source.Held && source.
     <div class="p-2 mb-2 border rounded">
         <label for="gear-price" class="form-label">Sell one @sale · price in gp</label>
         <div class="d-flex flex-wrap gap-2">
-            <input type="number" id="gear-price" class="form-control w-auto" min="0" max="999999999" step="0.01" @bind="salePrice" />
-            <button class="btn btn-primary" disabled="@(busy || salePrice is null or < 0 or > 999999999)" @onclick="@(() => Remove(sale, "sell"))">Confirm sale</button>
+            <input type="number" id="gear-price" class="form-control w-auto" min="0" max="999999999" step="0.01" inputmode="decimal" @bind="salePrice" @bind:event="oninput" />
+            <button class="btn btn-primary" disabled="@(busy || !ValidSalePrice)" @onclick="@(() => Remove(sale, "sell"))">Confirm sale</button>
             <button class="btn btn-outline-secondary" @onclick="() => sellItem = null">Cancel</button>
         </div>
     </div>

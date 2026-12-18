@@ -55,6 +55,10 @@ else
             @if (result is { } outcome)
             {
                 <div class="dice-total">@outcome.Total</div>
+                @if (Outcome.HasDelegate && !SavingThrow)
+                {
+                    <small>Close to review this roll under Target. No HP changes until the DM confirms.</small>
+                }
                 @foreach (var line in outcome.Lines) { <div>@line</div> }
             }
         </div>
@@ -62,6 +66,8 @@ else
 }
 
 @code {
+    [Parameter] public bool SavingThrow { get; set; }
+    [Parameter] public EventCallback<EnemyRoll> Outcome { get; set; }
     [Parameter] public EventCallback OnRolled { get; set; }
     [Parameter] public bool Disabled { get; set; }
     private bool recorded;
@@ -102,7 +108,11 @@ else
     {
         if ((Disabled && !recorded) || (physical && !Valid)) return;
         int i = 0;
-        result = active!.Resolve(mode, critical, sides => physical ? int.Parse(inputs[i++]) : Random.Shared.Next(1, sides + 1));
+        var parts = Outcome.HasDelegate ? new List<RolledPart>() : null;
+        result = active!.Resolve(mode, critical, sides => physical ? int.Parse(inputs[i++]) : Random.Shared.Next(1, sides + 1), parts);
+        if (parts != null)
+            await Outcome.InvokeAsync(new(Label, !active.Damage && !active.DiceOnly, result.Value.Total, parts.ToArray()));
+        if (SavingThrow) await Close();
         if (!recorded && OnRolled.HasDelegate)
         {
             recorded = true;
